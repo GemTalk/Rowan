@@ -62,7 +62,7 @@ RwAbstractComponent class >> _platformPatternMatcherFor: pattern [
 					^ RwGemStoneVersionRangeConfigurationPlatformAttributeMatcher new
 						pattern: gsVersion1;
 						pattern2: gsVersion2;
-						patternMatchBlock: [ :a :b :c | a <= b & (b < c) ];
+						patternMatchBlock: [ :a :b :c | a <= b ];
 						yourself ]
 				ifFalse: [ 
 					"closed range"
