@@ -185,3 +185,75 @@ RwMethodEnvironmentTest >> testPackageMethodEnvReload [
 				assert: (assoc key compiledMethodAt: assoc value environmentId: 0 otherwise: nil) isNil ] ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testSessionMethodEnv [
+	"an env-1 extension kept in session methods is a session method of environment 1: found in environment 1,
+		not in environment 0, and in neither persistent method dictionary; changing and removing it work too"
+
+	| projectName resolvedProject baseClass persistentAbsent |
+	projectName := 'MethodEnvSession'.
+	resolvedProject := self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| coreDef extensionDef |
+			theResolvedProject
+				addPackagesNamed:
+					{'MethodEnvSession-Core'.
+					'MethodEnvSession-Env1Extensions'}
+				toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: 'MethodEnvSession-Env1Extensions';
+				gemstoneSetUseSessionMethodsForExtensions: true
+					forPackageNamed: 'MethodEnvSession-Env1Extensions'.
+			coreDef := RwClassDefinition
+				newForClassNamed: 'MethodEnvSessionBase'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: 'MethodEnvSession-Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			(theResolvedProject packageNamed: 'MethodEnvSession-Core') addClassDefinition: coreDef.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: 'MethodEnvSessionBase'.
+			extensionDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition
+						newForSource: 'sessionOne ^1'
+						protocol: '*methodenvsession-env1extensions').
+			(theResolvedProject packageNamed: 'MethodEnvSession-Env1Extensions')
+				addClassExtensionDefinition: extensionDef ].
+	[ 
+	baseClass := Rowan globalNamed: 'MethodEnvSessionBase'.
+	persistentAbsent := [ :envId | 
+	((baseClass persistentMethodDictForEnv: envId) ifNil: [ Dictionary new ])
+		includesKey: #'sessionOne' ].
+	self
+		assert:
+				(baseClass compiledMethodAt: #'sessionOne' environmentId: 1 otherwise: nil) sourceString
+			equals: 'sessionOne ^1';
+		assert: (baseClass compiledMethodAt: #'sessionOne' environmentId: 0 otherwise: nil) isNil;
+		deny: (persistentAbsent value: 0);
+		deny: (persistentAbsent value: 1).
+
+	((resolvedProject packageNamed: 'MethodEnvSession-Env1Extensions') classExtensions
+		at: 'MethodEnvSessionBase')
+		updateInstanceMethodDefinition:
+			(RwMethodDefinition
+				newForSource: 'sessionOne ^11'
+				protocol: '*methodenvsession-env1extensions').
+	resolvedProject load.
+	self
+		assert:
+				(baseClass compiledMethodAt: #'sessionOne' environmentId: 1 otherwise: nil) sourceString
+			equals: 'sessionOne ^11';
+		assert: (baseClass compiledMethodAt: #'sessionOne' environmentId: 0 otherwise: nil) isNil.
+
+	((resolvedProject packageNamed: 'MethodEnvSession-Env1Extensions') classExtensions
+		at: 'MethodEnvSessionBase') removeInstanceMethod: #'sessionOne'.
+	resolvedProject load.
+	self
+		assert: (baseClass compiledMethodAt: #'sessionOne' environmentId: 1 otherwise: nil) isNil ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]

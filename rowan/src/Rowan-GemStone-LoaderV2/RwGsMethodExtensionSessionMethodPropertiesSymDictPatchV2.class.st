@@ -50,8 +50,10 @@ RwGsMethodExtensionSessionMethodPropertiesSymDictPatchV2 >> installPropertiesPat
 	behavior
 		ifNil: [ self error: 'Class ' , self className printString , ' not found.' ].
 	selector := methodDefinition selector.
-	dictsArray := self symbolDictionaryRegistry homeSessionMethods
-		methodAndCategoryDictionaryFor: behavior.
+	dictsArray := RwGsSymbolDictionaryRegistry_ImplementationV2
+		_sessionMethods: self symbolDictionaryRegistry homeSessionMethods
+		methodAndCategoryDictionaryFor: behavior
+		environmentId: self methodEnvironmentId.
 	mDict := dictsArray at: 1.
 	cDict := dictsArray at: 2.
 	newProtocol := self propertiesProtocolName asSymbol.

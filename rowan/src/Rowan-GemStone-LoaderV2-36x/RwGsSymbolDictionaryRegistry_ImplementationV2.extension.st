@@ -36,6 +36,27 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> _doDeleteCompiledMethodFr
 ]
 
 { #category : '*rowan-gemstone-loaderv2-36x' }
+RwGsSymbolDictionaryRegistry_ImplementationV2 class >> _sessionMethods: aGsPackage methodAndCategoryDictionaryFor: behavior environmentId: envId [
+	"environment 0 keeps the original lookup"
+
+	envId == 0
+		ifTrue: [ ^ aGsPackage methodAndCategoryDictionaryFor: behavior ].
+	^ aGsPackage methodAndCategoryDictionaryFor: behavior environmentId: envId
+]
+
+{ #category : '*rowan-gemstone-loaderv2-36x' }
+RwGsSymbolDictionaryRegistry_ImplementationV2 class >> _updateSessionMethodLookupCacheFor: aGsNMethod in: behavior environmentId: envId [
+	"environment 0 keeps the original cache update"
+
+	envId == 0
+		ifTrue: [ ^ GsPackagePolicy current updateMethodLookupCacheFor: aGsNMethod in: behavior ].
+	^ GsPackagePolicy current
+		updateMethodLookupCacheFor: aGsNMethod
+		in: behavior
+		environmentId: envId
+]
+
+{ #category : '*rowan-gemstone-loaderv2-36x' }
 RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addExtensionCompiledMethod: compiledMethod for: behavior protocol: protocolString toPackageNamed: packageName instance: registryInstance [
 	| envId methodDictionary selector protocolSymbol loadedMethod loadedPackage loadedClassExtension |
 	envId := compiledMethod environmentId.
@@ -83,9 +104,12 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addExtensionCompiledMetho
 RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addExtensionSessionMethods: methDict catDict: catDict for: behavior toPackageNamed: packageName instance: registryInstance [
 	"expecting only a single method to be in methDict/catDict"
 
-	| dictsArray mDict cDict existing loadedMethod loadedPackage loadedClassExtension compiledMethod |
-	dictsArray := registryInstance homeSessionMethods
-		methodAndCategoryDictionaryFor: behavior.
+	| envId dictsArray mDict cDict existing loadedMethod loadedPackage loadedClassExtension compiledMethod |
+	envId := (methDict detect: [ :each | true ]) environmentId.
+	dictsArray := self
+		_sessionMethods: registryInstance homeSessionMethods
+		methodAndCategoryDictionaryFor: behavior
+		environmentId: envId.
 	mDict := dictsArray at: 1.
 	cDict := dictsArray at: 2.
 	catDict
@@ -98,7 +122,7 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addExtensionSessionMethod
 	methDict
 		keysAndValuesDo: [ :sel :meth | 
 			mDict at: sel put: meth.
-			GsPackagePolicy current updateMethodLookupCacheFor: meth in: behavior.
+			self _updateSessionMethodLookupCacheFor: meth in: behavior environmentId: envId.
 			compiledMethod := meth ].
 
 	existing := compiledMethod _origin.
@@ -221,8 +245,10 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addRecompiledSessionMetho
 	| selector behavior dictsArray mDict cDict oldCompiledMethod loadedMethod |
 	selector := newCompiledMethod selector.
 	behavior := newCompiledMethod inClass.
-	dictsArray := registryInstance homeSessionMethods
-		methodAndCategoryDictionaryFor: behavior.
+	dictsArray := self
+		_sessionMethods: registryInstance homeSessionMethods
+		methodAndCategoryDictionaryFor: behavior
+		environmentId: newCompiledMethod environmentId.
 	mDict := dictsArray at: 1.
 	cDict := dictsArray at: 2.
 	oldCompiledMethod := mDict
@@ -237,9 +263,10 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addRecompiledSessionMetho
 			"exit early, no more work to be done"
 			^ registryInstance ].
 	mDict at: selector put: newCompiledMethod.
-	GsPackagePolicy current
-		updateMethodLookupCacheFor: newCompiledMethod
-		in: behavior.
+	self
+		_updateSessionMethodLookupCacheFor: newCompiledMethod
+		in: behavior
+		environmentId: newCompiledMethod environmentId.
 
 	loadedMethod := oldCompiledMethod _origin.
 	loadedMethod
