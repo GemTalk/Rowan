@@ -4,6 +4,44 @@ Class {
 	#category : 'Rowan-GemStone-LoaderV2'
 }
 
+{ #category : 'private' }
+RwGsMethodPropertiesSymDictPatchV2 >> _moveOutOfSessionMethods [
+	"the method is a session method (moved here from a package that uses session methods); make it a
+		persistent method in the new protocol"
+
+	| sessionMethod loadedMethod cDict emptyProtocols protocolSymbol |
+	sessionMethod := GsPackagePolicy current removeMethodAt: selector for: behavior.
+	sessionMethod
+		ifNil: [
+			^ self
+				error:
+					'Internal error -- no existing CompileMethod found for patched method.' ].
+	loadedMethod := sessionMethod _origin.
+	loadedMethod
+		ifNil: [
+			^ self
+				error:
+					'Internal error -- no existing LoadedMethod found for the compiledMethod.' ].
+	GsPackagePolicy current removeSelector: selector fromCategoriesFor: behavior.
+	cDict := (self symbolDictionaryRegistry homeSessionMethods
+		methodAndCategoryDictionaryFor: behavior) at: 2.
+	emptyProtocols := OrderedCollection new.
+	cDict
+		keysAndValuesDo: [ :protocol :selectors |
+			selectors isEmpty
+				ifTrue: [ emptyProtocols add: protocol ] ].
+	emptyProtocols do: [ :protocol | cDict removeKey: protocol ].
+
+	(behavior rwGuaranteePersistentMethodDictForEnv: 0) at: selector put: sessionMethod.
+	RwGsSymbolDictionaryRegistry_ImplementationV2 _clearLookupCachesFor: behavior env: 0.
+	protocolSymbol := self propertiesProtocolName asSymbol.
+	(behavior includesCategory: protocolSymbol)
+		ifFalse: [ behavior addCategory: protocolSymbol ].
+	behavior _moveMethod: selector toCategory: protocolSymbol.
+	sessionMethod _origin: loadedMethod.
+	loadedMethod updateForProtocolChange
+]
+
 { #category : 'installing' }
 RwGsMethodPropertiesSymDictPatchV2 >> installPropertiesPatchNewClasses: createdClasses andExistingClasses: tempSymbols [
 
@@ -45,10 +83,7 @@ RwGsMethodPropertiesSymDictPatchV2 >> installPropertiesPatchNewClassesSymbolList
 	selector := methodDefinition selector.
 	oldCompiledMethod := methodDictionary
 		at: selector
-		ifAbsent: [ 
-			self
-				error:
-					'Internal error -- no existing CompileMethod found for patched method.' ].
+		ifAbsent: [ ^ self _moveOutOfSessionMethods ].
 
 	self symbolDictionaryRegistry
 		moveCompiledMethod: oldCompiledMethod
