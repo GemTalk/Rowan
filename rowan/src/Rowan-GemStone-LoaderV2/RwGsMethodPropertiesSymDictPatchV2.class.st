@@ -40,7 +40,7 @@ RwGsMethodPropertiesSymDictPatchV2 >> installPropertiesPatchNewClassesSymbolList
 	behavior
 		ifNil: [ self error: 'Class ' , self className printString , ' not found.' ].
 
-	methodDictionary := (behavior persistentMethodDictForEnv: 0)
+	methodDictionary := (behavior persistentMethodDictForEnv: self methodEnvironmentId)
 		ifNil: [ Dictionary new ].
 	selector := methodDefinition selector.
 	oldCompiledMethod := methodDictionary

@@ -6,7 +6,7 @@ Class {
 
 { #category : 'private' }
 RwMethodEnvironmentTest >> _loadProjectNamed: projectName configuredBy: aBlock [
-	"load a project built by aBlock; answer the loaded project"
+	"load a project built by aBlock; answer the resolved project"
 
 	| componentName resolvedProject |
 	(Rowan image loadedProjectNamed: projectName ifAbsent: [  ])
@@ -22,16 +22,16 @@ RwMethodEnvironmentTest >> _loadProjectNamed: projectName configuredBy: aBlock [
 	resolvedProject
 		resolveProject;
 		load.
-	^ Rowan projectNamed: projectName
+	^ resolvedProject
 ]
 
 { #category : 'tests' }
 RwMethodEnvironmentTest >> testPackageMethodEnv [
 	"methods in a package whose methodEnv is 1 are installed in environment 1, not environment 0"
 
-	| projectName project baseClass env1Class |
+	| projectName baseClass env1Class |
 	projectName := 'MethodEnvPackage'.
-	project := self
+	self
 		_loadProjectNamed: projectName
 		configuredBy: [ :resolvedProject :componentName |
 			| coreDef env1CoreDef extensionDef |
@@ -95,5 +95,93 @@ RwMethodEnvironmentTest >> testPackageMethodEnv [
 			self
 				assert: (assoc key compiledMethodAt: assoc value environmentId: 1 otherwise: nil) notNil;
 				assert: (assoc key compiledMethodAt: assoc value environmentId: 0 otherwise: nil) isNil ] ]
-		ensure: [ project unload ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testPackageMethodEnvReload [
+	"changing the source or protocol of env-1 methods on reload updates them in environment 1"
+
+	| projectName resolvedProject baseClass env1Class |
+	projectName := 'MethodEnvReload'.
+	resolvedProject := self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| coreDef env1CoreDef extensionDef |
+			theResolvedProject
+				addPackagesNamed:
+					{'MethodEnvReload-Core'.
+					'MethodEnvReload-Env1Core'.
+					'MethodEnvReload-Env1Extensions'}
+				toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: 'MethodEnvReload-Env1Core';
+				gemstoneSetMethodEnv: 1 forPackageNamed: 'MethodEnvReload-Env1Extensions'.
+			coreDef := RwClassDefinition
+				newForClassNamed: 'MethodEnvReloadBase'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: 'MethodEnvReload-Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			(theResolvedProject packageNamed: 'MethodEnvReload-Core') addClassDefinition: coreDef.
+			env1CoreDef := RwClassDefinition
+				newForClassNamed: 'MethodEnvReloadOne'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: 'MethodEnvReload-Env1Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			env1CoreDef
+				addInstanceMethodDefinition:
+						(RwMethodDefinition newForSource: 'one ^1' protocol: 'accessing');
+				addInstanceMethodDefinition:
+						(RwMethodDefinition newForSource: 'two ^2' protocol: 'accessing').
+			(theResolvedProject packageNamed: 'MethodEnvReload-Env1Core')
+				addClassDefinition: env1CoreDef.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: 'MethodEnvReloadBase'.
+			extensionDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition
+						newForSource: 'extensionOne ^1'
+						protocol: '*methodenvreload-env1extensions').
+			(theResolvedProject packageNamed: 'MethodEnvReload-Env1Extensions')
+				addClassExtensionDefinition: extensionDef ].
+	[ 
+	((resolvedProject packageNamed: 'MethodEnvReload-Env1Core') classDefinitions
+		at: 'MethodEnvReloadOne')
+		updateInstanceMethodDefinition:
+				(RwMethodDefinition newForSource: 'one ^11' protocol: 'accessing');
+		updateInstanceMethodDefinition:
+				(RwMethodDefinition newForSource: 'two ^2' protocol: 'testing').
+	((resolvedProject packageNamed: 'MethodEnvReload-Env1Extensions') classExtensions
+		at: 'MethodEnvReloadBase')
+		updateInstanceMethodDefinition:
+			(RwMethodDefinition
+				newForSource: 'extensionOne ^11'
+				protocol: '*methodenvreload-env1extensions').
+	resolvedProject load.
+
+	baseClass := Rowan globalNamed: 'MethodEnvReloadBase'.
+	env1Class := Rowan globalNamed: 'MethodEnvReloadOne'.
+	self
+		assert: (env1Class compiledMethodAt: #'one' environmentId: 1 otherwise: nil) sourceString
+			equals: 'one ^11';
+		assert: (env1Class categoryOfSelector: #'two' environmentId: 1) equals: #'testing';
+		assert:
+				(baseClass compiledMethodAt: #'extensionOne' environmentId: 1 otherwise: nil)
+					sourceString
+			equals: 'extensionOne ^11'.
+	{(env1Class -> #'one').
+	(env1Class -> #'two').
+	(baseClass -> #'extensionOne')}
+		do: [ :assoc | 
+			self
+				assert: (assoc key compiledMethodAt: assoc value environmentId: 0 otherwise: nil) isNil ] ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]

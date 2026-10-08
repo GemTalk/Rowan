@@ -182,10 +182,11 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addNewCompiledMethod: com
 RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addRecompiledMethod: newCompiledMethod instance: registryInstance [
 	"add a recompiled compiled method to behavior and update the loaded things"
 
-	| selector behavior methodDictionary oldCompiledMethod loadedMethod |
+	| envId selector behavior methodDictionary oldCompiledMethod loadedMethod |
 	selector := newCompiledMethod selector.
 	behavior := newCompiledMethod inClass.
-	methodDictionary := behavior rwGuaranteePersistentMethodDictForEnv: 0.
+	envId := newCompiledMethod environmentId.
+	methodDictionary := behavior rwGuaranteePersistentMethodDictForEnv: envId.
 	oldCompiledMethod := methodDictionary
 		at: selector
 		ifAbsent: [ 
@@ -198,7 +199,7 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addRecompiledMethod: newC
 			"exit early, no more work to be done"
 			^ registryInstance ].
 	methodDictionary at: selector put: newCompiledMethod.
-	self _clearLookupCachesFor: behavior env: 0.
+	self _clearLookupCachesFor: behavior env: envId.
 
 	loadedMethod := oldCompiledMethod _origin.
 	loadedMethod
@@ -305,11 +306,12 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> moveClassFor: classMove [
 RwGsSymbolDictionaryRegistry_ImplementationV2 class >> moveCompiledMethod: compiledMethod toProtocol: newProtocol instance: registryInstance [
 	"move a compiled method into a different protocol and update loaded things"
 
-	| behavior selector loadedMethod oldCat catSym catDict methodDictionary existingCompiledMethod |
+	| envId behavior selector loadedMethod oldCat catSym catDict methodDictionary existingCompiledMethod |
 	selector := compiledMethod selector.
 	behavior := compiledMethod inClass.
 
-	methodDictionary := (behavior persistentMethodDictForEnv: 0)
+	envId := compiledMethod environmentId.
+	methodDictionary := (behavior persistentMethodDictForEnv: envId)
 		ifNil: [ Dictionary new ].
 	existingCompiledMethod := methodDictionary
 		at: selector
@@ -323,16 +325,16 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> moveCompiledMethod: compi
 				error:
 					'Internal error - the existingCompiledMethod is not identical to the compiled method arg' ].
 
-	oldCat := behavior categoryOfSelector: selector environmentId: 0.
+	oldCat := behavior categoryOfSelector: selector environmentId: envId.
 	catSym := newProtocol asSymbol.
-	catDict := behavior _baseCategorysForStore: 0.
+	catDict := behavior _baseCategorysForStore: envId.
 	oldCat ifNotNil: [ (catDict at: oldCat) remove: selector ].
 	catDict
 		at: catSym
-		ifAbsent: [ behavior addCategory: newProtocol environmentId: 0 ].
+		ifAbsent: [ behavior addCategory: newProtocol environmentId: envId ].
 	(catDict at: catSym) add: selector.
 
-	behavior _moveMethod: selector toCategory: newProtocol.
+	behavior moveMethod: selector toCategory: newProtocol environmentId: envId.
 
 	loadedMethod := compiledMethod _origin.
 	loadedMethod
