@@ -37,17 +37,18 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> _doDeleteCompiledMethodFr
 
 { #category : '*rowan-gemstone-loaderv2-36x' }
 RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addExtensionCompiledMethod: compiledMethod for: behavior protocol: protocolString toPackageNamed: packageName instance: registryInstance [
-	| methodDictionary selector protocolSymbol loadedMethod loadedPackage loadedClassExtension |
-	methodDictionary := behavior rwGuaranteePersistentMethodDictForEnv: 0.
+	| envId methodDictionary selector protocolSymbol loadedMethod loadedPackage loadedClassExtension |
+	envId := compiledMethod environmentId.
+	methodDictionary := behavior rwGuaranteePersistentMethodDictForEnv: envId.
 	selector := compiledMethod selector.
 
 	methodDictionary at: selector put: compiledMethod.
-	self _clearLookupCachesFor: behavior env: 0.
+	self _clearLookupCachesFor: behavior env: envId.
 
 	protocolSymbol := protocolString asSymbol.
-	(behavior includesCategory: protocolSymbol)
-		ifFalse: [ behavior addCategory: protocolSymbol ].
-	behavior _moveMethod: selector toCategory: protocolSymbol.
+	(behavior includesCategory: protocolSymbol environmentId: envId)
+		ifFalse: [ behavior addCategory: protocolSymbol environmentId: envId ].
+	behavior moveMethod: selector toCategory: protocolSymbol environmentId: envId.
 
 	compiledMethod isFromRowan
 		ifTrue: [ 
@@ -131,8 +132,9 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addExtensionSessionMethod
 
 { #category : '*rowan-gemstone-loaderv2-36x' }
 RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addNewCompiledMethod: compiledMethod for: behavior protocol: protocolString toPackageNamed: packageName instance: registryInstance [
-	| methodDictionary selector protocolSymbol existing loadedMethod loadedPackage loadedClassOrExtension |
-	methodDictionary := behavior rwGuaranteePersistentMethodDictForEnv: 0.
+	| envId methodDictionary selector protocolSymbol existing loadedMethod loadedPackage loadedClassOrExtension |
+	envId := compiledMethod environmentId.
+	methodDictionary := behavior rwGuaranteePersistentMethodDictForEnv: envId.
 	selector := compiledMethod selector.
 	(methodDictionary at: selector ifAbsent: [  ])
 		ifNotNil: [ :oldCompiledMethod | 
@@ -143,12 +145,12 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addNewCompiledMethod: com
 				toProtocol: protocolString
 				instance: registryInstance ].
 	methodDictionary at: selector put: compiledMethod.
-	self _clearLookupCachesFor: behavior env: 0.
+	self _clearLookupCachesFor: behavior env: envId.
 
 	protocolSymbol := protocolString asSymbol.
-	(behavior includesCategory: protocolSymbol)
-		ifFalse: [ behavior addCategory: protocolSymbol ].
-	behavior _moveMethod: selector toCategory: protocolSymbol.
+	(behavior includesCategory: protocolSymbol environmentId: envId)
+		ifFalse: [ behavior addCategory: protocolSymbol environmentId: envId ].
+	behavior moveMethod: selector toCategory: protocolSymbol environmentId: envId.
 
 	existing := compiledMethod _origin.
 	existing
