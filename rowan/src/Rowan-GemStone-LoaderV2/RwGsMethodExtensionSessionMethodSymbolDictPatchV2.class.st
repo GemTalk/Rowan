@@ -61,3 +61,27 @@ RwGsMethodExtensionSessionMethodSymbolDictPatchV2 >> installMethod [
 
 	selector := compiledMethod selector
 ]
+
+{ #category : 'private - applying' }
+RwGsMethodExtensionSessionMethodSymbolDictPatchV2 >> primeBehaviorNewClassesSymbolList: createdClassesSymbolList andExistingClasses: tempSymbols [
+	"The extended class belongs to another package, so a new version of it is created in that package's
+		symbol dictionary, not in the one for this extension's package; install on the new version"
+
+	| className |
+	super
+		primeBehaviorNewClassesSymbolList: createdClassesSymbolList
+		andExistingClasses: tempSymbols.
+	(behavior isNil or: [ classDefinition key isNil ])
+		ifTrue: [ ^ self ].
+	className := classDefinition key asSymbol.
+	createdClassesSymbolList
+		do: [ :symbolDictionary | 
+			(symbolDictionary at: className ifAbsent: [  ])
+				ifNotNil: [ :newVersion | 
+					(newVersion ~~ behavior theNonMetaClass
+						and: [ newVersion classHistory includesIdentical: behavior theNonMetaClass ])
+						ifTrue: [ 
+							^ behavior := isMeta
+								ifTrue: [ newVersion class ]
+								ifFalse: [ newVersion ] ] ] ]
+]
