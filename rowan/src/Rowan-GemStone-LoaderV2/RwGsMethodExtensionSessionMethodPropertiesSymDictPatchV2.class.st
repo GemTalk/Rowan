@@ -4,6 +4,33 @@ Class {
 	#category : 'Rowan-GemStone-LoaderV2'
 }
 
+{ #category : 'private' }
+RwGsMethodExtensionSessionMethodPropertiesSymDictPatchV2 >> _moveIntoSessionMethods: mDict catDict: cDict protocol: newProtocol [
+	"the method is still in the persistent method dictionary; make it a session method in newProtocol"
+
+	| persistentMethod loadedMethod |
+	persistentMethod := (behavior persistentMethodDictForEnv: 0)
+		ifNotNil: [ :methodDictionary | methodDictionary at: selector ifAbsent: [  ] ].
+	persistentMethod
+		ifNil: [ 
+			^ self
+				error:
+					'Internal error -- no existing CompileMethod found for patched method.' ].
+	loadedMethod := persistentMethod _origin.
+	loadedMethod
+		ifNil: [ 
+			^ self
+				error:
+					'Internal error -- no existing LoadedMethod found for the persistentMethod.' ].
+	behavior _removeUnPackagedSelector: selector asString environmentId: 0.
+	mDict at: selector put: persistentMethod.
+	(cDict at: newProtocol ifAbsent: [ cDict at: newProtocol put: SymbolSet new ])
+		add: selector.
+	GsPackagePolicy current updateMethodLookupCacheFor: persistentMethod in: behavior.
+	persistentMethod _origin: loadedMethod.
+	loadedMethod updateForProtocolChange
+]
+
 { #category : 'installing' }
 RwGsMethodExtensionSessionMethodPropertiesSymDictPatchV2 >> installPropertiesPatchNewClasses: createdClasses andExistingClasses: tempSymbols [
 
@@ -13,7 +40,8 @@ RwGsMethodExtensionSessionMethodPropertiesSymDictPatchV2 >> installPropertiesPat
 
 { #category : 'installing' }
 RwGsMethodExtensionSessionMethodPropertiesSymDictPatchV2 >> installPropertiesPatchNewClassesSymbolList: createdClasses andExistingClasses: tempSymbols [
-	"update the protocol of a session method extension; a method that is still persistent is handled as before"
+	"update the protocol of a session method extension; a method that is still persistent (moved here from a
+		package that does not use session methods) becomes a session method"
 
 	| dictsArray mDict cDict newProtocol emptyProtocols |
 	self
@@ -26,12 +54,9 @@ RwGsMethodExtensionSessionMethodPropertiesSymDictPatchV2 >> installPropertiesPat
 		methodAndCategoryDictionaryFor: behavior.
 	mDict := dictsArray at: 1.
 	cDict := dictsArray at: 2.
-	(mDict includesKey: selector)
-		ifFalse: [ 
-			^ super
-				installPropertiesPatchNewClassesSymbolList: createdClasses
-				andExistingClasses: tempSymbols ].
 	newProtocol := self propertiesProtocolName asSymbol.
+	(mDict includesKey: selector)
+		ifFalse: [ ^ self _moveIntoSessionMethods: mDict catDict: cDict protocol: newProtocol ].
 	emptyProtocols := OrderedCollection new.
 	cDict
 		keysAndValuesDo: [ :protocol :selectors | 
