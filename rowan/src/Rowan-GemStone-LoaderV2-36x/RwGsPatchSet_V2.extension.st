@@ -75,7 +75,12 @@ RwGsPatchSet_V2 >> doMoveMethodsBetweenPackages [
 										ifFalse: [ 
 											self
 												error:
-													'The extension class named ' , self className printString , ' cannot be found.' ]	"logic is not quite correct here ... need to create a lodedClassExtension for this puppy ... deferring session method work to a later date"	"https://github.com/dalehenrich/Rowan/issues/254" ]
+													'The extension class named ' , classOrExtensionOrTraitDef name printString , ' cannot be found.' ].
+									"session method extensions are not registered in the symbol dictionary, so create the loaded class extension here (as addExtensionSessionMethods:... does)"
+									RwGsSymbolDictionaryRegistry_ImplementationV2
+										registerLoadedClassExtension:
+											(RwGsLoadedSymbolDictClassExtension newForClass: resolved inPackage: loadedPackage)
+										forClass: resolved ]
 								ifFalse: [ 
 									registry
 										ensureExtensionClassNamed: classOrExtensionOrTraitDef name
