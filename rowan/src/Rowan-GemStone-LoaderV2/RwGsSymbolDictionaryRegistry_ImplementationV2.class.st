@@ -316,6 +316,27 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> _symbolDictionary: symbol
 ]
 
 { #category : 'private' }
+RwGsSymbolDictionaryRegistry_ImplementationV2 class >> _userLoadedClassExtensionRegistry [
+	"The current user's registry of loaded class extensions for classes it cannot write, keyed by class.
+		It lives beside the user's loaded project registry, in the user's platform dictionary."
+
+	| userPlatformDict |
+	userPlatformDict := RwPlatform _userPlatformDictionaryForUser: Rowan image currentUserId.
+	^ userPlatformDict
+		at: #'RwGsLoadedClassExtensionRegistry'
+		ifAbsent: [ userPlatformDict at: #'RwGsLoadedClassExtensionRegistry' put: IdentityKeyValueDictionary new ]
+]
+
+{ #category : 'private' }
+RwGsSymbolDictionaryRegistry_ImplementationV2 class >> _userLoadedClassExtensionsForClass: aClass [
+	"the extensions of aClass in the current user's registry, without creating that registry"
+
+	^ ((RwPlatform _userPlatformDictionaryForUser: Rowan image currentUserId)
+		at: #'RwGsLoadedClassExtensionRegistry'
+		ifAbsent: [ ^ nil ]) at: aClass ifAbsent: [  ]
+]
+
+{ #category : 'private' }
 RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addClassAssociation: assoc forClass: class toPackageNamed: packageName instance: registryInstance [
 
 	"Copy the name association to the correct 
@@ -644,7 +665,18 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> loadedClassExtensionsForC
 
 { #category : 'class - registration' }
 RwGsSymbolDictionaryRegistry_ImplementationV2 class >> loadedClassExtensionsForClass: aClass ifAbsent: absentBlock [
-	^ (aClass theNonMetaClass _extraDictAt: self _loadedClassExtensionKey) ifNil: absentBlock
+	"The loaded class extensions of aClass: those registered in the class, and those the current user
+		registered in its own registry because it cannot write the class."
+
+	| class inClass inUser |
+	class := aClass theNonMetaClass.
+	inClass := class _extraDictAt: self _loadedClassExtensionKey.
+	inUser := self _userLoadedClassExtensionsForClass: class.
+	inUser ifNil: [ ^ inClass ifNil: absentBlock ].
+	inClass ifNil: [ ^ inUser ].
+	^ inClass copy
+		addAll: inUser;
+		yourself
 ]
 
 { #category : 'class - registration' }
@@ -754,12 +786,22 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> registerLoadedClass: load
 
 { #category : 'class - registration' }
 RwGsSymbolDictionaryRegistry_ImplementationV2 class >> registerLoadedClassExtension: loadedClass forClass: aClass [
-	((aClass theNonMetaClass _extraDictAt: self _loadedClassExtensionKey) 
-		ifNil: [ | set |
+	"Register in the class when the current user can write it. A user cannot write a class it does not
+		own -- a kernel class it extends with session methods, say -- so then register in the user's own
+		registry: such an extension is that user's alone anyway."
+
+	| class set |
+	class := aClass theNonMetaClass.
+	set := class _extraDictAt: self _loadedClassExtensionKey.
+	((System canWrite: class) and: [ set isNil or: [ System canWrite: set ] ])
+		ifFalse: [ 
+			^ (self _userLoadedClassExtensionRegistry at: class ifAbsentPut: [ IdentitySet new ])
+				add: loadedClass ].
+	set
+		ifNil: [ 
 			set := IdentitySet new.
-			aClass theNonMetaClass _extraDictAt: self _loadedClassExtensionKey put: set.
-			set ])
-		add: loadedClass
+			class _extraDictAt: self _loadedClassExtensionKey put: set ].
+	set add: loadedClass
 ]
 
 { #category : 'class - registration' }
@@ -777,6 +819,14 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> unregisterLoadedClass: lo
 
 { #category : 'class - registration' }
 RwGsSymbolDictionaryRegistry_ImplementationV2 class >> unregisterLoadedClassExtension: loadedClassExtension forClass: aClass [
+	(self _userLoadedClassExtensionsForClass: aClass theNonMetaClass)
+		ifNotNil: [ :userSet | 
+			(userSet includesIdentical: loadedClassExtension)
+				ifTrue: [ 
+					userSet remove: loadedClassExtension.
+					userSet isEmpty
+						ifTrue: [ self _userLoadedClassExtensionRegistry removeKey: aClass theNonMetaClass ].
+					^ self ] ].
 	(aClass theNonMetaClass _extraDictAt: self _loadedClassExtensionKey)
 		ifNil: [ self error: 'Loaded class extension for ', aClass name printString, ' not found' ]
 		ifNotNil: [:aSet |

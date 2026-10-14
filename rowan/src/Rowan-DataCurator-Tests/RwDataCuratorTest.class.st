@@ -84,3 +84,53 @@ RwDataCuratorTest >> testCreateProjects [
 				assert: false
 				description: 'The project ' , projectName printString , ' should not exist' ]
 ]
+
+{ #category : 'tests' }
+RwDataCuratorTest >> testSessionMethodExtensionOfKernelClass [
+	"A session-method extension of a class the loading user cannot write -- a kernel class, when the
+		user is not SystemUser -- is registered with that user, not in the class: loading, querying and
+		unloading it must not write the class. Run as SystemUser it exercises the ordinary path."
+
+	| projectName packageName componentName resolvedProject extensionDef registered |
+	projectName := 'DataCuratorKernelExtension'.
+	packageName := projectName , '-Session'.
+	componentName := 'Core'.
+	(Rowan image loadedProjectNamed: projectName ifAbsent: [  ])
+		ifNotNil: [ :ignored | (Rowan projectNamed: projectName) unload ].
+	resolvedProject := RwResolvedProjectV2 new
+		projectName: projectName;
+		gemstoneSetDefaultSymbolDictNameTo: 'UserGlobals';
+		addLoadComponentNamed: componentName;
+		yourself.
+	resolvedProject
+		addPackagesNamed: {packageName} toComponentNamed: componentName;
+		gemstoneSetUseSessionMethodsForExtensions: true forPackageNamed: packageName.
+	extensionDef := RwClassExtensionDefinition newForClassNamed: 'Association'.
+	extensionDef
+		addInstanceMethodDefinition:
+			(RwMethodDefinition
+				newForSource: 'rwDataCuratorProbe ^ 42'
+				protocol: '*datacuratorkernelextension-session').
+	(resolvedProject packageNamed: packageName) addClassExtensionDefinition: extensionDef.
+	[ 
+	resolvedProject
+		resolveProject;
+		load.
+	self assert: (Association new rwDataCuratorProbe) equals: 42.
+	registered := Rowan image
+		loadedClassExtensionsNamed: 'Association'
+		ifFound: [ :extensions | extensions detect: [ :each | each loadedPackage name = packageName ] ifNone: [  ] ]
+		ifAbsent: [  ].
+	self assert: registered notNil.
+	(Rowan projectNamed: projectName) unload.
+	self
+		deny: (Association new respondsTo: #'rwDataCuratorProbe');
+		assert:
+			(Rowan image
+				loadedClassExtensionsNamed: 'Association'
+				ifFound: [ :extensions | extensions detect: [ :each | each loadedPackage name = packageName ] ifNone: [  ] ]
+				ifAbsent: [  ]) isNil ]
+		ensure: [ 
+			(Rowan image loadedProjectNamed: projectName ifAbsent: [  ])
+				ifNotNil: [ :ignored | (Rowan projectNamed: projectName) unload ] ]
+]
