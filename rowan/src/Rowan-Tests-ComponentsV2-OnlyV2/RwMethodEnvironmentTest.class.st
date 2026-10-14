@@ -313,3 +313,91 @@ RwMethodEnvironmentTest >> testSessionMethodEnv [
 		assert: (baseClass compiledMethodAt: #'sessionOne' environmentId: 1 otherwise: nil) isNil ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testSessionMethodEnvMove [
+	"moving an env-1 extension between a persistent and a session-method package keeps it in environment 1,
+		as a persistent method or a session method respectively"
+
+	| projectName resolvedProject baseClass extensions isPersistentIn moveTo loadedProtocolIn |
+	projectName := 'MethodEnvMove'.
+	resolvedProject := self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| coreDef extensionDef |
+			theResolvedProject
+				addPackagesNamed:
+					{'MethodEnvMove-Core'.
+					'MethodEnvMove-Persistent'.
+					'MethodEnvMove-Session'}
+				toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: 'MethodEnvMove-Persistent';
+				gemstoneSetMethodEnv: 1 forPackageNamed: 'MethodEnvMove-Session';
+				gemstoneSetUseSessionMethodsForExtensions: true
+					forPackageNamed: 'MethodEnvMove-Session'.
+			coreDef := RwClassDefinition
+				newForClassNamed: 'MethodEnvMoveBase'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: 'MethodEnvMove-Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			(theResolvedProject packageNamed: 'MethodEnvMove-Core') addClassDefinition: coreDef.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: 'MethodEnvMoveBase'.
+			extensionDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: 'mover ^1' protocol: '*methodenvmove-persistent').
+			(theResolvedProject packageNamed: 'MethodEnvMove-Persistent')
+				addClassExtensionDefinition: extensionDef.
+			(theResolvedProject packageNamed: 'MethodEnvMove-Session')
+				addClassExtensionDefinition:
+					(RwClassExtensionDefinition newForClassNamed: 'MethodEnvMoveBase') ].
+	extensions := [ :packageName | 
+	(resolvedProject packageNamed: packageName) classExtensions at: 'MethodEnvMoveBase' ].
+	isPersistentIn := [ :envId | 
+	((baseClass persistentMethodDictForEnv: envId) ifNil: [ Dictionary new ])
+		includesKey: #'mover' ].
+	loadedProtocolIn := [ :packageName | 
+	((((Rowan image loadedProjectNamed: projectName) asDefinition packageNamed: packageName)
+		classExtensions at: 'MethodEnvMoveBase' ifAbsent: [  ])
+		ifNotNil: [ :extension | extension instanceMethodDefinitions at: #'mover' ifAbsent: [  ] ])
+		ifNotNil: [ :methodDefinition | methodDefinition protocol ] ].
+	moveTo := [ :fromPackageName :toPackageName | 
+	(extensions value: fromPackageName) removeInstanceMethod: #'mover'.
+	(extensions value: toPackageName)
+		addInstanceMethodDefinition:
+			(RwMethodDefinition
+				newForSource: 'mover ^1'
+				protocol: '*' , toPackageName asLowercase).
+	resolvedProject load ].
+	[ 
+	baseClass := Rowan globalNamed: 'MethodEnvMoveBase'.
+	self
+		assert: (isPersistentIn value: 1);
+		deny: (isPersistentIn value: 0).
+
+	moveTo value: 'MethodEnvMove-Persistent' value: 'MethodEnvMove-Session'.
+	self
+		deny: (isPersistentIn value: 1);
+		deny: (isPersistentIn value: 0);
+		assert: (baseClass compiledMethodAt: #'mover' environmentId: 1 otherwise: nil) notNil;
+		assert: (baseClass compiledMethodAt: #'mover' environmentId: 0 otherwise: nil) isNil;
+		assert: (loadedProtocolIn value: 'MethodEnvMove-Session')
+			equals: '*methodenvmove-session';
+		assert: (loadedProtocolIn value: 'MethodEnvMove-Persistent') isNil.
+
+	moveTo value: 'MethodEnvMove-Session' value: 'MethodEnvMove-Persistent'.
+	self
+		assert: (isPersistentIn value: 1);
+		deny: (isPersistentIn value: 0);
+		assert: (baseClass compiledMethodAt: #'mover' environmentId: 0 otherwise: nil) isNil;
+		assert: (baseClass categoryOfSelector: #'mover' environmentId: 1)
+			equals: #'*methodenvmove-persistent';
+		assert: (loadedProtocolIn value: 'MethodEnvMove-Persistent')
+			equals: '*methodenvmove-persistent';
+		assert: (loadedProtocolIn value: 'MethodEnvMove-Session') isNil ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]

@@ -8,8 +8,9 @@ Class {
 RwGsMethodExtensionSessionMethodPropertiesSymDictPatchV2 >> _moveIntoSessionMethods: mDict catDict: cDict protocol: newProtocol [
 	"the method is still in the persistent method dictionary; make it a session method in newProtocol"
 
-	| persistentMethod loadedMethod |
-	persistentMethod := (behavior persistentMethodDictForEnv: 0)
+	| envId persistentMethod loadedMethod |
+	envId := self methodEnvironmentId.
+	persistentMethod := (behavior persistentMethodDictForEnv: envId)
 		ifNotNil: [ :methodDictionary | methodDictionary at: selector ifAbsent: [  ] ].
 	persistentMethod
 		ifNil: [ 
@@ -22,11 +23,14 @@ RwGsMethodExtensionSessionMethodPropertiesSymDictPatchV2 >> _moveIntoSessionMeth
 			^ self
 				error:
 					'Internal error -- no existing LoadedMethod found for the persistentMethod.' ].
-	behavior _removeUnPackagedSelector: selector asString environmentId: 0.
+	behavior _removeUnPackagedSelector: selector asString environmentId: envId.
 	mDict at: selector put: persistentMethod.
 	(cDict at: newProtocol ifAbsent: [ cDict at: newProtocol put: SymbolSet new ])
 		add: selector.
-	GsPackagePolicy current updateMethodLookupCacheFor: persistentMethod in: behavior.
+	RwGsSymbolDictionaryRegistry_ImplementationV2
+		_updateSessionMethodLookupCacheFor: persistentMethod
+		in: behavior
+		environmentId: envId.
 	persistentMethod _origin: loadedMethod.
 	loadedMethod updateForProtocolChange
 ]

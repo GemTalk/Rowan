@@ -10,6 +10,8 @@ RwGsMethodPropertiesSymDictPatchV2 >> _moveOutOfSessionMethods [
 		persistent method in the new protocol"
 
 	| sessionMethod loadedMethod cDict emptyProtocols protocolSymbol |
+	self methodEnvironmentId == 0
+		ifFalse: [ ^ self _moveOutOfSessionMethodsEnvironmentId: self methodEnvironmentId ].
 	sessionMethod := GsPackagePolicy current removeMethodAt: selector for: behavior.
 	sessionMethod
 		ifNil: [
@@ -38,6 +40,53 @@ RwGsMethodPropertiesSymDictPatchV2 >> _moveOutOfSessionMethods [
 	(behavior includesCategory: protocolSymbol)
 		ifFalse: [ behavior addCategory: protocolSymbol ].
 	behavior _moveMethod: selector toCategory: protocolSymbol.
+	sessionMethod _origin: loadedMethod.
+	loadedMethod updateForProtocolChange
+]
+
+{ #category : 'private' }
+RwGsMethodPropertiesSymDictPatchV2 >> _moveOutOfSessionMethodsEnvironmentId: envId [
+	"the method is a session method of environment envId (moved here from a package that uses session
+		methods); make it a persistent method in the new protocol. Remove it from whichever session method
+		package holds it, then rebuild the session method lookup (removing by selector alone would also drop
+		a same-named session method of another environment)"
+
+	| sessionMethod loadedMethod protocolSymbol |
+	GsPackagePolicy current
+		packages_Do: [ :sessionMethods | 
+			sessionMethod
+				ifNil: [ 
+					(sessionMethods removeMethodAt: selector for: behavior environmentId: envId)
+						ifNotNil: [ :removed | 
+							| cDict emptyProtocols |
+							sessionMethod := removed.
+							cDict := (sessionMethods methodAndCategoryDictionaryFor: behavior environmentId: envId)
+								at: 2.
+							emptyProtocols := OrderedCollection new.
+							cDict
+								keysAndValuesDo: [ :protocol :selectors | 
+									selectors isEmpty
+										ifTrue: [ emptyProtocols add: protocol ] ].
+							emptyProtocols do: [ :protocol | cDict removeKey: protocol ] ] ] ].
+	sessionMethod
+		ifNil: [ 
+			^ self
+				error:
+					'Internal error -- no existing CompileMethod found for patched method.' ].
+	GsPackagePolicy current refreshSessionMethodDictionary.
+	loadedMethod := sessionMethod _origin.
+	loadedMethod
+		ifNil: [ 
+			^ self
+				error:
+					'Internal error -- no existing LoadedMethod found for the compiledMethod.' ].
+
+	(behavior rwGuaranteePersistentMethodDictForEnv: envId) at: selector put: sessionMethod.
+	RwGsSymbolDictionaryRegistry_ImplementationV2 _clearLookupCachesFor: behavior env: envId.
+	protocolSymbol := self propertiesProtocolName asSymbol.
+	(behavior includesCategory: protocolSymbol environmentId: envId)
+		ifFalse: [ behavior addCategory: protocolSymbol environmentId: envId ].
+	behavior moveMethod: selector toCategory: protocolSymbol environmentId: envId.
 	sessionMethod _origin: loadedMethod.
 	loadedMethod updateForProtocolChange
 ]
