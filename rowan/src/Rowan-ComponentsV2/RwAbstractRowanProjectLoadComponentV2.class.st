@@ -9,7 +9,7 @@ Class {
 
 { #category : 'private' }
 RwAbstractRowanProjectLoadComponentV2 class >> _gemstoneSupportedPackagePropertyNames [
-	^ #('methodEnv' 'symbolDictName' 'useSessionMethodsForExtensions')
+	^ #('methodEnv' 'shadowsGlobals' 'symbolDictName' 'useSessionMethodsForExtensions')
 ]
 
 { #category : 'pattern matching' }
@@ -411,6 +411,21 @@ RwAbstractRowanProjectLoadComponentV2 >> conditionalPackageMapSpecsAtGemStoneUse
 	env
 		ifNil: [ dict removeKey: 'methodEnv' ifAbsent: [  ] ]
 		ifNotNil: [ dict at: 'methodEnv' put: env ]
+]
+
+{ #category : 'accessing' }
+RwAbstractRowanProjectLoadComponentV2 >> conditionalPackageMapSpecsAtGemStoneUserId: userId andPackageName: packageName setShadowsGlobalsTo: aBoolOrNil [
+	| dict |
+	dict := (((self conditionalPackageMapSpecs
+		at: 'gemstone'
+		ifAbsentPut: [ Dictionary new ]) at: userId ifAbsentPut: [ Dictionary new ])
+		at: #'packageNameToPlatformPropertiesMap'
+		ifAbsentPut: [ Dictionary new ])
+		at: packageName
+		ifAbsentPut: [ Dictionary new ].
+	aBoolOrNil
+		ifNil: [ dict removeKey: 'shadowsGlobals' ifAbsent: [  ] ]
+		ifNotNil: [ dict at: 'shadowsGlobals' put: aBoolOrNil ]
 ]
 
 { #category : 'accessing' }

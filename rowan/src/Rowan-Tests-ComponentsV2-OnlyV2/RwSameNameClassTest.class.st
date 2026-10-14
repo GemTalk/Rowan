@@ -1,5 +1,5 @@
 "
-A class is a binding in ONE symbol dictionary. A class of the same name in another symbol dictionary is a different global: loading a class must neither replace it, version it, nor take it over from its project.
+A package whose classes shadow globals (gemstoneSetShadowsGlobals:forPackageNamed:) defines new globals in its own symbol dictionary: a class of the same name in another symbol dictionary -- another project's, or unmanaged -- is a different global, and loading must neither replace it, version it, take it over nor adopt it. Without the setting, Rowan takes over and adopts by name as before (RwRowanSample9Test>>testIssue230, >>testIssue208_adopt_load).
 "
 Class {
 	#name : 'RwSameNameClassTest',
@@ -8,7 +8,7 @@ Class {
 }
 
 { #category : 'private' }
-RwSameNameClassTest >> _loadProjectNamed: projectName className: className symbolDictName: symbolDictName [
+RwSameNameClassTest >> _loadProjectNamed: projectName className: className symbolDictName: symbolDictName shadowsGlobals: aBool [
 	"load a project with one class, className, in the symbol dictionary symbolDictName"
 
 	| componentName packageName resolvedProject classDef |
@@ -22,7 +22,9 @@ RwSameNameClassTest >> _loadProjectNamed: projectName className: className symbo
 		gemstoneSetDefaultSymbolDictNameTo: symbolDictName;
 		addLoadComponentNamed: componentName;
 		yourself.
-	resolvedProject addPackagesNamed: {packageName} toComponentNamed: componentName.
+	resolvedProject
+		addPackagesNamed: {packageName} toComponentNamed: componentName;
+		gemstoneSetShadowsGlobals: aBool forPackageNamed: packageName.
 	classDef := RwClassDefinition
 		newForClassNamed: className
 		super: 'Object'
@@ -57,14 +59,16 @@ RwSameNameClassTest >> testNewClassBesideAnotherProjectsClass [
 	self
 		_loadProjectNamed: 'SameNameOwner'
 		className: 'SameNameManaged'
-		symbolDictName: self _symbolDictionaryName2.
+		symbolDictName: self _symbolDictionaryName2
+		shadowsGlobals: false.
 	dict2 := Rowan image newOrExistingSymbolDictionaryNamed: self _symbolDictionaryName2.
 	owned := dict2 at: #'SameNameManaged'.
 	[
 	self
 		_loadProjectNamed: 'SameNameNewcomer'
 		className: 'SameNameManaged'
-		symbolDictName: self _symbolDictionaryName1.
+		symbolDictName: self _symbolDictionaryName1
+		shadowsGlobals: true.
 	newcomer := dict1 at: #'SameNameManaged'.
 	self
 		assert: (dict2 at: #'SameNameManaged') identical: owned;
@@ -97,11 +101,12 @@ RwSameNameClassTest >> testNewClassBesideUnmanagedClass [
 		poolDictionaries: #()
 		inDictionary: dict2
 		options: #().
-	[
+	[ 
 	self
 		_loadProjectNamed: 'SameNameUnmanaged'
 		className: 'SameNameClass'
-		symbolDictName: self _symbolDictionaryName1.
+		symbolDictName: self _symbolDictionaryName1
+		shadowsGlobals: true.
 	loaded := dict1 at: #'SameNameClass'.
 	self
 		assert: (dict2 at: #'SameNameClass') identical: unmanaged;
@@ -138,7 +143,9 @@ RwSameNameClassTest >> testSuperclassFromAnotherSymbolDictionary [
 		gemstoneSetDefaultSymbolDictNameTo: self _symbolDictionaryName1;
 		addLoadComponentNamed: componentName;
 		yourself.
-	resolvedProject addPackagesNamed: {packageName} toComponentNamed: componentName.
+	resolvedProject
+		addPackagesNamed: {packageName} toComponentNamed: componentName;
+		gemstoneSetShadowsGlobals: true forPackageNamed: packageName.
 	baseDef := RwClassDefinition
 		newForClassNamed: 'SameNameBase'
 		super: 'SameNameRoot'

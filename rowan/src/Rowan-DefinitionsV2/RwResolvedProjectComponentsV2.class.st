@@ -503,6 +503,31 @@ RwResolvedProjectComponentsV2 >> gemstoneSetMethodEnvForUser: userId to: env for
 ]
 
 { #category : 'gemstone support' }
+RwResolvedProjectComponentsV2 >> gemstoneSetShadowsGlobals: aBool forPackageNamed: packageName [
+	self
+		gemstoneSetShadowsGlobalsForUser: self _gemstoneAllUsersName
+		to: aBool
+		forPackageNamed: packageName
+]
+
+{ #category : 'gemstone support' }
+RwResolvedProjectComponentsV2 >> gemstoneSetShadowsGlobalsForUser: userId to: aBool forPackageNamed: packageName [
+	| foundOne |
+	foundOne := false.
+	self components
+		keysAndValuesDo: [ :componentName :component | 
+			(component packageNames includes: packageName)
+				ifTrue: [ 
+					foundOne := true.
+					component
+						conditionalPackageMapSpecsAtGemStoneUserId: userId
+						andPackageName: packageName
+						setShadowsGlobalsTo: aBool ] ].
+	foundOne
+		ifFalse: [ self error: 'No package named ' , packageName printString , ' found.' ]
+]
+
+{ #category : 'gemstone support' }
 RwResolvedProjectComponentsV2 >> gemstoneSetSymbolDictName: symbolDictName forPackageNamed: packageName [
 	self
 		gemstoneSetSymbolDictNameForUser: self _gemstoneAllUsersName

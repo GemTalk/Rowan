@@ -263,18 +263,20 @@ RwGsPatchSet_V2 >> _currentProjectDefinition [
 
 { #category : 'private' }
 RwGsPatchSet_V2 >> _existingClassNamed: className forSymbolDictionaryNamed: symDictName inProject: aProjectDefinition [
-	"Answer the class that a new definition of className, loaded into the symbol dictionary symDictName,
-		replaces: the class bound to className in that dictionary, or a class this project already
-		manages in another dictionary (it is moving). A class is a binding in ONE symbol dictionary, so a
-		class of the same name elsewhere, owned by another project or by none, is a different global:
-		answer nil."
+	"For a package whose classes shadow globals (gemstoneShadowsGlobalsForPackageNamed:), answer the
+		class a new definition of className replaces: the class bound to className in the package's own
+		symbol dictionary, or a class this project manages in another dictionary (it is moving). A
+		class of the same name elsewhere -- another project's, or unmanaged -- is a different global,
+		which the new class shadows: answer nil."
 
 	| other |
 	((Rowan image newOrExistingSymbolDictionaryNamed: symDictName)
 		at: className asSymbol
-		ifAbsent: [  ]) ifNotNil: [ :class | ^ class ].
+		ifAbsent: [  ])
+		ifNotNil: [ :bound | bound isBehavior ifTrue: [ ^ bound ] ].
 	other := Rowan globalNamed: className.
-	other ifNil: [ ^ nil ].
+	(other notNil and: [ other isBehavior ])
+		ifFalse: [ ^ nil ].
 	^ ((Rowan image loadedClassForClass: other ifAbsent: [  ])
 		ifNil: [ false ]
 		ifNotNil: [ :loadedClass | loadedClass loadedProject name = aProjectDefinition name ])
@@ -439,7 +441,8 @@ RwGsPatchSet_V2 >> addAddedClassesToTempSymbols [
 			key := patch className asSymbol.
 			(tempSymbols includesKey: key)
 				ifTrue: [ 
-					(self _newClassShadowsExistingAssociation: patch)
+					((patch projectDefinition gemstoneShadowsGlobalsForPackageNamed: patch packageName)
+						and: [ self _newClassShadowsExistingAssociation: patch ])
 						ifTrue: [ 
 							"the new class gets its own association; the other dictionary's is left untouched"
 							tempSymbols removeKey: key ].
@@ -605,10 +608,14 @@ RwGsPatchSet_V2 >> addClassModification: aRwClassModification toPatchSetInPackag
 			className := aRwClassModification after name.
 			symDictName := aProjectDefinition
 				gemstoneSymbolDictNameForPackageNamed: aPackage name.
-			(self
-				_existingClassNamed: className
-				forSymbolDictionaryNamed: symDictName
-				inProject: aProjectDefinition)
+			Rowan image newOrExistingSymbolDictionaryNamed: symDictName.
+			((aProjectDefinition gemstoneShadowsGlobalsForPackageNamed: aPackage name)
+				ifTrue: [ 
+					self
+						_existingClassNamed: className
+						forSymbolDictionaryNamed: symDictName
+						inProject: aProjectDefinition ]
+				ifFalse: [ Rowan globalNamed: aRwClassModification after name ])
 				ifNotNil: [ :class | 
 					(Rowan image loadedClassForClass: class ifAbsent: [  ])
 						ifNil: [ 

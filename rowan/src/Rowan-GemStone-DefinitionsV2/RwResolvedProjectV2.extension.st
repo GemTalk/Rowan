@@ -101,6 +101,23 @@ RwResolvedProjectV2 >> gemstoneSetMethodEnvForUser: userId to: env forPackageNam
 ]
 
 { #category : '*rowan-gemstone-definitionsv2' }
+RwResolvedProjectV2 >> gemstoneSetShadowsGlobals: aBool forPackageNamed: packageName [
+	"When true, the classes of the package are new globals in the package's own symbol dictionary:
+		a class of the same name managed by another project, or unmanaged, in another symbol dictionary
+		is shadowed, never taken over or adopted"
+
+	self _projectComponents gemstoneSetShadowsGlobals: aBool forPackageNamed: packageName
+]
+
+{ #category : '*rowan-gemstone-definitionsv2' }
+RwResolvedProjectV2 >> gemstoneSetShadowsGlobalsForUser: userId to: aBool forPackageNamed: packageName [
+	self _projectComponents
+		gemstoneSetShadowsGlobalsForUser: userId
+		to: aBool
+		forPackageNamed: packageName
+]
+
+{ #category : '*rowan-gemstone-definitionsv2' }
 RwResolvedProjectV2 >> gemstoneSetSymbolDictName: symbolDictName forPackageNamed: packageName [
 	self _projectComponents gemstoneSetSymbolDictName: symbolDictName forPackageNamed: packageName
 ]
@@ -126,6 +143,27 @@ RwResolvedProjectV2 >> gemstoneSetUseSessionMethodsForExtensionsForUser: userId 
 		gemstoneSetUseSessionMethodsForExtensionsForUser: userId
 		to: aBool
 		forPackageNamed: packageName
+]
+
+{ #category : '*rowan-gemstone-definitionsv2' }
+RwResolvedProjectV2 >> gemstoneShadowsGlobalsForPackageNamed: packageName [
+	^ self
+		gemstoneShadowsGlobalsForPackageNamed: packageName
+		forUser: Rowan image currentUserId
+]
+
+{ #category : '*rowan-gemstone-definitionsv2' }
+RwResolvedProjectV2 >> gemstoneShadowsGlobalsForPackageNamed: packageName forUser: userId [
+	"false unless the package's properties say otherwise; see gemstoneSetShadowsGlobals:forPackageNamed:"
+
+	| packagePropertiesMap |
+	packagePropertiesMap := self _projectComponents
+		gemstonePackagePropertyPropertyMapForPackageNamed: packageName
+		forUser: userId
+		ifAbsent: [ ^ false ].
+	^ (packagePropertiesMap at: packageName ifAbsent: [ ^ false ])
+		at: 'shadowsGlobals'
+		ifAbsent: [ false ]
 ]
 
 { #category : '*rowan-gemstone-definitionsv2' }
