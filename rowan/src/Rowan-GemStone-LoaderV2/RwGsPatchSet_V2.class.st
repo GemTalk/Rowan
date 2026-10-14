@@ -1420,7 +1420,12 @@ RwGsPatchSet_V2 >> createClassNamed: className fromWorkSymbolList: workSymbolLis
 		lookupSymbolDictName: symDictName
 		in: newClassesByNameSymbolList) at: className asSymbol.
 	superclassName := patch superclassName asSymbol.
-	(workSymbolList resolveSymbol: superclassName)
+	(patch classDefinition gs_superclassDictionary
+		ifNil: [ workSymbolList resolveSymbol: superclassName ]
+		ifNotNil: [ :dictName | 
+			"only a superclass created in the dictionary the definition names must be created first"
+			(self class lookupSymbolDictName: dictName in: workSymbolList ifAbsent: [  ])
+				ifNotNil: [ :dict | dict associationAt: superclassName ifAbsent: [  ] ] ])
 		ifNotNil: [ :superclassAssoc | 
 			| ar |
 			ar := self class resolveSymbolDictWith: superclassAssoc in: workSymbolList.
@@ -1907,6 +1912,19 @@ RwGsPatchSet_V2 >> superclassNamed: aName ifAbsent: absentBlock [
 	^ (self createdClasses resolveSymbol: superclassName)
 		ifNotNil: [ :assoc | assoc value ]
 		ifNil: [ self tempSymbols at: superclassName ifAbsent: absentBlock ]
+]
+
+{ #category : 'accessing' }
+RwGsPatchSet_V2 >> superclassNamed: aName inSymbolDictionaryNamed: dictName [
+	"Answer the superclass named aName in the symbol dictionary named dictName: a class created by this
+		load in that dictionary, or the class already bound there."
+
+	| superclassName |
+	superclassName := aName asSymbol.
+	(self class lookupSymbolDictName: dictName in: self createdClasses ifAbsent: [  ])
+		ifNotNil: [ :dict | (dict at: superclassName ifAbsent: [  ]) ifNotNil: [ :class | ^ class ] ].
+	^ (Rowan image symbolDictNamed: dictName ifAbsent: [  ])
+		ifNotNil: [ :dict | dict at: superclassName ifAbsent: [  ] ]
 ]
 
 { #category : 'accessing' }

@@ -174,7 +174,7 @@ RwGsClassVersioningPatchV2 >> addPatchedClassModification: aClassModification in
 	projectDefinition := aProjectDefinition.
 	afterClassDefinition := aClassModification after.
 	beforeClassDefinition := aClassModification before.
-	(newSuperclassAssoc := self resolveName: afterClassDefinition superclassName)
+	(newSuperclassAssoc := self resolveSuperclassOf: afterClassDefinition)
 		ifNil: [ 
 			"new superclass does not currently exist ... so it will be a new class, which means a new class version, guaranteed"
 			aRwGsPatchSet

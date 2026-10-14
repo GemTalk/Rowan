@@ -160,6 +160,9 @@ RwModificationTonelWriterVisitorV2 >> _typeClassDefinitionOf: aClassDefinition [
 
 	(aClassDefinition gs_reservedOop)
 		ifNotEmpty: [:gs_reservedOop | definition at: #'gs_reservedoop' put: gs_reservedOop asString ].
+
+	(aClassDefinition gs_superclassDictionary)
+		ifNotNil: [:dictName | definition at: #'gs_superclassDictionary' put: dictName asString ].
 		
 	definition 		
 		at: #category put: aClassDefinition category.

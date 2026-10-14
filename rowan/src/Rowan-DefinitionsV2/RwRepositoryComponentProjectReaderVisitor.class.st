@@ -13,7 +13,7 @@ Class {
 RwRepositoryComponentProjectReaderVisitor class >> expectedGsClassPropertyKeys [
 	"list of class properties that are used by GemStone ... any keys not in this list are considered foreign keys and are propogated to disk when class definition is written"
 
-	^ #(#'type' #'name' #'superclass' #'super' #'instvars' #'classinstvars' #'classvars' #'category' #'_gsFileOffset' #'_gsFileName' #'commentstamp' #'traits' #'classtraits' #'gs_options' #'gs_reservedoop' #'gs_constraints')
+	^ #(#'type' #'name' #'superclass' #'super' #'instvars' #'classinstvars' #'classvars' #'category' #'_gsFileOffset' #'_gsFileName' #'commentstamp' #'traits' #'classtraits' #'gs_options' #'gs_reservedoop' #'gs_constraints' #'gs_superclassdictionary')
 ]
 
 { #category : 'error handling' }
@@ -127,6 +127,7 @@ IGNORED		pools: (metadata at: #'pools' ifAbsent: [ #() ])
 		gs_options: (metadata at: #'gs_options' ifAbsent: [ #() ]);
 		gs_reservedOop: (metadata at: #'gs_reservedoop' ifAbsent: [ '' ]);
 		gs_constraints: (metadata at: #'gs_constraints' ifAbsent: [ #() ]);
+		gs_superclassDictionary: (metadata at: #'gs_superclassdictionary' ifAbsent: [  ]);
 		yourself
 ]
 

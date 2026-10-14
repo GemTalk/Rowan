@@ -138,6 +138,21 @@ RwClassDefinition >> gs_reservedOop: aString [
 ]
 
 { #category : '*rowan-gemstone-definitions' }
+RwClassDefinition >> gs_superclassDictionary [
+	"The name of the symbol dictionary the superclass is bound in, when the superclass name alone
+		would resolve to a different class of the same name earlier in the symbol list; nil otherwise."
+
+	^ self properties at: #'gs_superclassdictionary' ifAbsent: [  ]
+]
+
+{ #category : '*rowan-gemstone-definitions' }
+RwClassDefinition >> gs_superclassDictionary: aSymbolDictionaryNameOrNil [
+	aSymbolDictionaryNameOrNil
+		ifNil: [ self properties removeKey: #'gs_superclassdictionary' ifAbsent: [  ] ]
+		ifNotNil: [ :name | self properties at: #'gs_superclassdictionary' put: name asString ]
+]
+
+{ #category : '*rowan-gemstone-definitions' }
 RwClassDefinition >> gs_symbolDictionary [
 
 	^ self properties

@@ -212,13 +212,19 @@ RwGsClassPatchV2 >> printOn: aStream [
 { #category : 'private' }
 RwGsClassPatchV2 >> privateCreateClassFor: aPatchSet inSymDict: symDictName [
 	| superclass createdClass |
-	superclass := aPatchSet
-		superclassNamed: classDefinition superclassName
-		ifAbsent: [ 
-			"https://github.com/GemTalk/Rowan/issues/471"
-			"if we can't look up the class, try accessing the superclass from the class itself"
-			(aPatchSet tempSymbols at: classDefinition name asSymbol ifAbsent: [  ])
-				ifNotNil: [ :cls | cls superClass ] ].
+	superclass := classDefinition gs_superclassDictionary
+		ifNil: [ 
+			aPatchSet
+				superclassNamed: classDefinition superclassName
+				ifAbsent: [ 
+					"https://github.com/GemTalk/Rowan/issues/471"
+					"if we can't look up the class, try accessing the superclass from the class itself"
+					(aPatchSet tempSymbols at: classDefinition name asSymbol ifAbsent: [  ])
+						ifNotNil: [ :cls | cls superClass ] ] ]
+		ifNotNil: [ :dictName | 
+			aPatchSet
+				superclassNamed: classDefinition superclassName
+				inSymbolDictionaryNamed: dictName ].
 	superclass
 		ifNil: [ 
 			classDefinition superclassName = 'nil'
@@ -247,6 +253,18 @@ RwGsClassPatchV2 >> privateCreateClassWithSuperclass: superclass [
 		ifFalse: [ classProperties at: 'category' ifAbsent: [  ] ].
 	createdClass _category: category.
 	^ createdClass
+]
+
+{ #category : 'private' }
+RwGsClassPatchV2 >> resolveSuperclassOf: aClassDefinition [
+	"Answer the SymbolAssociation that binds aClassDefinition's superclass: in the symbol dictionary
+		its gs_superclassDictionary names, when it names one, otherwise by name through the symbol list."
+
+	^ aClassDefinition gs_superclassDictionary
+		ifNil: [ self resolveName: aClassDefinition superclassName ]
+		ifNotNil: [ :dictName | 
+			(Rowan image symbolDictNamed: dictName ifAbsent: [  ])
+				ifNotNil: [ :dict | dict associationAt: aClassDefinition superclassName asSymbol ifAbsent: [  ] ] ]
 ]
 
 { #category : 'accessing' }

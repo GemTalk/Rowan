@@ -111,3 +111,93 @@ RwSameNameClassTest >> testNewClassBesideUnmanagedClass [
 		assert: loaded instVarNames equals: #(#'a') ]
 		ensure: [ self _unloadProjectNamed: 'SameNameUnmanaged' ]
 ]
+
+{ #category : 'tests' }
+RwSameNameClassTest >> testSuperclassFromAnotherSymbolDictionary [
+	"gs_superclassDictionary names the dictionary of a superclass whose bare name would resolve to a
+		different class -- here the project's own SameNameRoot, which comes earlier in the symbol list
+		and is itself a subclass of SameNameBase"
+
+	| dict1 dict2 root projectName packageName componentName resolvedProject baseDef rootDef base ownRoot loadedDefinition rereadDefinition |
+	dict1 := Rowan image newOrExistingSymbolDictionaryNamed: self _symbolDictionaryName1.
+	dict2 := Rowan image newOrExistingSymbolDictionaryNamed: self _symbolDictionaryName2.
+	root := Object
+		subclass: 'SameNameRoot'
+		instVarNames: #()
+		classVars: #()
+		classInstVars: #()
+		poolDictionaries: #()
+		inDictionary: dict2
+		options: #().
+	projectName := 'SameNameSuperclass'.
+	packageName := projectName , '-Core'.
+	componentName := 'Core'.
+	resolvedProject := RwResolvedProjectV2 new
+		projectName: projectName;
+		projectsHome: self _testRowanProjectsSandbox;
+		gemstoneSetDefaultSymbolDictNameTo: self _symbolDictionaryName1;
+		addLoadComponentNamed: componentName;
+		yourself.
+	resolvedProject addPackagesNamed: {packageName} toComponentNamed: componentName.
+	baseDef := RwClassDefinition
+		newForClassNamed: 'SameNameBase'
+		super: 'SameNameRoot'
+		instvars: #()
+		classinstvars: #()
+		classvars: #()
+		category: packageName
+		comment: ''
+		pools: #()
+		type: 'normal'.
+	baseDef gs_superclassDictionary: self _symbolDictionaryName2.
+	rootDef := RwClassDefinition
+		newForClassNamed: 'SameNameRoot'
+		super: 'SameNameBase'
+		instvars: #()
+		classinstvars: #()
+		classvars: #()
+		category: packageName
+		comment: ''
+		pools: #()
+		type: 'normal'.
+	(resolvedProject packageNamed: packageName)
+		addClassDefinition: baseDef;
+		addClassDefinition: rootDef.
+	[ 
+	resolvedProject
+		resolveProject;
+		load.
+	base := dict1 at: #'SameNameBase'.
+	ownRoot := dict1 at: #'SameNameRoot'.
+	self
+		assert: base superclass identical: root;
+		assert: ownRoot superclass identical: base;
+		assert: (dict2 at: #'SameNameRoot') identical: root.
+
+	"an unchanged reload must not see a superclass change"
+	resolvedProject load.
+	self
+		assert: (dict1 at: #'SameNameBase') identical: base;
+		assert: base classHistory size equals: 1;
+		assert: ownRoot classHistory size equals: 1.
+
+	loadedDefinition := (Rowan image loadedProjectNamed: projectName) asDefinition.
+	self
+		assert:
+			((loadedDefinition packageNamed: packageName) classDefinitions at: 'SameNameBase')
+				gs_superclassDictionary
+		equals: self _symbolDictionaryName2 asString.
+
+	"and through Tonel on disk"
+	resolvedProject export.
+	rereadDefinition := resolvedProject read.
+	self
+		assert:
+			((rereadDefinition packageNamed: packageName) classDefinitions at: 'SameNameBase')
+				gs_superclassDictionary
+		equals: self _symbolDictionaryName2 asString;
+		assert:
+			((rereadDefinition packageNamed: packageName) classDefinitions at: 'SameNameRoot')
+				gs_superclassDictionary isNil ]
+		ensure: [ self _unloadProjectNamed: projectName ]
+]
