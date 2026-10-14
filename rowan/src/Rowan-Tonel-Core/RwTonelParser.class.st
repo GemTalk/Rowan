@@ -312,7 +312,7 @@ RwTonelParser >> methodBody [
 		- I can have inner blocks
 		- I can mention a comment of the form ""$"" or a comment of the form '$'
 	 all that needs to be skipped "
-	| result char prevChar comment string count startPos |
+	| result char comment string charLiteral count startPos |
 	(char := stream peek) == $[ 
 		ifFalse: [ 
 			"use Error instead of RwTonelParseError, to avoid having try: reset the stream position"
@@ -321,27 +321,35 @@ RwTonelParser >> methodBody [
 	result := String new .
 	comment := false.
 	string := false.
-	prevChar := nil.
+	charLiteral := false.
 	count := 0.
 
 	[ stream atEnd ]
 	whileFalse: [ 
 		char := stream next.
 		result add: char.
-		(char == $" and: [ string == false and: [ prevChar ~~ $$ or: [ comment ] ] ]) 
-			ifTrue: [ comment := comment ifTrue:[false] ifFalse:[true] ]. 
-		(char == $' and: [ comment == "not"false and: [ prevChar ~~ $$ or: [ string ] ] ]) 
-			ifTrue: [ string := string "not"ifTrue:[false] ifFalse:[true] ]. 
-		(comment or: [ string ]) ifFalse: [ 
-			(char == $[ and: [  prevChar ~~ $$ ]) ifTrue: [ count := count +1 ].
-			(char == $] and: [ prevChar ~~ $$ ]) ifTrue: [ count := count -1 ] ].
+		charLiteral
+			ifTrue: [
+				"the character of a $x literal, whatever it is -- including a second $"
+				charLiteral := false ]
+			ifFalse: [
+				comment
+					ifTrue: [ char == $" ifTrue: [ comment := false ] ]
+					ifFalse: [
+						string
+							ifTrue: [ char == $' ifTrue: [ string := false ] ]
+							ifFalse: [
+								char == $$ ifTrue: [ charLiteral := true ].
+								char == $" ifTrue: [ comment := true ].
+								char == $' ifTrue: [ string := true ].
+								char == $[ ifTrue: [ count := count + 1 ].
+								char == $] ifTrue: [ count := count - 1 ] ] ] ].
 		count == 0 ifTrue: [ 
 			^ self 
 				removeFrom: result 
 				enclosingStart: $[ 
 				end: $]
-				clean: #right ].
-		prevChar := char ].
+				clean: #right ] ].
 	stream position: startPos.  "start position is more informative than end position"
 	RwTonelParseError signal: 'Can''t parse method body -- missing selector and/or missing trailing $]'
 ]

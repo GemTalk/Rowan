@@ -289,6 +289,29 @@ what] is inside'.
 ]
 
 { #category : 'tests' }
+RwTonelParserTest >> testMethodBodyCharacterLiterals [
+	"A $ starts a character literal that consumes exactly the next character -- including
+	 a second $, so the ] after $$ closes a bracket"
+
+	self
+		assertParse: '[ ^ c == $$ ]'
+		rule: #'methodBody'
+		equals: ' ^ c == $$'.
+	self
+		assertParse: '[ ^ x detect: [:c | c == $$]]'
+		rule: #'methodBody'
+		equals: ' ^ x detect: [:c | c == $$]'.
+	self
+		assertParse: '[ ^ { $[. $]. $''. $". $$ } ]'
+		rule: #'methodBody'
+		equals: ' ^ { $[. $]. $''. $". $$ }'.
+	self
+		assertParse: '[ ^ (c == $'') or: [c == $"]]'
+		rule: #'methodBody'
+		equals: ' ^ (c == $'') or: [c == $"]'
+]
+
+{ #category : 'tests' }
 RwTonelParserTest >> testMethodDef [
 	[ 
 	self
