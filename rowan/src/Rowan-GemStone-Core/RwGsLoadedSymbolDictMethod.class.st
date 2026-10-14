@@ -19,6 +19,32 @@ RwGsLoadedSymbolDictMethod class >> forMethod: aGsNMethod [
 ]
 
 { #category : 'private-updating' }
+RwGsLoadedSymbolDictMethod >> _categoryOfHandle [
+	"the category of my method in its own environment; the kernel only consults the session method
+		categories for environment 0, so look in the session method packages for other environments"
+
+	| theClass selector envId |
+	theClass := handle inClass.
+	selector := handle selector.
+	envId := handle environmentId.
+	(theClass categoryOfSelector: selector environmentId: envId)
+		ifNotNil: [ :category | ^ category ].
+	envId == 0
+		ifTrue: [ ^ nil ].
+	GsPackagePolicy currentOrNil
+		ifNotNil: [ :policy | 
+			policy
+				packages_Do: [ :package | 
+					(package sessionInfoFor: theClass environmentId: envId ifAbsent: [  ])
+						ifNotNil: [ :sessionInfo | 
+							(sessionInfo at: 2)
+								keysAndValuesDo: [ :category :selectors | 
+									(selectors includesIdentical: selector)
+										ifTrue: [ ^ category ] ] ] ] ].
+	^ nil
+]
+
+{ #category : 'private-updating' }
 RwGsLoadedSymbolDictMethod >> handleClassDeletion [
 
 	"The class to which I refer has been deleted, so I must unregister myself."
@@ -65,8 +91,7 @@ RwGsLoadedSymbolDictMethod >> updateForProtocolChange [
 
 	| oldProtocol newProtocol |
 	oldProtocol := self propertyAt: #'protocol'.
-	newProtocol := (handle inClass categoryOfSelector: handle selector)
-				asString.
+	newProtocol := self _categoryOfHandle asString.
 
 	"Must test for AbsentToken by identity, or a new protocol of '<absent>' would not  be detected."
 	oldProtocol == AbsentToken | (oldProtocol ~= newProtocol)

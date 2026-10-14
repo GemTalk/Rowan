@@ -26,6 +26,62 @@ RwMethodEnvironmentTest >> _loadProjectNamed: projectName configuredBy: aBlock [
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testLoadedMethodProtocol [
+	"Rowan records the protocol of env-1 methods, persistent and session, from their own environment"
+
+	| projectName loadedDefinition |
+	projectName := 'MethodEnvProtocol'.
+	self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| env1CoreDef extensionDef |
+			theResolvedProject
+				addPackagesNamed:
+					{'MethodEnvProtocol-Env1Core'.
+					'MethodEnvProtocol-Env1Session'}
+				toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: 'MethodEnvProtocol-Env1Core';
+				gemstoneSetMethodEnv: 1 forPackageNamed: 'MethodEnvProtocol-Env1Session';
+				gemstoneSetUseSessionMethodsForExtensions: true
+					forPackageNamed: 'MethodEnvProtocol-Env1Session'.
+			env1CoreDef := RwClassDefinition
+				newForClassNamed: 'MethodEnvProtocolOne'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: 'MethodEnvProtocol-Env1Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			env1CoreDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: 'one ^1' protocol: 'accessing').
+			(theResolvedProject packageNamed: 'MethodEnvProtocol-Env1Core')
+				addClassDefinition: env1CoreDef.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: 'MethodEnvProtocolOne'.
+			extensionDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition
+						newForSource: 'sessionOne ^1'
+						protocol: '*methodenvprotocol-env1session').
+			(theResolvedProject packageNamed: 'MethodEnvProtocol-Env1Session')
+				addClassExtensionDefinition: extensionDef ].
+	[ 
+	loadedDefinition := (Rowan image loadedProjectNamed: projectName) asDefinition.
+	self
+		assert:
+				(((loadedDefinition packageNamed: 'MethodEnvProtocol-Env1Core') classDefinitions
+					at: 'MethodEnvProtocolOne') instanceMethodDefinitions at: #'one') protocol
+			equals: 'accessing';
+		assert:
+				(((loadedDefinition packageNamed: 'MethodEnvProtocol-Env1Session') classExtensions
+					at: 'MethodEnvProtocolOne') instanceMethodDefinitions at: #'sessionOne') protocol
+			equals: '*methodenvprotocol-env1session' ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testPackageMethodEnv [
 	"methods in a package whose methodEnv is 1 are installed in environment 1, not environment 0"
 
