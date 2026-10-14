@@ -261,6 +261,27 @@ RwGsPatchSet_V2 >> _currentProjectDefinition [
 					(Rowan globalNamed: 'RwUnmanagedProjectDefinition') new ] ]
 ]
 
+{ #category : 'private' }
+RwGsPatchSet_V2 >> _existingClassNamed: className forSymbolDictionaryNamed: symDictName inProject: aProjectDefinition [
+	"Answer the class that a new definition of className, loaded into the symbol dictionary symDictName,
+		replaces: the class bound to className in that dictionary, or a class this project already
+		manages in another dictionary (it is moving). A class is a binding in ONE symbol dictionary, so a
+		class of the same name elsewhere, owned by another project or by none, is a different global:
+		answer nil."
+
+	| other |
+	((Rowan image newOrExistingSymbolDictionaryNamed: symDictName)
+		at: className asSymbol
+		ifAbsent: [  ]) ifNotNil: [ :class | ^ class ].
+	other := Rowan globalNamed: className.
+	other ifNil: [ ^ nil ].
+	^ ((Rowan image loadedClassForClass: other ifAbsent: [  ])
+		ifNil: [ false ]
+		ifNotNil: [ :loadedClass | loadedClass loadedProject name = aProjectDefinition name ])
+		ifTrue: [ other ]
+		ifFalse: [ nil ]
+]
+
 { #category : 'private - patch class accessors' }
 RwGsPatchSet_V2 >> _methodAdditionPatchClass [
 
@@ -319,6 +340,26 @@ RwGsPatchSet_V2 >> _methodPropertiesPatchClass [
 RwGsPatchSet_V2 >> _methodSourcePatchClass [
 
 	^ RwGsMethodSourceSymbolDictPatchV2
+]
+
+{ #category : 'private' }
+RwGsPatchSet_V2 >> _newClassShadowsExistingAssociation: aClassAdditionPatch [
+	"tempSymbols holds, for each name, the association of the dictionary that comes first in the symbol
+		list. Answer true if the new class's own symbol dictionary comes BEFORE the dictionary holding the
+		existing association for its name: the new class shadows that global, so it needs an association
+		of its own -- writing the existing one would rebind another dictionary's global."
+
+	| key assoc symbolList targetIndex existingIndex |
+	key := aClassAdditionPatch className asSymbol.
+	assoc := tempSymbols associationAt: key ifAbsent: [ ^ false ].
+	symbolList := Rowan image symbolList.
+	targetIndex := symbolList names indexOf: aClassAdditionPatch symbolDictionaryName asSymbol.
+	targetIndex = 0
+		ifTrue: [ ^ false ].
+	existingIndex := (1 to: symbolList size)
+		detect: [ :i | ((symbolList at: i) associationAt: key ifAbsent: [  ]) == assoc ]
+		ifNone: [ 0 ].
+	^ existingIndex > targetIndex
 ]
 
 { #category : 'private - patch class accessors' }
@@ -398,6 +439,10 @@ RwGsPatchSet_V2 >> addAddedClassesToTempSymbols [
 			key := patch className asSymbol.
 			(tempSymbols includesKey: key)
 				ifTrue: [ 
+					(self _newClassShadowsExistingAssociation: patch)
+						ifTrue: [ 
+							"the new class gets its own association; the other dictionary's is left untouched"
+							tempSymbols removeKey: key ].
 					(tempSymbols at: key ifAbsent: [  ])
 						ifNotNil: [ 
 							self
@@ -560,8 +605,10 @@ RwGsPatchSet_V2 >> addClassModification: aRwClassModification toPatchSetInPackag
 			className := aRwClassModification after name.
 			symDictName := aProjectDefinition
 				gemstoneSymbolDictNameForPackageNamed: aPackage name.
-			Rowan image newOrExistingSymbolDictionaryNamed: symDictName.
-			(Rowan globalNamed: aRwClassModification after name)
+			(self
+				_existingClassNamed: className
+				forSymbolDictionaryNamed: symDictName
+				inProject: aProjectDefinition)
 				ifNotNil: [ :class | 
 					(Rowan image loadedClassForClass: class ifAbsent: [  ])
 						ifNil: [ 
