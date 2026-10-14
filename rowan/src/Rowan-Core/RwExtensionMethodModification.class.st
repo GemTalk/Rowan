@@ -17,24 +17,31 @@ RwExtensionMethodModification >> acceptVisitor: aVisitor [
 RwExtensionMethodModification >> addModificationToPatchSet: aPatchSet inPackage: aPackage inProject: aProjectDefinition [
 	self isAddition
 		ifTrue: [ 
-			Rowan image
-				loadedMethod: self after selector
-				inClassNamed: self classDefinition name
-				isMeta: self isMeta
-				ifFound: [ :loadedMethod | 
-					"https://github.com/GemTalk/Rowan/issues/752 - the method is 
-						packaged, if it is in another project, then we need to signal 
-						exception so we can account for the project change"
-					aProjectDefinition name ~= loadedMethod loadedProject name
-						ifTrue: [ 
-							(RwExistingVisitorAddingExistingMethodNotification new
-								incomingProject: aProjectDefinition;
-								incomingPackage: aPackage;
-								loadedMethod: loadedMethod;
-								methodDefinition: self after) signal ] ]
-				ifAbsent: [ 
-					"noop"
-					 ].
+			(aProjectDefinition gemstoneUseSessionMethodsForExtensionsForPackageNamed: aPackage name)
+				ifFalse: [ 
+					"A session method shadows the persistent method of the same selector instead of
+						replacing it, so only a persistent extension can take a method over from another
+						project. Look in the method's own environment: a method of the same selector in
+						another environment is a different method."
+					Rowan image
+						loadedMethod: self after selector
+						inClassNamed: self classDefinition name
+						isMeta: self isMeta
+						environmentId: (aProjectDefinition gemstoneMethodEnvForPackageNamed: aPackage name)
+						ifFound: [ :loadedMethod | 
+							"https://github.com/GemTalk/Rowan/issues/752 - the method is 
+								packaged, if it is in another project, then we need to signal 
+								exception so we can account for the project change"
+							aProjectDefinition name ~= loadedMethod loadedProject name
+								ifTrue: [ 
+									(RwExistingVisitorAddingExistingMethodNotification new
+										incomingProject: aProjectDefinition;
+										incomingPackage: aPackage;
+										loadedMethod: loadedMethod;
+										methodDefinition: self after) signal ] ]
+						ifAbsent: [ 
+							"noop"
+							 ] ].
 			self isMeta
 				ifTrue: [ 
 					aPatchSet

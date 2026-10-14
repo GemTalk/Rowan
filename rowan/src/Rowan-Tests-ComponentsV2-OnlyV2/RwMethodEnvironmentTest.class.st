@@ -33,6 +33,68 @@ RwMethodEnvironmentTest >> _sessionMethodsSupportEnvironments [
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testEnv1ExtensionLeavesAnotherProjectsEnv0Method [
+	"an environment-1 extension is a different method from an environment-0 method of the same
+		selector, so loading it does not take that method away from the project that owns it"
+
+	| targetClass ownerDefinition extenderDefinition |
+	self
+		_loadProjectNamed: 'EnvShadowOwner'
+		configuredBy: [ :theResolvedProject :componentName | 
+			| classDef |
+			theResolvedProject addPackagesNamed: {'EnvShadowOwner-Core'} toComponentNamed: componentName.
+			classDef := RwClassDefinition
+				newForClassNamed: 'EnvShadowTarget'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: 'EnvShadowOwner-Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			classDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: 'answer ^1' protocol: 'accessing').
+			(theResolvedProject packageNamed: 'EnvShadowOwner-Core') addClassDefinition: classDef ].
+	[ 
+	self
+		_loadProjectNamed: 'EnvShadowExtender'
+		configuredBy: [ :theResolvedProject :componentName | 
+			| extensionDef |
+			theResolvedProject
+				addPackagesNamed: {'EnvShadowExtender-Env1'}
+					toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: 'EnvShadowExtender-Env1'.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: 'EnvShadowTarget'.
+			extensionDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: 'answer ^2' protocol: '*envshadowextender-env1').
+			(theResolvedProject packageNamed: 'EnvShadowExtender-Env1')
+				addClassExtensionDefinition: extensionDef ].
+	targetClass := Rowan globalNamed: 'EnvShadowTarget'.
+	ownerDefinition := (Rowan image loadedProjectNamed: 'EnvShadowOwner') asDefinition.
+	extenderDefinition := (Rowan image loadedProjectNamed: 'EnvShadowExtender') asDefinition.
+	self
+		assert: (targetClass compiledMethodAt: #'answer' environmentId: 0) sourceString
+			equals: 'answer ^1';
+		assert: (targetClass compiledMethodAt: #'answer' environmentId: 1) sourceString
+			equals: 'answer ^2';
+		assert:
+				(((ownerDefinition packageNamed: 'EnvShadowOwner-Core') classDefinitions
+					at: 'EnvShadowTarget') instanceMethodDefinitions at: #'answer') source
+			equals: 'answer ^1';
+		assert:
+				(((extenderDefinition packageNamed: 'EnvShadowExtender-Env1') classExtensions
+					at: 'EnvShadowTarget') instanceMethodDefinitions at: #'answer') source
+			equals: 'answer ^2' ]
+		ensure: [ 
+			(Rowan image loadedProjectNamed: 'EnvShadowExtender' ifAbsent: [  ])
+				ifNotNil: [ :ignored | (Rowan projectNamed: 'EnvShadowExtender') unload ].
+			(Rowan projectNamed: 'EnvShadowOwner') unload ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testLoadedMethodProtocol [
 	"Rowan records the protocol of env-1 methods, persistent and session, from their own environment"
 
@@ -413,4 +475,66 @@ RwMethodEnvironmentTest >> testSessionMethodEnvMove [
 			equals: '*methodenvmove-persistent';
 		assert: (loadedProtocolIn value: 'MethodEnvMove-Session') isNil ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testSessionMethodShadowsAnotherProjectsMethod [
+	"a session-method extension shadows a persistent method that another project owns: it does not
+		replace that method, so the method stays in its own project and package, unchanged"
+
+	| targetClass ownerDefinition extenderDefinition |
+	self
+		_loadProjectNamed: 'ShadowOwner'
+		configuredBy: [ :theResolvedProject :componentName | 
+			| classDef |
+			theResolvedProject addPackagesNamed: {'ShadowOwner-Core'} toComponentNamed: componentName.
+			classDef := RwClassDefinition
+				newForClassNamed: 'ShadowTarget'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: 'ShadowOwner-Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			classDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: 'answer ^1' protocol: 'accessing').
+			(theResolvedProject packageNamed: 'ShadowOwner-Core') addClassDefinition: classDef ].
+	[ 
+	self
+		_loadProjectNamed: 'ShadowExtender'
+		configuredBy: [ :theResolvedProject :componentName | 
+			| extensionDef |
+			theResolvedProject
+				addPackagesNamed: {'ShadowExtender-Session'}
+					toComponentNamed: componentName;
+				gemstoneSetUseSessionMethodsForExtensions: true
+					forPackageNamed: 'ShadowExtender-Session'.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: 'ShadowTarget'.
+			extensionDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: 'answer ^2' protocol: '*shadowextender-session').
+			(theResolvedProject packageNamed: 'ShadowExtender-Session')
+				addClassExtensionDefinition: extensionDef ].
+	targetClass := Rowan globalNamed: 'ShadowTarget'.
+	ownerDefinition := (Rowan image loadedProjectNamed: 'ShadowOwner') asDefinition.
+	extenderDefinition := (Rowan image loadedProjectNamed: 'ShadowExtender') asDefinition.
+	self
+		assert: targetClass new answer equals: 2;
+		assert: ((targetClass persistentMethodDictForEnv: 0) at: #'answer') sourceString
+			equals: 'answer ^1';
+		assert:
+				(((ownerDefinition packageNamed: 'ShadowOwner-Core') classDefinitions
+					at: 'ShadowTarget') instanceMethodDefinitions at: #'answer') source
+			equals: 'answer ^1';
+		assert:
+				(((extenderDefinition packageNamed: 'ShadowExtender-Session') classExtensions
+					at: 'ShadowTarget') instanceMethodDefinitions at: #'answer') source
+			equals: 'answer ^2' ]
+		ensure: [ 
+			(Rowan image loadedProjectNamed: 'ShadowExtender' ifAbsent: [  ])
+				ifNotNil: [ :ignored | (Rowan projectNamed: 'ShadowExtender') unload ].
+			(Rowan projectNamed: 'ShadowOwner') unload ]
 ]

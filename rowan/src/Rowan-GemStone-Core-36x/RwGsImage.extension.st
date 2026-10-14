@@ -1,8 +1,9 @@
 Extension { #name : 'RwGsImage' }
 
 { #category : '*rowan-gemstone-core-36x' }
-RwGsImage class >> loadedMethod: selector inClassNamed: className isMeta: isMeta ifFound: foundBlock ifAbsent: absentBlock [
-	"scan the symbol list for a RwLoadedMethod instances for the given selector in the named class"
+RwGsImage class >> loadedMethod: selector inClassNamed: className isMeta: isMeta environmentId: envId ifFound: foundBlock ifAbsent: absentBlock [
+	"scan the symbol list for a RwLoadedMethod instances for the given selector in the named class, in
+		method environment envId"
 
 	| behavior compiledMethod |
 	behavior := self objectNamed: className.
@@ -11,12 +12,25 @@ RwGsImage class >> loadedMethod: selector inClassNamed: className isMeta: isMeta
 		ifTrue: [ behavior := behavior class ].
 	compiledMethod := behavior
 		compiledMethodAt: selector asSymbol
-		environmentId: 0
+		environmentId: envId
 		otherwise: nil.
 	compiledMethod ifNil: [ ^ absentBlock value ].
 	^ compiledMethod isFromRowan
 		ifTrue: [ foundBlock cull: compiledMethod origin ]
 		ifFalse: [ absentBlock value ]
+]
+
+{ #category : '*rowan-gemstone-core-36x' }
+RwGsImage class >> loadedMethod: selector inClassNamed: className isMeta: isMeta ifFound: foundBlock ifAbsent: absentBlock [
+	"scan the symbol list for a RwLoadedMethod instances for the given selector in the named class"
+
+	^ self
+		loadedMethod: selector
+		inClassNamed: className
+		isMeta: isMeta
+		environmentId: 0
+		ifFound: foundBlock
+		ifAbsent: absentBlock
 ]
 
 { #category : '*rowan-gemstone-core-36x' }
