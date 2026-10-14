@@ -25,11 +25,20 @@ RwMethodEnvironmentTest >> _loadProjectNamed: projectName configuredBy: aBlock [
 	^ resolvedProject
 ]
 
+{ #category : 'private' }
+RwMethodEnvironmentTest >> _sessionMethodsSupportEnvironments [
+	"session methods outside environment 0 need kernel support added in GemStone 4.0"
+
+	^ GsPackage canUnderstand: #'methodAndCategoryDictionaryFor:environmentId:'
+]
+
 { #category : 'tests' }
 RwMethodEnvironmentTest >> testLoadedMethodProtocol [
 	"Rowan records the protocol of env-1 methods, persistent and session, from their own environment"
 
 	| projectName loadedDefinition |
+	self _sessionMethodsSupportEnvironments
+		ifFalse: [ ^ self ].
 	projectName := 'MethodEnvProtocol'.
 	self
 		_loadProjectNamed: projectName
@@ -248,6 +257,8 @@ RwMethodEnvironmentTest >> testSessionMethodEnv [
 		not in environment 0, and in neither persistent method dictionary; changing and removing it work too"
 
 	| projectName resolvedProject baseClass persistentAbsent |
+	self _sessionMethodsSupportEnvironments
+		ifFalse: [ ^ self ].
 	projectName := 'MethodEnvSession'.
 	resolvedProject := self
 		_loadProjectNamed: projectName
@@ -320,6 +331,8 @@ RwMethodEnvironmentTest >> testSessionMethodEnvMove [
 		as a persistent method or a session method respectively"
 
 	| projectName resolvedProject baseClass extensions isPersistentIn moveTo loadedProtocolIn |
+	self _sessionMethodsSupportEnvironments
+		ifFalse: [ ^ self ].
 	projectName := 'MethodEnvMove'.
 	resolvedProject := self
 		_loadProjectNamed: projectName
