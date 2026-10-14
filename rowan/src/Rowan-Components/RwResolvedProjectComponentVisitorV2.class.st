@@ -316,6 +316,12 @@ RwResolvedProjectComponentVisitorV2 >> _projects: projectDirPath forProject: ign
 	| urlBase |
 	self projectNames isEmpty
 		ifTrue: [ ^ #() ].
+	projectDirPath asFileReference exists
+		ifFalse: [ 
+			^ self
+				error:
+					'No projects directory (' , projectDirPath asFileReference pathString printString
+						, ') found for project ' , resolvedProject projectName printString ].
 	urlBase := 'file:' , projectDirPath asFileReference pathString , '/'.
 	^ self projectNames
 		collect: [ :prjName | 
@@ -363,7 +369,7 @@ RwResolvedProjectComponentVisitorV2 >> _readComponentsForProject: aResolvedProje
 
 { #category : 'private' }
 RwResolvedProjectComponentVisitorV2 >> _visitComponents: componentNamesToRead [
-	| projectName componentDirectory projectsDirectory |
+	| projectName componentDirectory |
 
 	projectName := resolvedProject projectName.
 	componentDirectory := resolvedProject componentsRoot.
@@ -373,13 +379,7 @@ RwResolvedProjectComponentVisitorV2 >> _visitComponents: componentNamesToRead [
 				error:
 					'No component directory (' , componentDirectory pathString printString
 						, ') found for project ' , projectName printString ].
-	projectsDirectory := resolvedProject projectsRoot.
-	projectsDirectory exists
-		ifFalse: [ 
-			^ self
-				error:
-					'No projects directory (' , projectsDirectory pathString printString
-						, ') found for project ' , projectName printString ].
+	"the projects directory is only needed when a component names an embedded project; see _projects:forProject:"
 	componentNamesToRead
 		do: [ :componentName | 
 			| component |

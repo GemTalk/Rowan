@@ -229,6 +229,28 @@ RwProjectTest >> testResolvedProjectAPI [
 ]
 
 { #category : '*rowan-tests-componentsv2-onlyv2' }
+RwProjectTest >> testResolvedProjectWithoutProjectsDirectory [
+	"A project with no embedded projects need not have a projects directory: it is still read
+	 from disk, instead of silently reading nothing and failing later with 'No component named'"
+
+	| resolvedProject1 projectName packageName1 loadSpecUrl resolvedProject2 |
+	resolvedProject1 := self _simpleCreateResolvedProjectForRepoType: #'disk'.
+	projectName := resolvedProject1 name.
+	packageName1 := projectName , '-Core'.
+	loadSpecUrl := 'file:'
+		, (resolvedProject1 specsRoot / projectName , 'ston') pathString.
+	resolvedProject1 write.
+	resolvedProject1 projectsRoot ensureDeleteAll.
+	self deny: resolvedProject1 projectsRoot exists.
+
+	resolvedProject2 := Rowan
+		projectFromUrl: loadSpecUrl
+		projectsHome: resolvedProject1 projectsHome.
+
+	self assert: (resolvedProject2 packageNames includes: packageName1)
+]
+
+{ #category : '*rowan-tests-componentsv2-onlyv2' }
 RwProjectTest >> testSimpleProjectLifeCycle_disk [
 	self _simpleProjectLifeCycleForRepoType: #disk
 ]
