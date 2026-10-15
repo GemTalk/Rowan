@@ -173,7 +173,7 @@ RwRepositoryResolvedProjectTonelReaderVisitorV2 >> newMethodDefinitionForClassNa
 		ifNotNil: [ RwTraitMethodDefinition ])
 		newForSelector: selector
 		protocol: protocol
-		source: source.
+		source: (self _projectSourceString: source).
 	self
 		validateMethodDefinitionProtocol: methodDef
 		className: className

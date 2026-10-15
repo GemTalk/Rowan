@@ -290,3 +290,15 @@ RwAbstractResolvedProjectV2 >> repository [
 RwAbstractResolvedProjectV2 >> repositoryExists [
 	^ self _projectRepository repositoryExists
 ]
+
+{ #category : 'accessing' }
+RwAbstractResolvedProjectV2 >> unicodeSource [
+
+	^ projectSpecification unicodeSource
+]
+
+{ #category : 'accessing' }
+RwAbstractResolvedProjectV2 >> unicodeSource: aBoolean [
+
+	projectSpecification unicodeSource: aBoolean
+]

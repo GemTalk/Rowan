@@ -82,7 +82,7 @@ RwProjectSpecificationV3 >> initialize [
 
 { #category : 'ston' }
 RwProjectSpecificationV3 >> instVarNamesInOrderForSton [
-	^ #(#'specName' #'projectName' #'projectVersion' #'projectSpecPath' #'componentsPath' #'packagesPath' #'projectsPath' #'specsPath' #'packageFormat' #'packageConvention' #'comment' #'repoType' #'loadedCommitId')
+	^ #(#'specName' #'projectName' #'projectVersion' #'projectSpecPath' #'componentsPath' #'packagesPath' #'projectsPath' #'specsPath' #'packageFormat' #'packageConvention' #'comment' #'repoType' #'loadedCommitId' #'unicodeSource')
 ]
 
 { #category : 'accessing' }

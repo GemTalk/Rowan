@@ -20,7 +20,8 @@ Class {
 		'packageConvention',
 		'comment',
 		'repoType',
-		'loadedCommitId'
+		'loadedCommitId',
+		'unicodeSource'
 	],
 	#category : 'Rowan-SpecificationsV2'
 }
@@ -35,6 +36,13 @@ RwProjectSpecificationV2 >> _repoType [
 	"direct access to IV ... used by ="
 
 	^ repoType
+]
+
+{ #category : 'accessing' }
+RwProjectSpecificationV2 >> _unicodeSource [
+	"direct access to IV ... used for copying"
+
+	^ unicodeSource
 ]
 
 { #category : 'private' }
@@ -76,7 +84,9 @@ RwProjectSpecificationV2 >> = anObject [
 																	lazyEqual
 																		and: [ 
 																			self comment = anObject comment
-																				and: [ self loadedCommitId = anObject loadedCommitId ] ] ] ] ] ] ] ] ] ]
+																				and: [ 
+																					self loadedCommitId = anObject loadedCommitId
+																						and: [ self unicodeSource = anObject unicodeSource ] ] ] ] ] ] ] ] ] ] ]
 ]
 
 { #category : 'accessing' }
@@ -117,6 +127,7 @@ RwProjectSpecificationV2 >> copyAsV3 [
 		_repoType: self _repoType;
 		specName: self specName;
 		specsPath: self specsPath;
+		unicodeSource: self _unicodeSource;
 		yourself
 ]
 
@@ -137,6 +148,7 @@ RwProjectSpecificationV2 >> copyAsV4 [
 		_repoType: self _repoType;
 		specName: self specName;
 		specsPath: self specsPath;
+		unicodeSource: self _unicodeSource;
 		yourself
 ]
 
@@ -166,6 +178,7 @@ RwProjectSpecificationV2 >> hash [
 	hashValue := hashValue bitXor: self packageFormat hash.
 	hashValue := hashValue bitXor: self packageConvention hash.
 	hashValue := hashValue bitXor: self loadedCommitId hash.
+	hashValue := hashValue bitXor: self unicodeSource hash.
 	^ hashValue
 ]
 
@@ -342,6 +355,24 @@ RwProjectSpecificationV2 >> specsPath [
 { #category : 'accessing' }
 RwProjectSpecificationV2 >> specsPath: aString [
 	specsPath := aString
+]
+
+{ #category : 'accessing' }
+RwProjectSpecificationV2 >> unicodeSource [
+	"When true, Rowan reads the project's method sources and class comments as Unicode strings, as
+		topaz does when filing in with `fileformat utf8`, so their string literals compile as Unicode
+		strings. When false (the default) they are read as String."
+
+	^ unicodeSource == true
+]
+
+{ #category : 'accessing' }
+RwProjectSpecificationV2 >> unicodeSource: aBooleanOrNil [
+	"nil (or false) is not written to the project specification"
+
+	unicodeSource := aBooleanOrNil == true
+		ifTrue: [ true ]
+		ifFalse: [ nil ]
 ]
 
 { #category : 'v2 vs v3' }

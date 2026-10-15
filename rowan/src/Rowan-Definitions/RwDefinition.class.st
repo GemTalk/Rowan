@@ -27,7 +27,12 @@ RwDefinition class >> new [
 
 { #category : 'private' }
 RwDefinition >> _compareProperty: propertyKey propertyVaue: propertyValue againstBaseValue: baseValue [
+	"Strings compare by their characters, whatever their classes: in Unicode comparison mode a String
+		and a Unicode7 holding the same characters cannot be compared with = at all (it raises), and a
+		project read with unicodeSource holds Unicode strings where others hold Strings."
 
+	(propertyValue isString and: [ baseValue isString ])
+		ifTrue: [ ^ propertyValue _unicodeEqual: baseValue ].
 	^ propertyValue = baseValue
 
 ]

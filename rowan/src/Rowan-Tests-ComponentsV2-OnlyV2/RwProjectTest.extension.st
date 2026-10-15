@@ -251,6 +251,43 @@ RwProjectTest >> testResolvedProjectWithoutProjectsDirectory [
 ]
 
 { #category : '*rowan-tests-componentsv2-onlyv2' }
+RwProjectTest >> testResolvedProjectWithUnicodeSource [
+	"A project whose spec says unicodeSource reads its method sources as Unicode strings, as topaz
+		does with `fileformat utf8`, so their string literals compile as Unicode strings too; without
+		it they read as String, as before"
+
+	| resolvedProject1 projectName loadSpecUrl sourceClassesOf |
+	sourceClassesOf := [ :resolvedProject | 
+	| classes |
+	classes := IdentitySet new.
+	resolvedProject _concreteProject packageNames
+		do: [ :packageName | 
+			((resolvedProject _concreteProject packageNamed: packageName) classDefinitions)
+				do: [ :classDef | classDef instanceMethodDefinitions do: [ :methodDef | classes add: methodDef source class ] ] ].
+	classes ].
+	resolvedProject1 := self _simpleCreateResolvedProjectForRepoType: #'disk'.
+	projectName := resolvedProject1 name.
+	loadSpecUrl := 'file:'
+		, (resolvedProject1 specsRoot / projectName , 'ston') pathString.
+	resolvedProject1 write.
+	self
+		assert:
+			(sourceClassesOf
+				value: (Rowan projectFromUrl: loadSpecUrl projectsHome: resolvedProject1 projectsHome))
+				asArray
+		equals: {String}.
+
+	resolvedProject1 _concreteProject unicodeSource: true.
+	resolvedProject1 write.
+	self
+		assert:
+			(sourceClassesOf
+				value: (Rowan projectFromUrl: loadSpecUrl projectsHome: resolvedProject1 projectsHome))
+				asArray
+		equals: {Unicode7}
+]
+
+{ #category : '*rowan-tests-componentsv2-onlyv2' }
 RwProjectTest >> testSimpleProjectLifeCycle_disk [
 	self _simpleProjectLifeCycleForRepoType: #disk
 ]

@@ -8,7 +8,9 @@ RwClassDefinition >> _compareProperty: propertyKey propertyVaue: propertyValue a
 			^ true ].
 	propertyKey == #'comment'
 		ifTrue: [ 
-			propertyValue = baseValue
+			((propertyValue isString and: [ baseValue isString ])
+				ifTrue: [ propertyValue _unicodeEqual: baseValue ]
+				ifFalse: [ propertyValue = baseValue ])
 				ifTrue: [ ^ true ]
 				ifFalse: [ 
 					"empty or nil comments need to compare equal in GemStone"

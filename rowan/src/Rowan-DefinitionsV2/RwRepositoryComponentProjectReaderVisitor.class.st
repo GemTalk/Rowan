@@ -72,6 +72,16 @@ RwRepositoryComponentProjectReaderVisitor >> _packageNameFromPackageDir: package
 	^ packageDir basenameWithoutExtension
 ]
 
+{ #category : 'private' }
+RwRepositoryComponentProjectReaderVisitor >> _projectSourceString: aString [
+	"source text as the project wants it: a Unicode string when its specification says unicodeSource"
+
+	^ (aString notNil
+		and: [ currentProjectDefinition notNil and: [ currentProjectDefinition unicodeSource ] ])
+		ifTrue: [ aString asUnicodeString ]
+		ifFalse: [ aString ]
+]
+
 { #category : 'class reading' }
 RwRepositoryComponentProjectReaderVisitor >> compileWhileReading [
   ^ (self dynamicInstVarAt: #compileWhileReading) ifNil:[ false ]
@@ -102,7 +112,7 @@ RwRepositoryComponentProjectReaderVisitor >> newClassDefinitionFrom: anArray [
 		classinstvars: (metadata at: #'classinstvars' ifAbsent: [ #() ])
 		classvars: (metadata at: #'classvars' ifAbsent: [ #() ])
 		category: (metadata at: #'category' ifAbsent: [  ])
-		comment: anArray second
+		comment: (self _projectSourceString: anArray second)
 		pools: #()	"
 IGNORED		pools: (metadata at: #'pools' ifAbsent: [ #() ])
 "
