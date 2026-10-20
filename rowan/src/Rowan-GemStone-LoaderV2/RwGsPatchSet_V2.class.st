@@ -388,6 +388,23 @@ RwGsPatchSet_V2 >> _projectAdditionPatchClass [
 	^ RwGsProjectAdditionPatchV2
 ]
 
+{ #category : 'private - applying' }
+RwGsPatchSet_V2 >> _projectDefinition: aProjectDefinition describingPackageNamed: packageName [
+	"The project definition that describes packageName for a deletion: aProjectDefinition when it
+		still has the package, and otherwise -- the package was removed, or the project is being
+		unloaded -- the project it was loaded from, whose components still carry the package's
+		properties. Those properties (session methods, method environment, symbol dictionary) say
+		where a deleted method lives, and a project without the package answers the defaults for
+		them: an environment-1 or session method was then looked for as an environment-0
+		persistent one."
+
+	(aProjectDefinition packageNames includes: packageName)
+		ifTrue: [ ^ aProjectDefinition ].
+	^ (Rowan image loadedProjectNamed: aProjectDefinition name ifAbsent: [  ])
+		ifNil: [ aProjectDefinition ]
+		ifNotNil: [ :loadedProject | loadedProject resolvedProject ]
+]
+
 { #category : 'private - patch class accessors' }
 RwGsPatchSet_V2 >> _traitAdditionPatchTrait [
 
@@ -734,7 +751,9 @@ RwGsPatchSet_V2 >> addDeletedClass: aClassDefinition inPackage: aPackageDefiniti
 { #category : 'building' }
 RwGsPatchSet_V2 >> addDeletedClassMethod: aClassMethodDefinition inClass: aClassDefinition inPackage: aPackageDefinition inProject: aProjectDefinition [
 
-	currentProjectDefinition := aProjectDefinition.
+	currentProjectDefinition := self
+		_projectDefinition: aProjectDefinition
+		describingPackageNamed: aPackageDefinition key.
 	deletedMethods
 		add:
 			((self _methodDeletionPatchClass
@@ -742,14 +761,16 @@ RwGsPatchSet_V2 >> addDeletedClassMethod: aClassMethodDefinition inClass: aClass
 				isMeta: true
 				inClass: aClassDefinition
 				inPackage: aPackageDefinition)
-				projectDefinition: aProjectDefinition;
+				projectDefinition: currentProjectDefinition;
 				yourself)
 ]
 
 { #category : 'building' }
 RwGsPatchSet_V2 >> addDeletedClassTraitMethod: aClassTraitMethodDefinition inTrait: aTraitDefinition inPackage: aPackageDefinition inProject: aProjectDefinition [
 
-	currentProjectDefinition := aProjectDefinition.
+	currentProjectDefinition := self
+		_projectDefinition: aProjectDefinition
+		describingPackageNamed: aPackageDefinition key.
 	deletedTraitMethods
 		add:
 			((self _traitMethodDeletionPatchClass
@@ -757,14 +778,16 @@ RwGsPatchSet_V2 >> addDeletedClassTraitMethod: aClassTraitMethodDefinition inTra
 				isMeta: true
 				inTrait: aTraitDefinition
 				inPackage: aPackageDefinition)
-				projectDefinition: aProjectDefinition;
+				projectDefinition: currentProjectDefinition;
 				yourself)
 ]
 
 { #category : 'building' }
 RwGsPatchSet_V2 >> addDeletedExtendedClassMethod: aClassMethodDefinition inClass: aClassDefinition named: className inPackage: aPackageDefinition inProject: aProjectDefinition [
 
-	currentProjectDefinition := aProjectDefinition.
+	currentProjectDefinition := self
+		_projectDefinition: aProjectDefinition
+		describingPackageNamed: aPackageDefinition key.
 	deletedMethods
 		add:
 			(((self _methodExtensionDeletionPatchClass: aPackageDefinition key)
@@ -773,14 +796,16 @@ RwGsPatchSet_V2 >> addDeletedExtendedClassMethod: aClassMethodDefinition inClass
 				inClass: aClassDefinition
 				inPackage: aPackageDefinition)
 				extendedClassName: className;
-				projectDefinition: aProjectDefinition;
+				projectDefinition: currentProjectDefinition;
 				yourself)
 ]
 
 { #category : 'building' }
 RwGsPatchSet_V2 >> addDeletedExtendedInstanceMethod: anInstanceMethodDefinition inClass: aClassDefinition named: className inPackage: aPackageDefinition inProject: aProjectDefinition [
 
-	currentProjectDefinition := aProjectDefinition.
+	currentProjectDefinition := self
+		_projectDefinition: aProjectDefinition
+		describingPackageNamed: aPackageDefinition key.
 	deletedMethods
 		add:
 			(((self _methodExtensionDeletionPatchClass: aPackageDefinition key)
@@ -789,14 +814,16 @@ RwGsPatchSet_V2 >> addDeletedExtendedInstanceMethod: anInstanceMethodDefinition 
 				inClass: aClassDefinition
 				inPackage: aPackageDefinition)
 				extendedClassName: className;
-				projectDefinition: aProjectDefinition;
+				projectDefinition: currentProjectDefinition;
 				yourself)
 ]
 
 { #category : 'building' }
 RwGsPatchSet_V2 >> addDeletedInstanceMethod: anInstanceMethodDefinition inClass: aClassDefinition inPackage: aPackageDefinition inProject: aProjectDefinition [
 
-	currentProjectDefinition := aProjectDefinition.
+	currentProjectDefinition := self
+		_projectDefinition: aProjectDefinition
+		describingPackageNamed: aPackageDefinition key.
 	deletedMethods
 		add:
 			((self _methodDeletionPatchClass
@@ -804,14 +831,16 @@ RwGsPatchSet_V2 >> addDeletedInstanceMethod: anInstanceMethodDefinition inClass:
 				isMeta: false
 				inClass: aClassDefinition
 				inPackage: aPackageDefinition)
-				projectDefinition: aProjectDefinition;
+				projectDefinition: currentProjectDefinition;
 				yourself)
 ]
 
 { #category : 'building' }
 RwGsPatchSet_V2 >> addDeletedInstanceTraitMethod: anInstanceTraitMethodDefinition inTrait: aTraitDefinition inPackage: aPackageDefinition inProject: aProjectDefinition [
 
-	currentProjectDefinition := aProjectDefinition.
+	currentProjectDefinition := self
+		_projectDefinition: aProjectDefinition
+		describingPackageNamed: aPackageDefinition key.
 	deletedTraitMethods
 		add:
 			((self _traitMethodDeletionPatchClass
@@ -819,7 +848,7 @@ RwGsPatchSet_V2 >> addDeletedInstanceTraitMethod: anInstanceTraitMethodDefinitio
 				isMeta: false
 				inTrait: aTraitDefinition
 				inPackage: aPackageDefinition)
-				projectDefinition: aProjectDefinition;
+				projectDefinition: currentProjectDefinition;
 				yourself)
 ]
 

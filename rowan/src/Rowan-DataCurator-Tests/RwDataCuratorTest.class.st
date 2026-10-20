@@ -134,3 +134,68 @@ RwDataCuratorTest >> testSessionMethodExtensionOfKernelClass [
 			(Rowan image loadedProjectNamed: projectName ifAbsent: [  ])
 				ifNotNil: [ :ignored | (Rowan projectNamed: projectName) unload ] ]
 ]
+
+{ #category : 'tests' }
+RwDataCuratorTest >> testSessionMethodExtensionOfKernelClassReload [
+	"Reloading a changed session-method extension of a class the loading user cannot write -- in
+		environment 0 and in environment 1 -- installs the new source, and removes one the new
+		version no longer has."
+
+	| projectName componentName resolvedProject env0Def env1Def env1 |
+	projectName := 'DataCuratorKernelExtensionReload'.
+	componentName := 'Core'.
+	env1 := GsPackage canUnderstand: #'methodAndCategoryDictionaryFor:environmentId:'.
+	(Rowan image loadedProjectNamed: projectName ifAbsent: [  ])
+		ifNotNil: [ :ignored | (Rowan projectNamed: projectName) unload ].
+	resolvedProject := RwResolvedProjectV2 new
+		projectName: projectName;
+		gemstoneSetDefaultSymbolDictNameTo: 'UserGlobals';
+		addLoadComponentNamed: componentName;
+		yourself.
+	resolvedProject
+		addPackagesNamed: {(projectName , '-Env0')} toComponentNamed: componentName;
+		gemstoneSetUseSessionMethodsForExtensions: true forPackageNamed: projectName , '-Env0'.
+	env0Def := RwClassExtensionDefinition newForClassNamed: 'Association'.
+	env0Def
+		addInstanceMethodDefinition:
+				(RwMethodDefinition newForSource: 'rwReloadProbe ^ 42' protocol: '*datacuratorkernelextensionreload-env0');
+		addInstanceMethodDefinition:
+				(RwMethodDefinition newForSource: 'rwReloadDoomed ^ 0' protocol: '*datacuratorkernelextensionreload-env0').
+	(resolvedProject packageNamed: projectName , '-Env0') addClassExtensionDefinition: env0Def.
+	env1 ifTrue: [
+		resolvedProject
+			addPackagesNamed: {(projectName , '-Env1')} toComponentNamed: componentName;
+			gemstoneSetUseSessionMethodsForExtensions: true forPackageNamed: projectName , '-Env1';
+			gemstoneSetMethodEnv: 1 forPackageNamed: projectName , '-Env1'.
+		env1Def := RwClassExtensionDefinition newForClassNamed: 'Association'.
+		env1Def
+			addInstanceMethodDefinition:
+				(RwMethodDefinition newForSource: 'rwReloadProbeOne ^ 43' protocol: '*datacuratorkernelextensionreload-env1').
+		(resolvedProject packageNamed: projectName , '-Env1') addClassExtensionDefinition: env1Def ].
+	[ 
+	resolvedProject
+		resolveProject;
+		load.
+	self assert: Association new rwReloadProbe equals: 42.
+	env0Def
+		updateInstanceMethodDefinition:
+			(RwMethodDefinition newForSource: 'rwReloadProbe ^ 420' protocol: '*datacuratorkernelextensionreload-env0');
+		removeInstanceMethod: #'rwReloadDoomed'.
+	env1
+		ifTrue: [ 
+			env1Def
+				updateInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: 'rwReloadProbeOne ^ 430' protocol: '*datacuratorkernelextensionreload-env1') ].
+	resolvedProject load.
+	self
+		assert: Association new rwReloadProbe equals: 420;
+		deny: (Association new respondsTo: #'rwReloadDoomed').
+	env1
+		ifTrue: [ 
+			self
+				assert: (Association compiledMethodAt: #'rwReloadProbeOne' environmentId: 1 otherwise: nil) sourceString
+				equals: 'rwReloadProbeOne ^ 430' ] ]
+		ensure: [ 
+			(Rowan image loadedProjectNamed: projectName ifAbsent: [  ])
+				ifNotNil: [ :ignored | (Rowan projectNamed: projectName) unload ] ]
+]
