@@ -120,6 +120,10 @@ STONReader >> isSimpleSymbolChar: char [
 
 { #category : 'private' }
 STONReader >> lookupClass: name [
+	"the classes the reader was told to use come first: a class of the same name in the symbol
+	list must not take over, as a loaded project's Package did over a package.st's"
+
+	(classes at: name ifAbsent: [  ]) ifNotNil: [ :cls | ^ cls ].
 	^ (System myUserProfile objectNamed: name asSymbol)
 		ifNil: [ 
 			(((AllUsers userWithId: 'SystemUser') objectNamed: 'RowanTools')

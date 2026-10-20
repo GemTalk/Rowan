@@ -496,6 +496,36 @@ XXX {
 ]
 
 { #category : 'tests' }
+RwTonelParserTest >> testPackageFileWithSameNamedClassInSymbolList [
+	"A package.st reads as the Dictionary the reader is told to use for Package, even when the
+	 symbol list has a class named Package -- as it does once a project that defines one is loaded,
+	 so that every later read of the project failed"
+
+	| dict pkg |
+	dict := SymbolDictionary new
+		name: #'RwTonelParserTestPackageDict';
+		yourself.
+	Object
+		subclass: 'Package'
+		instVarNames: #()
+		classVars: #()
+		classInstVars: #()
+		poolDictionaries: #()
+		inDictionary: dict
+		options: #().
+	System myUserProfile insertDictionary: dict at: 1.
+	[ 
+	| reader |
+	reader := STON reader on: (ReadStream on: 'Package { #name : ''Some-Package'' }').
+	reader classes at: #'Package' put: Dictionary.
+	pkg := reader next ]
+		ensure: [ System myUserProfile symbolList removeIdentical: dict ].
+	self
+		assert: pkg class equals: Dictionary;
+		assert: (pkg at: #'name') equals: 'Some-Package'
+]
+
+{ #category : 'tests' }
 RwTonelParserTest >> testRemoveFromEnclosingStartEnd [
   | parser nl |
   nl := RwStrictTonelParser lineEnding.
