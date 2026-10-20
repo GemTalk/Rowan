@@ -314,6 +314,177 @@ RwMethodEnvironmentTest >> testPackageMethodEnvReload [
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testPackageMethodEnvRemove [
+	"removing env-1 methods -- from a class and from an extension -- on reload removes them from
+	environment 1, and leaves the env-1 methods that are still there"
+
+	| projectName resolvedProject baseClass env1Class |
+	projectName := 'MethodEnvRemove'.
+	resolvedProject := self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| coreDef env1CoreDef extensionDef |
+			theResolvedProject
+				addPackagesNamed:
+					{'MethodEnvRemove-Core'.
+					'MethodEnvRemove-Env1Core'.
+					'MethodEnvRemove-Env1Extensions'}
+				toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: 'MethodEnvRemove-Env1Core';
+				gemstoneSetMethodEnv: 1 forPackageNamed: 'MethodEnvRemove-Env1Extensions'.
+			coreDef := RwClassDefinition
+				newForClassNamed: 'MethodEnvRemoveBase'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: 'MethodEnvRemove-Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			(theResolvedProject packageNamed: 'MethodEnvRemove-Core') addClassDefinition: coreDef.
+			env1CoreDef := RwClassDefinition
+				newForClassNamed: 'MethodEnvRemoveOne'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: 'MethodEnvRemove-Env1Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			env1CoreDef
+				addInstanceMethodDefinition:
+						(RwMethodDefinition newForSource: 'one ^1' protocol: 'accessing');
+				addInstanceMethodDefinition:
+						(RwMethodDefinition newForSource: 'two ^2' protocol: 'accessing');
+				addClassMethodDefinition:
+						(RwMethodDefinition newForSource: 'three ^3' protocol: 'accessing').
+			(theResolvedProject packageNamed: 'MethodEnvRemove-Env1Core')
+				addClassDefinition: env1CoreDef.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: 'MethodEnvRemoveBase'.
+			extensionDef
+				addInstanceMethodDefinition:
+						(RwMethodDefinition
+							newForSource: 'extensionOne ^1'
+							protocol: '*methodenvremove-env1extensions');
+				addInstanceMethodDefinition:
+						(RwMethodDefinition
+							newForSource: 'extensionTwo ^2'
+							protocol: '*methodenvremove-env1extensions').
+			(theResolvedProject packageNamed: 'MethodEnvRemove-Env1Extensions')
+				addClassExtensionDefinition: extensionDef ].
+	[ 
+	((resolvedProject packageNamed: 'MethodEnvRemove-Env1Core') classDefinitions
+		at: 'MethodEnvRemoveOne')
+		removeInstanceMethod: #'two';
+		removeClassMethod: #'three'.
+	((resolvedProject packageNamed: 'MethodEnvRemove-Env1Extensions') classExtensions
+		at: 'MethodEnvRemoveBase') removeInstanceMethod: #'extensionTwo'.
+	resolvedProject load.
+
+	baseClass := Rowan globalNamed: 'MethodEnvRemoveBase'.
+	env1Class := Rowan globalNamed: 'MethodEnvRemoveOne'.
+	{(env1Class -> #'two').
+	(env1Class class -> #'three').
+	(baseClass -> #'extensionTwo')}
+		do: [ :assoc | 
+			self
+				assert: (assoc key compiledMethodAt: assoc value environmentId: 1 otherwise: nil) isNil ].
+	self
+		assert: (env1Class compiledMethodAt: #'one' environmentId: 1 otherwise: nil) notNil;
+		assert: (baseClass compiledMethodAt: #'extensionOne' environmentId: 1 otherwise: nil) notNil ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testPackageMethodEnvRemoveNewClassVersion [
+	"as testPackageMethodEnvRemoveVersion, in a reload that also makes a new version of the class whose
+	env-1 methods are removed: they are absent from the new version, which keeps the others"
+
+	| projectName resolvedProject baseClass env1Class |
+	projectName := 'MethodEnvRemoveVersion'.
+	resolvedProject := self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| coreDef env1CoreDef extensionDef |
+			theResolvedProject
+				addPackagesNamed:
+					{'MethodEnvRemoveVersion-Core'.
+					'MethodEnvRemoveVersion-Env1Core'.
+					'MethodEnvRemoveVersion-Env1Extensions'}
+				toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: 'MethodEnvRemoveVersion-Env1Core';
+				gemstoneSetMethodEnv: 1 forPackageNamed: 'MethodEnvRemoveVersion-Env1Extensions'.
+			coreDef := RwClassDefinition
+				newForClassNamed: 'MethodEnvRemoveVersionBase'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: 'MethodEnvRemoveVersion-Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			(theResolvedProject packageNamed: 'MethodEnvRemoveVersion-Core') addClassDefinition: coreDef.
+			env1CoreDef := RwClassDefinition
+				newForClassNamed: 'MethodEnvRemoveVersionOne'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: 'MethodEnvRemoveVersion-Env1Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			env1CoreDef
+				addInstanceMethodDefinition:
+						(RwMethodDefinition newForSource: 'one ^1' protocol: 'accessing');
+				addInstanceMethodDefinition:
+						(RwMethodDefinition newForSource: 'two ^2' protocol: 'accessing');
+				addClassMethodDefinition:
+						(RwMethodDefinition newForSource: 'three ^3' protocol: 'accessing').
+			(theResolvedProject packageNamed: 'MethodEnvRemoveVersion-Env1Core')
+				addClassDefinition: env1CoreDef.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: 'MethodEnvRemoveVersionBase'.
+			extensionDef
+				addInstanceMethodDefinition:
+						(RwMethodDefinition
+							newForSource: 'extensionOne ^1'
+							protocol: '*methodenvremove-env1extensions');
+				addInstanceMethodDefinition:
+						(RwMethodDefinition
+							newForSource: 'extensionTwo ^2'
+							protocol: '*methodenvremove-env1extensions').
+			(theResolvedProject packageNamed: 'MethodEnvRemoveVersion-Env1Extensions')
+				addClassExtensionDefinition: extensionDef ].
+	[ 
+	((resolvedProject packageNamed: 'MethodEnvRemoveVersion-Env1Core') classDefinitions
+		at: 'MethodEnvRemoveVersionOne')
+		removeInstanceMethod: #'two';
+		removeClassMethod: #'three';
+		instVarNames: #('added').
+	((resolvedProject packageNamed: 'MethodEnvRemoveVersion-Env1Extensions') classExtensions
+		at: 'MethodEnvRemoveVersionBase') removeInstanceMethod: #'extensionTwo'.
+	resolvedProject load.
+
+	baseClass := Rowan globalNamed: 'MethodEnvRemoveVersionBase'.
+	env1Class := Rowan globalNamed: 'MethodEnvRemoveVersionOne'.
+	self assert: env1Class instVarNames equals: #(#'added').
+	self assert: env1Class classHistory size equals: 2.
+	{(env1Class -> #'two').
+	(env1Class class -> #'three').
+	(baseClass -> #'extensionTwo')}
+		do: [ :assoc | 
+			self
+				assert: (assoc key compiledMethodAt: assoc value environmentId: 1 otherwise: nil) isNil ].
+	self
+		assert: (env1Class compiledMethodAt: #'one' environmentId: 1 otherwise: nil) notNil;
+		assert: (baseClass compiledMethodAt: #'extensionOne' environmentId: 1 otherwise: nil) notNil ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testSessionMethodEnv [
 	"an env-1 extension kept in session methods is a session method of environment 1: found in environment 1,
 		not in environment 0, and in neither persistent method dictionary; changing and removing it work too"

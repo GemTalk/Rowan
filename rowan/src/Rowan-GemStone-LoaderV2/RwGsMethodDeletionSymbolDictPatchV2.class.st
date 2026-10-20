@@ -14,10 +14,10 @@ RwGsMethodDeletionSymbolDictPatchV2 >> deleteMethodNewClassesSymbolList: created
 			"class is being deleted, nothing else to do"
 			^ self ].
 
+	"the method in the package's environment: deleteMethod:for: looks in environment 0 only"
 	self symbolDictionaryRegistry
-		deleteMethod: methodDefinition selector
-		for: behavior
-		implementationClass: RwGsSymbolDictionaryRegistry_ImplementationV2
+		deleteCompiledMethod: self compiledMethod
+		from: behavior
 ]
 
 { #category : 'deleting' }
