@@ -10,8 +10,9 @@ RwGsImage class >> loadedMethod: selector inClassNamed: className isMeta: isMeta
 	behavior ifNil: [ ^ absentBlock value ].
 	isMeta
 		ifTrue: [ behavior := behavior class ].
+	"the method of the selector, not a transient alias (Unicode comparison mode)"
 	compiledMethod := behavior
-		compiledMethodAt: selector asSymbol
+		rwCompiledMethodAt: selector asSymbol
 		environmentId: envId
 		otherwise: nil.
 	compiledMethod ifNil: [ ^ absentBlock value ].

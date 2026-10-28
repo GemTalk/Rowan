@@ -46,8 +46,10 @@ RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSe
 	instanceSelectors
 		do: [ :methodSelector | 
 			| theCompiledMethod |
+			"the method of the selector, not a transient alias (Unicode comparison mode)"
 			theCompiledMethod := (theBehavior
-				compiledMethodAt: methodSelector
+				rwCompiledMethodAt: methodSelector
+				environmentId: 0
 				otherwise: nil)
 				ifNil: [ 
 					(RwAdoptMissingMethodErrorNotification
@@ -72,8 +74,10 @@ RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSe
 	classSelectors
 		do: [ :methodSelector | 
 			| theCompiledMethod |
+			"the method of the selector, not a transient alias (Unicode comparison mode)"
 			theCompiledMethod := (theBehavior
-				compiledMethodAt: methodSelector
+				rwCompiledMethodAt: methodSelector
+				environmentId: 0
 				otherwise: nil)
 				ifNil: [ 
 					(RwAdoptMissingMethodErrorNotification
@@ -236,7 +240,8 @@ RwPkgAdoptTool >> adoptMethod: methodSelector protocol: protocolString inClassNa
 		ifTrue: [ theClass class ]
 		ifFalse: [ theClass ].
 
-	theCompiledMethod := theBehavior compiledMethodAt: methodSelector.
+	"the method of the selector, not a transient alias (Unicode comparison mode)"
+	theCompiledMethod := theBehavior rwCompiledMethodAt: methodSelector environmentId: 0.
 
 	theCompiledMethod rowanProjectName = Rowan unpackagedName
 		ifFalse: [ 

@@ -113,6 +113,64 @@ RwTransientMethodAliasTest >> tearDown [
 ]
 
 { #category : 'tests' }
+RwTransientMethodAliasTest >> testAdoptClassMethodsIgnoresAnAlias [
+	"adopting a class's methods adopts the method of each selector, not an alias for it"
+
+	| projectName targetClass answer aliasTarget |
+	projectName := 'AliasAdoptClass'.
+	self _loadAliasProjectNamed: projectName.
+	[ 
+	targetClass := Rowan globalNamed: 'AliasTarget'.
+	answer := (targetClass persistentMethodDictForEnv: 0) at: #'answer'.
+	aliasTarget := (targetClass persistentMethodDictForEnv: 0) at: #'aliasTarget'.
+	Rowan packageTools disown disownClassNamed: 'AliasTarget'.
+	self deny: answer isFromRowan.
+	self _alias: #'answer' to: #'aliasTarget' in: targetClass.
+	Rowan packageTools adopt
+		adoptClassNamed: 'AliasTarget'
+		instanceSelectors: #(#'answer' #'aliasTarget')
+		classSelectors: #()
+		intoPackageNamed: projectName , '-Core'.
+	self
+		assert: answer isFromRowan;
+		assert: answer origin name asString equals: 'answer';
+		assert: answer origin methodCategory asString equals: 'accessing';
+		assert: aliasTarget origin name asString equals: 'aliasTarget';
+		assert: aliasTarget origin methodCategory asString equals: 'other' ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwTransientMethodAliasTest >> testAdoptMethodIgnoresAnAlias [
+	"adopting a method adopts the method of the selector, not an alias for it"
+
+	| projectName targetClass answer aliasTarget aliasTargetLoadedMethod |
+	projectName := 'AliasAdoptMethod'.
+	self _loadAliasProjectNamed: projectName.
+	[ 
+	targetClass := Rowan globalNamed: 'AliasTarget'.
+	answer := (targetClass persistentMethodDictForEnv: 0) at: #'answer'.
+	aliasTarget := (targetClass persistentMethodDictForEnv: 0) at: #'aliasTarget'.
+	aliasTargetLoadedMethod := aliasTarget origin.
+	Rowan packageTools disown
+		disownMethod: #'answer'
+		inClassNamed: 'AliasTarget'
+		isMeta: false.
+	self deny: answer isFromRowan.
+	self _alias: #'answer' to: #'aliasTarget' in: targetClass.
+	Rowan packageTools adopt
+		adoptMethod: #'answer'
+		inClassNamed: 'AliasTarget'
+		isMeta: false
+		intoPackageNamed: projectName , '-Core'.
+	self
+		assert: answer isFromRowan;
+		assert: answer origin name asString equals: 'answer';
+		assert: aliasTarget origin identical: aliasTargetLoadedMethod ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 RwTransientMethodAliasTest >> testAuditIgnoresAnAlias [
 	"the audit checks a loaded method against the method of its selector, not against an alias"
 
@@ -160,6 +218,53 @@ RwTransientMethodAliasTest >> testAuditOfCategoriesIgnoresAnAlias [
 		ensure: [ 
 			UserGlobals removeKey: #'AliasForeign' ifAbsent: [  ].
 			(Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwTransientMethodAliasTest >> testDisownMethodIgnoresAnAlias [
+	"disowning a method disowns the method of the selector, not an alias for it"
+
+	| projectName targetClass answer aliasTarget aliasTargetLoadedMethod |
+	projectName := 'AliasDisown'.
+	self _loadAliasProjectNamed: projectName.
+	[ 
+	targetClass := Rowan globalNamed: 'AliasTarget'.
+	answer := (targetClass persistentMethodDictForEnv: 0) at: #'answer'.
+	aliasTarget := (targetClass persistentMethodDictForEnv: 0) at: #'aliasTarget'.
+	aliasTargetLoadedMethod := aliasTarget origin.
+	self _alias: #'answer' to: #'aliasTarget' in: targetClass.
+	Rowan packageTools disown
+		disownMethod: #'answer'
+		inClassNamed: 'AliasTarget'
+		isMeta: false.
+	self
+		deny: answer isFromRowan;
+		assert: aliasTarget origin identical: aliasTargetLoadedMethod ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwTransientMethodAliasTest >> testImageLoadedMethodIgnoresAnAlias [
+	"Rowan image answers the loaded method of the selector's method, not of an alias for it"
+
+	| projectName targetClass answer |
+	projectName := 'AliasImage'.
+	self _loadAliasProjectNamed: projectName.
+	[ 
+	targetClass := Rowan globalNamed: 'AliasTarget'.
+	answer := (targetClass persistentMethodDictForEnv: 0) at: #'answer'.
+	self _alias: #'answer' to: #'aliasTarget' in: targetClass.
+	self
+		assert:
+			(Rowan image
+				loadedMethod: #'answer'
+				inClassNamed: 'AliasTarget'
+				isMeta: false
+				environmentId: 0
+				ifFound: [ :loadedMethod | loadedMethod handle ]
+				ifAbsent: [  ])
+		identical: answer ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
 
 { #category : 'tests' }

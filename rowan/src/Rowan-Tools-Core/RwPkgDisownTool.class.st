@@ -117,7 +117,8 @@ RwPkgDisownTool >> disownMethod: methodSelector inClassNamed: className isMeta: 
 	theBehavior := isMeta
 		ifTrue: [ theClass class ]
 		ifFalse: [ theClass ].
-	theCompiledMethod := theBehavior compiledMethodAt: methodSelector.
+	"the method of the selector, not a transient alias (Unicode comparison mode)"
+	theCompiledMethod := theBehavior rwCompiledMethodAt: methodSelector environmentId: 0.
 
 	theCompiledMethod rowanProjectName = Rowan unpackagedName
 		ifTrue: [ self error: 'The method ', className printString, '>>', methodSelector asString, ' is not packaged ... no need to disown' ].

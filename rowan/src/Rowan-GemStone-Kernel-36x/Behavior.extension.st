@@ -28,6 +28,16 @@ Behavior >> rwCategoryOfSelector: aSelector environmentId: envId [
 ]
 
 { #category : '*rowan-gemstone-kernel-36x' }
+Behavior >> rwCompiledMethodAt: aSelector environmentId: envId [
+	"Answer the receiver's method for aSelector in environment envId, as
+		rwCompiledMethodAt:environmentId:otherwise: does; signal an error if there is none, as the
+		kernel's compiledMethodAt:environmentId: does."
+
+	^ (self rwCompiledMethodAt: aSelector environmentId: envId otherwise: nil)
+		ifNil: [ self _error: #'rtErrKeyNotFound' args: {aSelector} ]
+]
+
+{ #category : '*rowan-gemstone-kernel-36x' }
 Behavior >> rwCompiledMethodAt: aSelector environmentId: envId otherwise: notFoundValue [
 	"Answer the receiver's method for aSelector in environment envId, or notFoundValue.
 
