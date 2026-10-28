@@ -120,7 +120,9 @@ RwClsAuditTool >> auditLoadedClassProperties: aLoadedClass forClass: aClass [
 						classPropertyValue: aClass instVarNames;
 						class: aClass;
 						yourself) ].
-	aLoadedClass classClassVarNames
+	"class variables have no order: compare both sides sorted in this session, for the loaded names
+		may have been sorted under another collation (Unicode comparison mode)"
+	(aLoadedClass classClassVarNames ifNil: [ #() ]) asSortedCollection asArray
 		=
 			(classProperty := ((aClass.classVars ifNil: [ SymbolDictionary new ]) keys
 				collect: [ :e | e asString ]) asSortedCollection asArray)

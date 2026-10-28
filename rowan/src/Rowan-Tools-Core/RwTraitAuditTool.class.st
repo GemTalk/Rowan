@@ -85,7 +85,9 @@ RwTraitAuditTool >> auditLoadedTraitProperties: aLoadedTrait forTrait: aTrait [
 						traitPropertyValue: aTrait instVarNames;
 						trait: aTrait;
 						yourself) ].
-	aLoadedTrait classVarNames
+	"class variables have no order: compare both sides sorted in this session, for the loaded names
+		may have been sorted under another collation (Unicode comparison mode)"
+	(aLoadedTrait classVarNames ifNil: [ #() ]) asSortedCollection asArray
 		=
 			(traitProperty := ((aTrait classVarNames ifNil: [ #() ])
 				collect: [ :e | e asString ]) asSortedCollection asArray)
