@@ -1,6 +1,33 @@
 Extension { #name : 'Behavior' }
 
 { #category : '*rowan-gemstone-kernel-36x' }
+Behavior >> rwCategoryOfSelector: aSelector environmentId: envId [
+	"Answer the category of the receiver's method for aSelector in environment envId, or nil.
+
+	The kernel's categoryOfSelector:environmentId: consults the session-method categories only in
+	environment 0, so for another environment look in the session-method packages as well."
+
+	| selector |
+	(self categoryOfSelector: aSelector environmentId: envId)
+		ifNotNil: [ :category | ^ category ].
+	envId == 0
+		ifTrue: [ ^ nil ].
+	selector := Symbol _existingWithAll: aSelector.
+	selector ifNil: [ ^ nil ].
+	GsPackagePolicy currentOrNil
+		ifNotNil: [ :policy | 
+			policy
+				packages_Do: [ :package | 
+					(package sessionInfoFor: self environmentId: envId ifAbsent: [  ])
+						ifNotNil: [ :sessionInfo | 
+							(sessionInfo at: 2)
+								keysAndValuesDo: [ :category :selectors | 
+									(selectors includesIdentical: selector)
+										ifTrue: [ ^ category ] ] ] ] ].
+	^ nil
+]
+
+{ #category : '*rowan-gemstone-kernel-36x' }
 Behavior >> rwCompiledMethodAt: aSelector environmentId: envId otherwise: notFoundValue [
 	"Answer the receiver's method for aSelector in environment envId, or notFoundValue.
 

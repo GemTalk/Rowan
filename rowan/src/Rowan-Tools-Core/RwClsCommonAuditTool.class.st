@@ -37,8 +37,17 @@ RwClsCommonAuditTool >> auditCompiledMethods: aLoadedClassOrExtension forClass: 
 
 { #category : 'audit' }
 RwClsCommonAuditTool >> auditLoadedMethod: aLoadedMethod forBehavior: aBehavior loadedClass: aLoadedClassOrExtension [
-	"the method of the selector, not a transient alias (Unicode comparison mode)"
-	(aBehavior rwCompiledMethodAt: aLoadedMethod name environmentId: 0 otherwise: nil)
+	"the method of the selector in the loaded method's own environment, not a transient alias
+		(Unicode comparison mode)"
+
+	| envId |
+	envId := aLoadedMethod handle
+		ifNil: [ 0 ]
+		ifNotNil: [ :loadedHandle | loadedHandle environmentId ].
+	(aBehavior
+		rwCompiledMethodAt: aLoadedMethod name
+		environmentId: envId
+		otherwise: nil)
 		ifNil: [ 
 			self theAuditDetails
 				add:
@@ -54,7 +63,8 @@ RwClsCommonAuditTool >> auditLoadedMethod: aLoadedMethod forBehavior: aBehavior 
 		ifNotNil: [ :aMethod | 
 			| expected actual |
 			((expected := aLoadedMethod methodCategory)
-				equalsNoCase: (actual := aBehavior categoryOfSelector: aMethod selector))
+				equalsNoCase:
+					(actual := aBehavior rwCategoryOfSelector: aMethod selector environmentId: envId))
 				ifFalse: [ 
 					self theAuditDetails
 						add:

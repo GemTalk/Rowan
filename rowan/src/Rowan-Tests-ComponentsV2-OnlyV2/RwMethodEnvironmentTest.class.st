@@ -5,6 +5,84 @@ Class {
 }
 
 { #category : 'private' }
+RwMethodEnvironmentTest >> _auditDetailsOf: projectName [
+	"every detail the audit of the named project reports"
+
+	| details addDetails |
+	details := OrderedCollection new.
+	addDetails := nil.
+	addDetails := [ :each | 
+	(each isKindOf: RwAuditDetail)
+		ifTrue: [ details add: each ]
+		ifFalse: [ each do: [ :element | addDetails value: element ] ] ].
+	addDetails value: (Rowan projectNamed: projectName) audit.
+	^ details
+]
+
+{ #category : 'private' }
+RwMethodEnvironmentTest >> _loadAuditProjectNamed: projectName [
+	"in the Rowan package convention, whose audit checks methods, not extension categories: a class
+		<projectName>Base with #one in environment 0, category 'zero', and an environment-1
+		extension of it with #one and #two, category '*<projectName>-env1'; and a class
+		<projectName>One whose instance and class methods #one are in environment 1, category
+		'accessing'"
+
+	^ self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| coreDef env1CoreDef extensionDef |
+			theResolvedProject
+				packageConvention: 'Rowan';
+				addPackagesNamed:
+					{(projectName , '-Core').
+					(projectName , '-Env1')}
+					toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: projectName , '-Env1'.
+			coreDef := RwClassDefinition
+				newForClassNamed: projectName , 'Base'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: projectName , '-Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			coreDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: 'one ^0' protocol: 'zero').
+			(theResolvedProject packageNamed: projectName , '-Core') addClassDefinition: coreDef.
+			env1CoreDef := RwClassDefinition
+				newForClassNamed: projectName , 'One'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: projectName , '-Env1'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			env1CoreDef
+				addInstanceMethodDefinition:
+						(RwMethodDefinition newForSource: 'one ^1' protocol: 'accessing');
+				addClassMethodDefinition:
+						(RwMethodDefinition newForSource: 'one ^1' protocol: 'accessing').
+			(theResolvedProject packageNamed: projectName , '-Env1') addClassDefinition: env1CoreDef.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: projectName , 'Base'.
+			extensionDef
+				addInstanceMethodDefinition:
+						(RwMethodDefinition
+								newForSource: 'one ^1'
+								protocol: '*' , (projectName , '-Env1') asLowercase);
+				addInstanceMethodDefinition:
+						(RwMethodDefinition
+								newForSource: 'two ^2'
+								protocol: '*' , (projectName , '-Env1') asLowercase).
+			(theResolvedProject packageNamed: projectName , '-Env1')
+				addClassExtensionDefinition: extensionDef ]
+]
+
+{ #category : 'private' }
 RwMethodEnvironmentTest >> _loadProjectNamed: projectName configuredBy: aBlock [
 	"load a project built by aBlock; answer the resolved project"
 
@@ -30,6 +108,143 @@ RwMethodEnvironmentTest >> _sessionMethodsSupportEnvironments [
 	"session methods outside environment 0 need kernel support added in GemStone 4.0"
 
 	^ GsPackage canUnderstand: #'methodAndCategoryDictionaryFor:environmentId:'
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnv1MethodCategory [
+	"the audit reads the category of an environment-1 method in environment 1"
+
+	| projectName env1Class details |
+	projectName := 'AuditEnvCategory'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	env1Class := Rowan globalNamed: projectName , 'One'.
+	env1Class
+		addCategory: 'moved' environmentId: 1;
+		moveMethod: #'one' toCategory: 'moved' environmentId: 1.
+	details := self _auditDetailsOf: projectName.
+	self
+		assert: (details collect: [ :each | each reason ]) asArray
+			equals: #(#'differentMethodCategory');
+		assert: details first behavior identical: env1Class;
+		assert: details first loadedCategory equals: #'moved' ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnv1MethodMissing [
+	"an environment-1 method that is gone is reported missing, though environment 0 has a method of
+		the same selector"
+
+	| projectName baseClass details |
+	projectName := 'AuditEnvMissing'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	"gone as an engine upgrade leaves it: removed without telling Rowan"
+	baseClass _removeUnPackagedSelector: #'one' environmentId: 1.
+	self assert: (baseClass compiledMethodAt: #'one' environmentId: 0 otherwise: nil) notNil.
+	details := self _auditDetailsOf: projectName.
+	self
+		assert: (details collect: [ :each | each reason ]) asArray
+			equals: #(#'missingCompiledMethod');
+		assert: details first behavior identical: baseClass;
+		assert: details first loadedMethod handle environmentId equals: 1 ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnv1MethodsPresent [
+	"the environment-1 methods of a class and of its metaclass audit clean"
+
+	| projectName env1Class |
+	projectName := 'AuditEnvPresent'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	env1Class := Rowan globalNamed: projectName , 'One'.
+	self
+		assert:
+			(((self _auditDetailsOf: projectName)
+				select: [ :each | each behavior == env1Class or: [ each behavior == env1Class class ] ])
+				collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnv1SessionMethodPresent [
+	"an environment-1 session method audits clean: found in environment 1, with its category"
+
+	| projectName |
+	self _sessionMethodsSupportEnvironments
+		ifFalse: [ ^ self ].
+	projectName := 'AuditEnvSession'.
+	self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| coreDef extensionDef |
+			theResolvedProject
+				packageConvention: 'Rowan';
+				addPackagesNamed:
+					{(projectName , '-Core').
+					(projectName , '-Session')}
+					toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: projectName , '-Session';
+				gemstoneSetUseSessionMethodsForExtensions: true
+					forPackageNamed: projectName , '-Session'.
+			coreDef := RwClassDefinition
+				newForClassNamed: projectName , 'Base'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: projectName , '-Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			coreDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: 'one ^0' protocol: 'zero').
+			(theResolvedProject packageNamed: projectName , '-Core') addClassDefinition: coreDef.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: projectName , 'Base'.
+			extensionDef
+				addInstanceMethodDefinition:
+						(RwMethodDefinition
+								newForSource: 'one ^1'
+								protocol: '*' , (projectName , '-Session') asLowercase);
+				addInstanceMethodDefinition:
+						(RwMethodDefinition
+								newForSource: 'sessionOne ^1'
+								protocol: '*' , (projectName , '-Session') asLowercase).
+			(theResolvedProject packageNamed: projectName , '-Session')
+				addClassExtensionDefinition: extensionDef ].
+	[ 
+	self
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditSameSelectorInBothEnvironments [
+	"a selector with a method in environment 0 and another, of another category, in environment 1:
+		each loaded method is audited against the method of its own environment"
+
+	| projectName baseClass |
+	projectName := 'AuditEnvBoth'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	self
+		deny:
+			(baseClass compiledMethodAt: #'one' environmentId: 0)
+				== (baseClass compiledMethodAt: #'one' environmentId: 1).
+	self
+		assert:
+			(((self _auditDetailsOf: projectName) select: [ :each | each behavior == baseClass ])
+				collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
 
 { #category : 'tests' }
