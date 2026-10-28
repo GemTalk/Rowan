@@ -19,11 +19,36 @@ RwTransientMethodAliasTest >> _alias: aSelector to: targetSelector in: aBehavior
 	"make the session's transient method dictionary of aBehavior map aSelector to the method
 		stored under targetSelector, as Unicode comparison mode does for the string classes"
 
+	self
+		_alias: aSelector
+		toMethod: ((aBehavior persistentMethodDictForEnv: 0) at: targetSelector asSymbol)
+		in: aBehavior
+]
+
+{ #category : 'private' }
+RwTransientMethodAliasTest >> _alias: aSelector toMethod: aMethod in: aBehavior [
+	"make the session's transient method dictionary of aBehavior map aSelector to aMethod"
+
 	aliased := true.
 	GsPackagePolicy current
 		updateMethodLookupCacheForSelector: aSelector asSymbol
-		method: ((aBehavior persistentMethodDictForEnv: 0) at: targetSelector asSymbol)
+		method: aMethod
 		in: aBehavior
+]
+
+{ #category : 'private' }
+RwTransientMethodAliasTest >> _auditDetailsOf: projectName [
+	"every detail the audit of the named project reports"
+
+	| details addDetails |
+	details := OrderedCollection new.
+	addDetails := nil.
+	addDetails := [ :each | 
+	(each isKindOf: RwAuditDetail)
+		ifTrue: [ details add: each ]
+		ifFalse: [ each do: [ :element | addDetails value: element ] ] ].
+	addDetails value: (Rowan projectNamed: projectName) audit.
+	^ details
 ]
 
 { #category : 'private' }
@@ -85,6 +110,56 @@ RwTransientMethodAliasTest >> tearDown [
 				drops the simulated alias"
 			GsPackagePolicy current refreshSessionMethodDictionary ].
 	super tearDown
+]
+
+{ #category : 'tests' }
+RwTransientMethodAliasTest >> testAuditIgnoresAnAlias [
+	"the audit checks a loaded method against the method of its selector, not against an alias"
+
+	| projectName targetClass |
+	projectName := 'AliasAudit'.
+	self _loadAliasProjectNamed: projectName.
+	[ 
+	targetClass := Rowan globalNamed: 'AliasTarget'.
+	self _alias: #'answer' to: #'aliasTarget' in: targetClass.
+	self
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwTransientMethodAliasTest >> testAuditOfCategoriesIgnoresAnAlias [
+	"the audit of a packaged class's categories finds the loaded method of each selector's method,
+		not of an alias -- here a method of an unpackaged class"
+
+	| projectName targetClass foreignClass |
+	projectName := 'AliasAuditCategories'.
+	self _loadAliasProjectNamed: projectName.
+	foreignClass := Object
+		subclass: 'AliasForeign'
+		instVarNames: #()
+		classVars: #()
+		classInstVars: #()
+		poolDictionaries: #()
+		inDictionary: UserGlobals.
+	[ 
+	foreignClass
+		compileMethod: 'foreign ^0'
+		dictionaries: System myUserProfile symbolList
+		category: 'other'
+		environmentId: 0.
+	targetClass := Rowan globalNamed: 'AliasTarget'.
+	self
+		_alias: #'answer'
+		toMethod: (foreignClass compiledMethodAt: #'foreign')
+		in: targetClass.
+	self
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ 
+			UserGlobals removeKey: #'AliasForeign' ifAbsent: [  ].
+			(Rowan projectNamed: projectName) unload ]
 ]
 
 { #category : 'tests' }

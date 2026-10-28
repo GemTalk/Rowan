@@ -37,7 +37,8 @@ RwClsCommonAuditTool >> auditCompiledMethods: aLoadedClassOrExtension forClass: 
 
 { #category : 'audit' }
 RwClsCommonAuditTool >> auditLoadedMethod: aLoadedMethod forBehavior: aBehavior loadedClass: aLoadedClassOrExtension [
-	(aBehavior compiledMethodAt: aLoadedMethod name otherwise: nil)
+	"the method of the selector, not a transient alias (Unicode comparison mode)"
+	(aBehavior rwCompiledMethodAt: aLoadedMethod name environmentId: 0 otherwise: nil)
 		ifNil: [ 
 			self theAuditDetails
 				add:
@@ -171,7 +172,8 @@ RwClsCommonAuditTool >> auditSelector: aSelector inCategory: category forBehavio
 	"every method in a packaged class is expected to be packaged (i.e. have a loaded method)"
 
 	| compiledMethod |
-	(compiledMethod := aBehavior compiledMethodAt: aSelector otherwise: nil)
+	"the method of the selector, not a transient alias (Unicode comparison mode)"
+	(compiledMethod := aBehavior rwCompiledMethodAt: aSelector environmentId: 0 otherwise: nil)
 		ifNil: [ 
 			"interesting anomaly, but not necessarily a Rowan corruption issue ... category dictionary is not correct"
 			GsFile
