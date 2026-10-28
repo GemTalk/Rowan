@@ -52,6 +52,26 @@ RwTransientMethodAliasTest >> _auditDetailsOf: projectName [
 ]
 
 { #category : 'private' }
+RwTransientMethodAliasTest >> _foreignMethod [
+	"a method of an unpackaged class, AliasForeign, which tearDown removes"
+
+	| foreignClass |
+	foreignClass := Object
+		subclass: 'AliasForeign'
+		instVarNames: #()
+		classVars: #()
+		classInstVars: #()
+		poolDictionaries: #()
+		inDictionary: UserGlobals.
+	foreignClass
+		compileMethod: 'foreign ^0'
+		dictionaries: System myUserProfile symbolList
+		category: 'other'
+		environmentId: 0.
+	^ foreignClass compiledMethodAt: #'foreign'
+]
+
+{ #category : 'private' }
 RwTransientMethodAliasTest >> _loadAliasProjectNamed: projectName [
 	"a class AliasTarget with #answer, in category 'accessing', and #aliasTarget, in category
 		'other'"
@@ -104,6 +124,7 @@ RwTransientMethodAliasTest >> _loadProjectNamed: projectName configuredBy: aBloc
 
 { #category : 'running' }
 RwTransientMethodAliasTest >> tearDown [
+	UserGlobals removeKey: #'AliasForeign' ifAbsent: [  ].
 	aliased == true
 		ifTrue: [
 			"rebuild the transient method dictionaries from the session-method packages, which
@@ -191,33 +212,40 @@ RwTransientMethodAliasTest >> testAuditOfCategoriesIgnoresAnAlias [
 	"the audit of a packaged class's categories finds the loaded method of each selector's method,
 		not of an alias -- here a method of an unpackaged class"
 
-	| projectName targetClass foreignClass |
+	| projectName targetClass |
 	projectName := 'AliasAuditCategories'.
 	self _loadAliasProjectNamed: projectName.
-	foreignClass := Object
-		subclass: 'AliasForeign'
-		instVarNames: #()
-		classVars: #()
-		classInstVars: #()
-		poolDictionaries: #()
-		inDictionary: UserGlobals.
 	[ 
-	foreignClass
-		compileMethod: 'foreign ^0'
-		dictionaries: System myUserProfile symbolList
-		category: 'other'
-		environmentId: 0.
 	targetClass := Rowan globalNamed: 'AliasTarget'.
-	self
-		_alias: #'answer'
-		toMethod: (foreignClass compiledMethodAt: #'foreign')
-		in: targetClass.
+	self _alias: #'answer' toMethod: self _foreignMethod in: targetClass.
 	self
 		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
 		equals: #() ]
-		ensure: [ 
-			UserGlobals removeKey: #'AliasForeign' ifAbsent: [  ].
-			(Rowan projectNamed: projectName) unload ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwTransientMethodAliasTest >> testCompileKeepsThePackageOfTheSelectorsMethod [
+	"compiling a method of a packaged class keeps it in the package of the method it replaces, not
+		of an alias for it -- here a method of an unpackaged class"
+
+	| projectName targetClass answer |
+	projectName := 'AliasCompile'.
+	self _loadAliasProjectNamed: projectName.
+	[ 
+	targetClass := Rowan globalNamed: 'AliasTarget'.
+	self _alias: #'answer' toMethod: self _foreignMethod in: targetClass.
+	targetClass
+		compileMethod: 'answer ^11'
+		dictionaries: System myUserProfile symbolList
+		category: 'accessing'
+		environmentId: 0.
+	answer := (targetClass persistentMethodDictForEnv: 0) at: #'answer'.
+	self
+		assert: answer sourceString equals: 'answer ^11';
+		assert: answer isFromRowan;
+		assert: answer rowanPackageName equals: projectName , '-Core' ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
 
 { #category : 'tests' }
@@ -354,5 +382,46 @@ RwTransientMethodAliasTest >> testLookupAnswersSessionMethod [
 		assert: sessionMethod sourceString equals: 'answer ^3';
 		assert: (targetClass rwCompiledMethodAt: #'answer' environmentId: 0 otherwise: nil)
 			identical: sessionMethod ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwTransientMethodAliasTest >> testRegistryDeleteMethodDeletesTheSelectorsMethod [
+	"deleting a method from the registry deletes the method of the selector, not an alias for it"
+
+	| projectName targetClass registry |
+	projectName := 'AliasRegistryDelete'.
+	self _loadAliasProjectNamed: projectName.
+	[ 
+	targetClass := Rowan globalNamed: 'AliasTarget'.
+	self _alias: #'answer' to: #'aliasTarget' in: targetClass.
+	registry := (Rowan image symbolDictNamed: self _symbolDictionaryName1)
+		rowanSymbolDictionaryRegistry.
+	registry
+		deleteMethod: #'answer'
+		for: targetClass
+		implementationClass: RwGsSymbolDictionaryRegistry_ImplementationV2.
+	self
+		deny: ((targetClass persistentMethodDictForEnv: 0) includesKey: #'answer');
+		assert: ((targetClass persistentMethodDictForEnv: 0) includesKey: #'aliasTarget') ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwTransientMethodAliasTest >> testRemoveSelectorRemovesTheSelectorsMethodThroughRowan [
+	"removing a packaged method removes it through Rowan, as the method of the selector is packaged,
+		though an alias for it is not"
+
+	| projectName targetClass |
+	projectName := 'AliasRemoveSelector'.
+	self _loadAliasProjectNamed: projectName.
+	[ 
+	targetClass := Rowan globalNamed: 'AliasTarget'.
+	self _alias: #'answer' toMethod: self _foreignMethod in: targetClass.
+	targetClass removeSelector: #'answer' environmentId: 0.
+	self
+		deny: ((targetClass persistentMethodDictForEnv: 0) includesKey: #'answer');
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]

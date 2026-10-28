@@ -543,7 +543,8 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> deleteMethod: selector fo
 
 	| compiledMethod |
 
-	compiledMethod := behavior compiledMethodAt: selector.
+	"the method of the selector, not a transient alias (Unicode comparison mode)"
+	compiledMethod := behavior rwCompiledMethodAt: selector environmentId: 0.
 	self deleteCompiledMethod: compiledMethod from: behavior instance: registryInstance.
 	^ registryInstance
 

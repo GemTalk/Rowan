@@ -16,8 +16,9 @@ Behavior >> _rwCompileMethodForConditionalPackaging: sourceString symbolList: sy
 				ifTrue: [ 
 					| protocol |
 					protocol := categ asString.	"successful  parse of method, so let's see if the method is already packaged"
+					"the method of the selector, not a transient alias (Unicode comparison mode)"
 					(self
-						compiledMethodAt: meth selector
+						rwCompiledMethodAt: meth selector
 						environmentId: environmentId
 						otherwise: nil)
 						ifNotNil: [ :theMethod | 
@@ -170,7 +171,8 @@ Behavior >> _rwRemoveSelector: aString environmentId: envId ifUnpackagedDo: unpa
 self _validatePrivilege ifFalse:[ ^ nil ].
 selector := Symbol _existingWithAll: aString .
 selector ifNotNil:[
-  aMeth := self compiledMethodAt: selector environmentId: envId.
+  "the method of the selector, not a transient alias (Unicode comparison mode)"
+  aMeth := self rwCompiledMethodAt: selector environmentId: envId otherwise: nil.
   aMeth ifNil: [ ^ unpackagedBlock value ].
   aMeth isFromRowan ifFalse: [ ^ unpackagedBlock value ].
   self rwRemoveSelector: selector.
