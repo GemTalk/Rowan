@@ -244,7 +244,7 @@ UpgradeRowanV3 >> adoptRowan [
 			'currentPackage'.
 			'currentProject'}
 				do: [ :selector | 
-					((Rowan globalNamed: 'GsFileIn') compiledMethodAt: selector) rowanPackageName
+					((Rowan globalNamed: 'GsFileIn') rwCompiledMethodAt: selector environmentId: 0) rowanPackageName
 						= Rowan unpackagedName
 						ifTrue: [ 
 							Rowan packageTools adopt
@@ -257,7 +257,7 @@ UpgradeRowanV3 >> adoptRowan [
 			'gs_symbolDictionary'.
 			'gs_symbolDictionary:'}
 				do: [ :selector | 
-					((Rowan globalNamed: 'RwTraitDefinition') compiledMethodAt: selector)
+					((Rowan globalNamed: 'RwTraitDefinition') rwCompiledMethodAt: selector environmentId: 0)
 						rowanPackageName = Rowan unpackagedName
 						ifTrue: [ 
 							Rowan packageTools adopt
@@ -267,7 +267,7 @@ UpgradeRowanV3 >> adoptRowan [
 								intoPackageNamed: 'Rowan-GemStone-Loader-Extensions-OnlyV2' ] ].
 			{'addMovedClassToPatchSet:'}
 				do: [ :selector | 
-					((Rowan globalNamed: 'RwTraitMove') compiledMethodAt: selector) rowanPackageName
+					((Rowan globalNamed: 'RwTraitMove') rwCompiledMethodAt: selector environmentId: 0) rowanPackageName
 						= Rowan unpackagedName
 						ifTrue: [ 
 							Rowan packageTools adopt
@@ -277,7 +277,7 @@ UpgradeRowanV3 >> adoptRowan [
 								intoPackageNamed: 'Rowan-GemStone-Loader-Extensions-OnlyV2' ] ].
 			{'addMovedMethodToPatchSet:'}
 				do: [ :selector | 
-					((Rowan globalNamed: 'RwTraitMethodMove') compiledMethodAt: selector)
+					((Rowan globalNamed: 'RwTraitMethodMove') rwCompiledMethodAt: selector environmentId: 0)
 						rowanPackageName = Rowan unpackagedName
 						ifTrue: [ 
 							Rowan packageTools adopt
@@ -287,7 +287,7 @@ UpgradeRowanV3 >> adoptRowan [
 								intoPackageNamed: 'Rowan-GemStone-Loader-Extensions-OnlyV2' ] ].
 			{'disownFromLoaded:'}
 				do: [ :selector | 
-					((Rowan globalNamed: 'RwGsLoadedSymbolDictTrait') compiledMethodAt: selector)
+					((Rowan globalNamed: 'RwGsLoadedSymbolDictTrait') rwCompiledMethodAt: selector environmentId: 0)
 						rowanPackageName = Rowan unpackagedName
 						ifTrue: [ 
 							Rowan packageTools adopt
@@ -1109,8 +1109,9 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className 
 	theBehavior := loadedClass handle.
 	isMeta
 		ifTrue: [ theBehavior := theBehavior class ].
+	"the method of the selector, not a transient alias (Unicode comparison mode)"
 	(theCompiledMethod := theBehavior
-		compiledMethodAt: selector asSymbol
+		rwCompiledMethodAt: selector asSymbol
 		environmentId: 0
 		otherwise: nil)
 		ifNil: [ 
@@ -1199,7 +1200,14 @@ UpgradeRowanV3 >> repairMissingLoadedNotIdenticalFor: theSelector detailDict: de
 		ifNotNil: [ :lc | loadedClasses add: lc ].
 	loadedClass := loadedClasses
 		detect: [ :loadedClassOrExtension | loadedClassOrExtension loadedPackage name = packageName ].	"it IS possible that there will be no matching package, but we'll have to deal with that later"
-	theMethod := aBehavior compiledMethodAt: theSelector.
+	"the method of the selector in the loaded method's environment, not a transient alias (Unicode
+		comparison mode)"
+	theMethod := aBehavior
+		rwCompiledMethodAt: theSelector
+		environmentId:
+			(methodsNotIdenticalDetail loadedMethod handle
+				ifNil: [ 0 ]
+				ifNotNil: [ :loadedHandle | loadedHandle environmentId ]).
 	theMethod == methodsNotIdenticalDetail method
 		ifFalse: [ 
 			self
@@ -1272,8 +1280,15 @@ UpgradeRowanV3 >> repairNonIdenticalMethodFor: methodSpec inClassNamed: classNam
 	theBehavior := isMeta
 		ifTrue: [ theClass class ]
 		ifFalse: [ theClass ].
-	newCompiledMethod := theBehavior compiledMethodAt: selector.
 	oldCompiledMethod := loadedMethod handle.
+	"the method of the selector in the loaded method's environment, not a transient alias (Unicode
+		comparison mode)"
+	newCompiledMethod := theBehavior
+		rwCompiledMethodAt: selector
+		environmentId:
+			(oldCompiledMethod
+				ifNil: [ 0 ]
+				ifNotNil: [ :loadedHandle | loadedHandle environmentId ]).
 
 	newCompiledMethod == oldCompiledMethod
 		ifTrue: [ 
