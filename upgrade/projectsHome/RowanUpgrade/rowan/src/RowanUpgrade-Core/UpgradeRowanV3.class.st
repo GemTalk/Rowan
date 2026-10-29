@@ -940,7 +940,8 @@ UpgradeRowanV3 >> repairClassesNotIdentical: className inPackageNamed: packageNa
 
 { #category : 'repair' }
 UpgradeRowanV3 >> repairDifferentMethodCategory: auditDetail [
-	"different method categories are repaired by moving the method to the expected category"
+	"different method categories are repaired by moving the method to the expected category, in
+		the loaded method's environment"
 
 	self
 		repairDifferentMethodCategory:
@@ -948,6 +949,10 @@ UpgradeRowanV3 >> repairDifferentMethodCategory: auditDetail [
 		expectedCategory: auditDetail category
 		inBehavior: auditDetail behavior
 		inPackageNamed: auditDetail loadedMethod loadedPackage name
+		environmentId:
+			(auditDetail loadedMethod handle
+				ifNil: [ 0 ]
+				ifNotNil: [ :loadedHandle | loadedHandle environmentId ])
 ]
 
 { #category : 'repair' }
@@ -956,11 +961,23 @@ UpgradeRowanV3 >> repairDifferentMethodCategory: methodSpec expectedCategory: ca
 		removing the associated loaded method, which will allow the method to be loaded 
 		into the image, when project is reloaded"
 
+	self
+		repairDifferentMethodCategory: methodSpec
+		expectedCategory: category
+		inBehavior: aBehavior
+		inPackageNamed: packageName
+		environmentId: 0
+]
+
+{ #category : 'repair' }
+UpgradeRowanV3 >> repairDifferentMethodCategory: methodSpec expectedCategory: category inBehavior: aBehavior inPackageNamed: packageName environmentId: envId [
+	"move the method of method environment envId to the expected category"
+
 	| selector |
 	selector := self selectorFromMethodSpec: methodSpec.
-	(aBehavior includesCategory: category)
-		ifFalse: [ aBehavior addCategory: category ].
-	aBehavior moveMethod: selector toCategory: category environmentId: 0.
+	(aBehavior includesCategory: category environmentId: envId)
+		ifFalse: [ aBehavior addCategory: category environmentId: envId ].
+	aBehavior moveMethod: selector toCategory: category environmentId: envId.
 	self
 		logMessage:
 			'  Repair different method category: ' , aBehavior printString , '>>' , selector

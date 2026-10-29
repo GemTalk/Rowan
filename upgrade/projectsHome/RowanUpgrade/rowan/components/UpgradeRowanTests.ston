@@ -1,0 +1,12 @@
+RwSimpleProjectLoadComponentV2 {
+	#name : 'UpgradeRowanTests',
+	#condition : 'common',
+	#projectNames : [ ],
+	#componentNames : [
+		'UpgradeRowan'
+	],
+	#packageNames : [
+		'RowanUpgrade-Tests'
+	],
+	#comment : 'the upgrader and its tests, which need the Rowan tests loaded'
+}
