@@ -9,26 +9,11 @@ RwGsMethodExtensionSymbolDictPatchV2 >> installMovedMethod: aMethodMove newClass
 
 	"https://github.com/dalehenrich/Rowan/issues/316"
 
-	| oldClassVersion oldBehavior theRegistry newBehavior |
+	| theRegistry newBehavior |
 	theRegistry := (self
 		symbolDictionaryFor: aMethodMove packageAfter name
 		projectDefinition: aMethodMove projectAfter) rowanSymbolDictionaryRegistry.
-	oldClassVersion := newClassVersionPatch oldClassVersion.
-	oldClassVersion ~~ newClassVersionPatch newClassVersion
-		ifTrue: [ 
-			"only do this work if we truly have a new class version"
-			oldBehavior := self isMeta
-				ifTrue: [ oldClassVersion class ]
-				ifFalse: [ oldClassVersion ].
-			"the old version's method of the selector in this method's environment, not a
-				transient alias (Unicode comparison mode)"
-			(oldBehavior
-				rwCompiledMethodAt: self methodDefinition selector
-				environmentId: compiledMethod environmentId
-				otherwise: nil)
-				ifNotNil: [ :oldCompiledMethod | 
-					"new methods will not be in the old method dictionary"
-					oldCompiledMethod _origin: nil ] ].
+	self releaseMethodOfOldClassVersion: newClassVersionPatch.
 
 	newBehavior := behavior isMeta
 		ifTrue: [ newClassVersionPatch newClassVersion class ]

@@ -530,6 +530,39 @@ RwMethodEnvironmentTest >> testMoveNewClassVersionEnv1SessionMethods [
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testMoveNewClassVersionSessionMethodStaysSessionMethod [
+	"a session-method extension that moves to another session-method package, in the load that
+		moves its class to a new version, is a session method of the new version, in environment 0
+		and in environment 1"
+
+	| envIds |
+	envIds := self _sessionMethodsSupportEnvironments
+		ifTrue: [ #(0 1) ]
+		ifFalse: [ #(0) ].
+	envIds
+		do: [ :envId | 
+			| projectName resolvedProject newClass |
+			projectName := 'MoveNewVersionStaysSession' , envId printString.
+			resolvedProject := self
+				_loadMoveProjectNamed: projectName
+				methodEnv: envId
+				sessionMethods: true.
+			[ 
+			self _moveToNewVersion: resolvedProject named: projectName.
+			newClass := Rowan globalNamed: projectName , 'Target'.
+			self
+				assert: (newClass compiledMethodAt: #'ext' environmentId: envId) rowanPackageName
+					equals: projectName , '-E2';
+				deny:
+						(((newClass persistentMethodDictForEnv: envId) ifNil: [ Dictionary new ])
+							includesKey: #'ext')
+					description: 'environment ' , envId printString , ': #ext is a persistent method';
+				assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+					equals: #() ]
+				ensure: [ (Rowan projectNamed: projectName) unload ] ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testPackageMethodEnv [
 	"methods in a package whose methodEnv is 1 are installed in environment 1, not environment 0"
 
