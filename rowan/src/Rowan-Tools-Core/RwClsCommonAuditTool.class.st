@@ -181,9 +181,22 @@ RwClsCommonAuditTool >> auditRowanHybridCategory: category forBehavior: aBehavio
 RwClsCommonAuditTool >> auditSelector: aSelector inCategory: category forBehavior: aBehavior loadedClass: aLoadedClass [
 	"every method in a packaged class is expected to be packaged (i.e. have a loaded method)"
 
+	^ self
+		auditSelector: aSelector
+		inCategory: category
+		forBehavior: aBehavior
+		loadedClass: aLoadedClass
+		environmentId: 0
+]
+
+{ #category : 'audit' }
+RwClsCommonAuditTool >> auditSelector: aSelector inCategory: category forBehavior: aBehavior loadedClass: aLoadedClass environmentId: envId [
+	"every method in a packaged class is expected to be packaged (i.e. have a loaded method); the
+		selector is one of a category of method environment envId"
+
 	| compiledMethod |
 	"the method of the selector, not a transient alias (Unicode comparison mode)"
-	(compiledMethod := aBehavior rwCompiledMethodAt: aSelector environmentId: 0 otherwise: nil)
+	(compiledMethod := aBehavior rwCompiledMethodAt: aSelector environmentId: envId otherwise: nil)
 		ifNil: [ 
 			"interesting anomaly, but not necessarily a Rowan corruption issue ... category dictionary is not correct"
 			GsFile

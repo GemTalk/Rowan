@@ -4,6 +4,20 @@ Class {
 	#category : 'Rowan-Tools-Core'
 }
 
+{ #category : 'private' }
+RwClsExtensionAuditTool >> _methodEnvironmentIdOf: aLoadedClassExtension forBehavior: aBehavior [
+	"the method environment of the extension's methods of aBehavior: a package's methods are all in
+		one environment"
+
+	(aBehavior isMeta
+		ifTrue: [ aLoadedClassExtension loadedClassMethods ]
+		ifFalse: [ aLoadedClassExtension loadedInstanceMethods ])
+		do: [ :aLoadedMethod | 
+			aLoadedMethod handle
+				ifNotNil: [ :loadedHandle | ^ loadedHandle environmentId ] ].
+	^ 0
+]
+
 { #category : 'audit' }
 RwClsExtensionAuditTool >> auditCompiledMethods: aLoadedClassExtension forClass: aClass [
 	| categories |
@@ -14,8 +28,12 @@ RwClsExtensionAuditTool >> auditCompiledMethods: aLoadedClassExtension forClass:
 			{aClass.
 			(aClass class)}
 				do: [ :aBehavior | 
-					| categoryDict |
-					categoryDict := aBehavior rwMethodCategories.
+					| envId categoryDict |
+					"the categories of the environment of the extension's methods"
+					envId := self
+						_methodEnvironmentIdOf: aLoadedClassExtension
+						forBehavior: aBehavior.
+					categoryDict := aBehavior rwMethodCategoriesEnvironmentId: envId.
 					categories := categoryDict
 						ifNil: [ #() ]
 						ifNotNil: [ :catDict | catDict keys ].
@@ -39,7 +57,8 @@ RwClsExtensionAuditTool >> auditCompiledMethods: aLoadedClassExtension forClass:
 												auditSelector: aSelector
 												inCategory: aCategory
 												forBehavior: aBehavior
-												loadedClass: aLoadedClassExtension ] ] ]
+												loadedClass: aLoadedClassExtension
+												environmentId: envId ] ] ]
 						ifNil: [ 
 							(aBehavior isMeta
 								ifTrue: [ aLoadedClassExtension loadedClassMethods ]
@@ -83,8 +102,12 @@ RwClsExtensionAuditTool >> auditCompiledMethods: aLoadedClassExtension forClass:
 							{aClass.
 							(aClass class)}
 								do: [ :aBehavior | 
-									| categoryDict |
-									categoryDict := aBehavior rwMethodCategories.
+									| envId categoryDict |
+									"the categories of the environment of the extension's methods"
+									envId := self
+										_methodEnvironmentIdOf: aLoadedClassExtension
+										forBehavior: aBehavior.
+									categoryDict := aBehavior rwMethodCategoriesEnvironmentId: envId.
 									categories := categoryDict
 										ifNil: [ #() ]
 										ifNotNil: [ :catDict | catDict keys ].
@@ -108,7 +131,8 @@ RwClsExtensionAuditTool >> auditCompiledMethods: aLoadedClassExtension forClass:
 																auditSelector: aSelector
 																inCategory: aCategory
 																forBehavior: aBehavior
-																loadedClass: aLoadedClassExtension ] ] ]
+																loadedClass: aLoadedClassExtension
+																environmentId: envId ] ] ]
 										ifNil: [ 
 											(aBehavior isMeta
 												ifTrue: [ aLoadedClassExtension loadedClassMethods ]

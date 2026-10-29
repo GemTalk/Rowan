@@ -65,3 +65,32 @@ Behavior >> rwCompiledMethodAt: aSelector environmentId: envId otherwise: notFou
 Behavior >> rwMethodCategories [
 	^ self _unifiedCategorys: 0
 ]
+
+{ #category : '*rowan-gemstone-kernel-36x' }
+Behavior >> rwMethodCategoriesEnvironmentId: envId [
+	"Answer the receiver's method categories in environment envId, as a dictionary of category ->
+		selectors, the categories of session methods included.
+
+	The kernel's _unifiedCategorys: adds the session-method categories only in environment 0, so
+	for another environment add those of the session-method packages as well, as
+	rwCategoryOfSelector:environmentId: does."
+
+	| categories |
+	categories := self _unifiedCategorys: envId.
+	envId == 0
+		ifTrue: [ ^ categories ].
+	GsPackagePolicy currentOrNil
+		ifNotNil: [ :policy | 
+			policy
+				packages_Do: [ :package | 
+					(package sessionInfoFor: self environmentId: envId ifAbsent: [  ])
+						ifNotNil: [ :sessionInfo | 
+							(sessionInfo at: 2)
+								keysAndValuesDo: [ :category :selectors | 
+									| categorySelectors |
+									"a copy: the set may be the receiver's own"
+									categorySelectors := (categories at: category ifAbsent: [ SymbolSet new ]) copy.
+									categorySelectors addAll: selectors.
+									categories at: category put: categorySelectors ] ] ] ].
+	^ categories
+]

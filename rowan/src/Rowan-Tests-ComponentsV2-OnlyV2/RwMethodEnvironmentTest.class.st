@@ -99,6 +99,68 @@ RwMethodEnvironmentTest >> _loadedSelectorsOf: projectName package: packageName 
 ]
 
 { #category : 'private' }
+RwMethodEnvironmentTest >> _loadExtensionCategoryProjectNamed: projectName convention: packageConvention sessionMethods: useSessionMethods [
+	"in the given package convention: a class <projectName>Base in -Core with #one in environment 0,
+		category 'zero'; an environment-0 extension of it in -Ext0 with #zero; and an environment-1
+		extension of it in -Env1 with the instance methods #one and #two and the class method #cone,
+		each in its package's extension category; -Env1 uses session methods if useSessionMethods"
+
+	^ self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| coreDef ext0Def env1Def |
+			theResolvedProject
+				packageConvention: packageConvention;
+				addPackagesNamed:
+					{(projectName , '-Core').
+					(projectName , '-Ext0').
+					(projectName , '-Env1')}
+					toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: projectName , '-Env1'.
+			useSessionMethods
+				ifTrue: [ 
+					theResolvedProject
+						gemstoneSetUseSessionMethodsForExtensions: true
+						forPackageNamed: projectName , '-Env1' ].
+			coreDef := RwClassDefinition
+				newForClassNamed: projectName , 'Base'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: projectName , '-Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			coreDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: 'one ^0' protocol: 'zero').
+			(theResolvedProject packageNamed: projectName , '-Core') addClassDefinition: coreDef.
+			ext0Def := RwClassExtensionDefinition newForClassNamed: projectName , 'Base'.
+			ext0Def
+				addInstanceMethodDefinition:
+					(RwMethodDefinition
+						newForSource: 'zero ^0'
+						protocol: '*' , (projectName , '-Ext0') asLowercase).
+			(theResolvedProject packageNamed: projectName , '-Ext0') addClassExtensionDefinition: ext0Def.
+			env1Def := RwClassExtensionDefinition newForClassNamed: projectName , 'Base'.
+			env1Def
+				addInstanceMethodDefinition:
+						(RwMethodDefinition
+								newForSource: 'one ^1'
+								protocol: '*' , (projectName , '-Env1') asLowercase);
+				addInstanceMethodDefinition:
+						(RwMethodDefinition
+								newForSource: 'two ^2'
+								protocol: '*' , (projectName , '-Env1') asLowercase);
+				addClassMethodDefinition:
+						(RwMethodDefinition
+								newForSource: 'cone ^1'
+								protocol: '*' , (projectName , '-Env1') asLowercase).
+			(theResolvedProject packageNamed: projectName , '-Env1') addClassExtensionDefinition: env1Def ]
+]
+
+{ #category : 'private' }
 RwMethodEnvironmentTest >> _loadMoveProjectNamed: projectName methodEnv: envId sessionMethods: useSessionMethods [
 	"packages -A, -B, -E1 and -E2, all with method environment envId: a class <projectName>Target
 		in -A with an instance method #one and a class method #cone, and an extension of it in -E1
@@ -245,6 +307,164 @@ RwMethodEnvironmentTest >> _sessionMethodsSupportEnvironments [
 	"session methods outside environment 0 need kernel support added in GemStone 4.0"
 
 	^ GsPackage canUnderstand: #'methodAndCategoryDictionaryFor:environmentId:'
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnv0ExtensionCategoryMissing [
+	"an environment-0 extension whose extension category is gone is still reported as missing that
+		category, in the RowanHybrid and Monticello conventions"
+
+	#('RowanHybrid' 'Monticello')
+		do: [ :packageConvention | 
+			| projectName baseClass details |
+			projectName := 'AuditExt0Missing' , packageConvention.
+			self
+				_loadExtensionCategoryProjectNamed: projectName
+				convention: packageConvention
+				sessionMethods: false.
+			[ 
+			baseClass := Rowan globalNamed: projectName , 'Base'.
+			baseClass
+				addCategory: 'moved' environmentId: 0;
+				moveMethod: #'zero' toCategory: 'moved' environmentId: 0;
+				removeCategory: '*' , (projectName , '-Ext0') asLowercase environmentId: 0.
+			details := (self _auditDetailsOf: projectName)
+				select: [ :each | 
+					each reason == #'missingExtensionCategory'
+						and: [ each category = ('*' , (projectName , '-Ext0') asLowercase) ] ].
+			self
+				assert: details size equals: 1;
+				assert: details first behavior identical: baseClass ]
+				ensure: [ (Rowan projectNamed: projectName) unload ] ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnv1ExtensionCategoryMissing [
+	"an environment-1 extension whose instance-side extension category is gone from environment 1 is
+		reported as missing that category, and only on the instance side"
+
+	| projectName baseClass details |
+	projectName := 'AuditExt1Missing'.
+	self
+		_loadExtensionCategoryProjectNamed: projectName
+		convention: 'RowanHybrid'
+		sessionMethods: false.
+	[ 
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	baseClass addCategory: 'moved' environmentId: 1.
+	#(#'one' #'two')
+		do: [ :selector | baseClass moveMethod: selector toCategory: 'moved' environmentId: 1 ].
+	baseClass removeCategory: '*' , (projectName , '-Env1') asLowercase environmentId: 1.
+	details := (self _auditDetailsOf: projectName)
+		select: [ :each | 
+			each reason == #'missingExtensionCategory'
+				and: [ each category = ('*' , (projectName , '-Env1') asLowercase) ] ].
+	self
+		assert: (details collect: [ :each | each behavior ]) asArray
+		equals: {baseClass} ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnv1ExtensionCategoryMonticello [
+	"in the Monticello convention, the extension category of an environment-1 extension is found in
+		environment 1: the project audits clean"
+
+	| projectName |
+	projectName := 'AuditExt1Monticello'.
+	self
+		_loadExtensionCategoryProjectNamed: projectName
+		convention: 'Monticello'
+		sessionMethods: false.
+	[ 
+	self
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnv1ExtensionCategoryRowanHybrid [
+	"in the RowanHybrid convention, the extension category of an environment-1 extension is found in
+		environment 1: the project audits clean"
+
+	| projectName |
+	projectName := 'AuditExt1Hybrid'.
+	self
+		_loadExtensionCategoryProjectNamed: projectName
+		convention: 'RowanHybrid'
+		sessionMethods: false.
+	[ 
+	self
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnv1ExtensionCategorySessionMethods [
+	"the extension category of an environment-1 session-method extension is found among the
+		session-method categories of environment 1, in the RowanHybrid and Monticello conventions"
+
+	self _sessionMethodsSupportEnvironments
+		ifFalse: [ ^ self ].
+	#('RowanHybrid' 'Monticello')
+		do: [ :packageConvention | 
+			| projectName |
+			projectName := 'AuditExt1Session' , packageConvention.
+			self
+				_loadExtensionCategoryProjectNamed: projectName
+				convention: packageConvention
+				sessionMethods: true.
+			[ 
+			self
+				assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+				equals: #() ]
+				ensure: [ (Rowan projectNamed: projectName) unload ] ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnv1ExtensionOfUnpackagedClass [
+	"an environment-1 RowanHybrid extension of an unpackaged class: the selectors of its extension
+		category are audited in environment 1, so an unpackaged environment-0 method of the same
+		selector is not reported as missing its loaded method"
+
+	| projectName className unpackagedClass |
+	projectName := 'AuditExt1Unpackaged'.
+	className := projectName , 'Class'.
+	Rowan image newOrExistingSymbolDictionaryNamed: self _symbolDictionaryName1.
+	unpackagedClass := Object
+		subclass: className
+		instVarNames: #()
+		classVars: #()
+		classInstVars: #()
+		poolDictionaries: #()
+		inDictionary: (Rowan globalNamed: self _symbolDictionaryName1)
+		options: #().
+	unpackagedClass compileMethod: 'one ^0' dictionaries: System myUserProfile symbolList category: 'zero' environmentId: 0.
+	self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| extensionDef |
+			theResolvedProject
+				packageConvention: 'RowanHybrid';
+				addPackagesNamed: {(projectName , '-Env1')} toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: projectName , '-Env1'.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: className.
+			extensionDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition
+						newForSource: 'one ^1'
+						protocol: '*' , (projectName , '-Env1') asLowercase).
+			(theResolvedProject packageNamed: projectName , '-Env1')
+				addClassExtensionDefinition: extensionDef ].
+	[ 
+	self
+		assert: (unpackagedClass compiledMethodAt: #'one' environmentId: 0) rowanPackageName
+			equals: Rowan unpackagedName;
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
 
 { #category : 'tests' }
