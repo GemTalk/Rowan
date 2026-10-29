@@ -73,11 +73,13 @@ Behavior >> rwMethodCategoriesEnvironmentId: envId [
 
 	The kernel's _unifiedCategorys: adds the session-method categories only in environment 0, so
 	for another environment add those of the session-method packages as well, as
-	rwCategoryOfSelector:environmentId: does."
+	rwCategoryOfSelector:environmentId: does. Session methods outside environment 0 need kernel
+	support added in GemStone 4.0."
 
 	| categories |
 	categories := self _unifiedCategorys: envId.
-	envId == 0
+	(envId == 0
+		or: [ (GsPackage canUnderstand: #'sessionInfoFor:environmentId:ifAbsent:') not ])
 		ifTrue: [ ^ categories ].
 	GsPackagePolicy currentOrNil
 		ifNotNil: [ :policy | 
