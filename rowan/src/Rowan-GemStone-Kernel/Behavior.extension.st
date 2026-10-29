@@ -237,6 +237,17 @@ Behavior >> rwRemoveSelector: methodSelector [
 ]
 
 { #category : '*rowan-gemstone-kernel' }
+Behavior >> rwRemoveSelector: methodSelector environmentId: envId [
+	"Remove the receiver's packaged method for methodSelector in method environment envId"
+
+	^ Rowan projectTools browser
+		removeMethod: methodSelector
+		forClassNamed: self thisClass name asString
+		isMeta: self isMeta
+		environmentId: envId
+]
+
+{ #category : '*rowan-gemstone-kernel' }
 Behavior >> rwUnpackageClass [
 	"Unpackage the receiver and all methods in the class that in the same package, 
 		while leaving the class installed in the image"

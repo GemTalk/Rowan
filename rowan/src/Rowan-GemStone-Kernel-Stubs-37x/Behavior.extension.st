@@ -175,7 +175,8 @@ selector ifNotNil:[
   aMeth := self rwCompiledMethodAt: selector environmentId: envId otherwise: nil.
   aMeth ifNil: [ ^ unpackagedBlock value ].
   aMeth isFromRowan ifFalse: [ ^ unpackagedBlock value ].
-  self rwRemoveSelector: selector.
+  "the packaged method of envId, not the one of environment 0"
+  self rwRemoveSelector: selector environmentId: envId.
 ] ifNil:[
   ^ self _error: #classErrSelectorNotFound args: { aString } .
 ]

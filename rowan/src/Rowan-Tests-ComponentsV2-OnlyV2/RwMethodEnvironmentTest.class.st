@@ -83,6 +83,22 @@ RwMethodEnvironmentTest >> _loadAuditProjectNamed: projectName [
 ]
 
 { #category : 'private' }
+RwMethodEnvironmentTest >> _loadedSelectorsOf: projectName package: packageName class: className isMeta: isMeta [
+	"the selectors of the loaded methods of the named class (or its extension) in the named package,
+		as the loaded project's definition records them"
+
+	| packageDefinition classDefinition |
+	packageDefinition := (Rowan image loadedProjectNamed: projectName) asDefinition
+		packageNamed: packageName.
+	classDefinition := packageDefinition classDefinitions
+		at: className
+		ifAbsent: [ packageDefinition classExtensions at: className ifAbsent: [ ^ #() ] ].
+	^ (isMeta
+		ifTrue: [ classDefinition classMethodDefinitions ]
+		ifFalse: [ classDefinition instanceMethodDefinitions ]) keys asSortedCollection asArray
+]
+
+{ #category : 'private' }
 RwMethodEnvironmentTest >> _loadProjectNamed: projectName configuredBy: aBlock [
 	"load a project built by aBlock; answer the resolved project"
 
@@ -696,6 +712,200 @@ RwMethodEnvironmentTest >> testPackageMethodEnvRemoveNewClassVersion [
 	self
 		assert: (env1Class compiledMethodAt: #'one' environmentId: 1 otherwise: nil) notNil;
 		assert: (baseClass compiledMethodAt: #'extensionOne' environmentId: 1 otherwise: nil) notNil ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testRemoveSelectorEnvironmentId [
+	"rwRemoveSelector:environmentId: removes the packaged method of its environment: an
+		environment-1 method of a class and of its metaclass, and an environment-1 extension whose
+		selector environment 0 also has, which is left in its own package"
+
+	| projectName baseClass env1Class |
+	projectName := 'RemoveSelectorEnv'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	env1Class := Rowan globalNamed: projectName , 'One'.
+	env1Class rwRemoveSelector: #'one' environmentId: 1.
+	env1Class class rwRemoveSelector: #'one' environmentId: 1.
+	baseClass rwRemoveSelector: #'one' environmentId: 1.
+	self
+		assert: (env1Class compiledMethodAt: #'one' environmentId: 1 otherwise: nil) isNil;
+		assert: (env1Class class compiledMethodAt: #'one' environmentId: 1 otherwise: nil) isNil;
+		assert: (baseClass compiledMethodAt: #'one' environmentId: 1 otherwise: nil) isNil;
+		assert: (baseClass compiledMethodAt: #'two' environmentId: 1 otherwise: nil) notNil;
+		assert: (baseClass compiledMethodAt: #'one' environmentId: 0) rowanPackageName
+			equals: projectName , '-Core';
+		assert:
+				(self
+					_loadedSelectorsOf: projectName
+					package: projectName , '-Env1'
+					class: projectName , 'One'
+					isMeta: false)
+			equals: #();
+		assert:
+				(self
+					_loadedSelectorsOf: projectName
+					package: projectName , '-Env1'
+					class: projectName , 'One'
+					isMeta: true)
+			equals: #();
+		assert:
+				(self
+					_loadedSelectorsOf: projectName
+					package: projectName , '-Env1'
+					class: projectName , 'Base'
+					isMeta: false)
+			equals: #(#'two');
+		assert:
+				(self
+					_loadedSelectorsOf: projectName
+					package: projectName , '-Core'
+					class: projectName , 'Base'
+					isMeta: false)
+			equals: #(#'one');
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testRemoveSelectorEnvironmentIdByKernel [
+	"the kernel's removeSelector:environmentId: removes a packaged environment-1 method through
+		Rowan, in environment 1, and leaves the environment-0 method of the same selector in its own
+		package"
+
+	| projectName baseClass |
+	projectName := 'RemoveSelectorEnvKernel'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	baseClass removeSelector: #'one' environmentId: 1.
+	baseClass removeSelector: #'two' environmentId: 1.
+	self
+		assert: (baseClass compiledMethodAt: #'one' environmentId: 1 otherwise: nil) isNil;
+		assert: (baseClass compiledMethodAt: #'two' environmentId: 1 otherwise: nil) isNil;
+		assert: (baseClass compiledMethodAt: #'one' environmentId: 0) rowanPackageName
+			equals: projectName , '-Core';
+		assert:
+				(self
+					_loadedSelectorsOf: projectName
+					package: projectName , '-Env1'
+					class: projectName , 'Base'
+					isMeta: false)
+			equals: #();
+		assert:
+				(self
+					_loadedSelectorsOf: projectName
+					package: projectName , '-Core'
+					class: projectName , 'Base'
+					isMeta: false)
+			equals: #(#'one');
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testRemoveSelectorEnvironmentIdSessionMethod [
+	"rwRemoveSelector:environmentId: removes an environment-1 session-method extension, and leaves
+		the environment-0 method of the same selector"
+
+	| projectName baseClass |
+	self _sessionMethodsSupportEnvironments
+		ifFalse: [ ^ self ].
+	projectName := 'RemoveSelectorEnvSession'.
+	self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| coreDef extensionDef |
+			theResolvedProject
+				packageConvention: 'Rowan';
+				addPackagesNamed:
+					{(projectName , '-Core').
+					(projectName , '-Session')}
+					toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: projectName , '-Session';
+				gemstoneSetUseSessionMethodsForExtensions: true
+					forPackageNamed: projectName , '-Session'.
+			coreDef := RwClassDefinition
+				newForClassNamed: projectName , 'Base'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: projectName , '-Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			coreDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: 'one ^0' protocol: 'zero').
+			(theResolvedProject packageNamed: projectName , '-Core') addClassDefinition: coreDef.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: projectName , 'Base'.
+			extensionDef
+				addInstanceMethodDefinition:
+						(RwMethodDefinition
+								newForSource: 'one ^1'
+								protocol: '*' , (projectName , '-Session') asLowercase);
+				addInstanceMethodDefinition:
+						(RwMethodDefinition
+								newForSource: 'sessionOne ^1'
+								protocol: '*' , (projectName , '-Session') asLowercase).
+			(theResolvedProject packageNamed: projectName , '-Session')
+				addClassExtensionDefinition: extensionDef ].
+	[ 
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	baseClass rwRemoveSelector: #'one' environmentId: 1.
+	self
+		assert: (baseClass compiledMethodAt: #'one' environmentId: 1 otherwise: nil) isNil;
+		assert: (baseClass compiledMethodAt: #'sessionOne' environmentId: 1 otherwise: nil) notNil;
+		assert: (baseClass compiledMethodAt: #'one' environmentId: 0) rowanPackageName
+			equals: projectName , '-Core';
+		assert:
+				(self
+					_loadedSelectorsOf: projectName
+					package: projectName , '-Session'
+					class: projectName , 'Base'
+					isMeta: false)
+			equals: #(#'sessionOne');
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testRemoveSelectorEnvironmentZero [
+	"rwRemoveSelector: still removes the packaged method of environment 0, and leaves the
+		environment-1 method of the same selector in its own package"
+
+	| projectName baseClass |
+	projectName := 'RemoveSelectorEnvZero'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	baseClass rwRemoveSelector: #'one'.
+	self
+		assert: (baseClass compiledMethodAt: #'one' environmentId: 0 otherwise: nil) isNil;
+		assert: (baseClass compiledMethodAt: #'one' environmentId: 1) rowanPackageName
+			equals: projectName , '-Env1';
+		assert:
+				(self
+					_loadedSelectorsOf: projectName
+					package: projectName , '-Core'
+					class: projectName , 'Base'
+					isMeta: false)
+			equals: #();
+		assert:
+				(self
+					_loadedSelectorsOf: projectName
+					package: projectName , '-Env1'
+					class: projectName , 'Base'
+					isMeta: false)
+			equals: #(#'one' #'two');
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
 

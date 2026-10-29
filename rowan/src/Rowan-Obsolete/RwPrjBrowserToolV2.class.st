@@ -1613,18 +1613,32 @@ RwPrjBrowserToolV2 >> removeMethod: methodSelector forClassNamed: className isMe
 
 	"Remove the given method selector from the class named className"
 
+	^ self
+		removeMethod: methodSelector
+		forClassNamed: className
+		isMeta: isMeta
+		environmentId: 0
+]
+
+{ #category : 'method browsing' }
+RwPrjBrowserToolV2 >> removeMethod: methodSelector forClassNamed: className isMeta: isMeta environmentId: envId [
+
+	"Remove the given method selector from the class named className, in method environment envId"
+
 	| loadedMethodToBeRemoved loadedPackage loadedClassOrExtension projectDef packageDef crDef |
-	loadedMethodToBeRemoved := self
-		_loadedMethod: methodSelector
+	loadedMethodToBeRemoved := Rowan image
+		loadedMethod: methodSelector
 		inClassNamed: className
 		isMeta: isMeta
+		environmentId: envId
+		ifFound: [ :loadedMethod | loadedMethod ]
 		ifAbsent: [
 			| theBehavior |
 			theBehavior := Rowan globalNamed: className.
 			isMeta ifTrue: [ theBehavior := theBehavior class ].
 			RwPerformingUnpackagedEditNotification signal: 'Attempt to remove an unpackaged method from the class ', className printString, '. The removal will not be tracked by Rowan'.
 			"Notification resumed, so continue with removal"
-			^ theBehavior removeSelector: methodSelector ].
+			^ theBehavior removeSelector: methodSelector environmentId: envId ].
 	loadedPackage := loadedMethodToBeRemoved loadedPackage.
 	loadedClassOrExtension := loadedPackage
 		classOrExtensionForClassNamed: className
