@@ -20,7 +20,12 @@ RwGsMethodExtensionSymbolDictPatchV2 >> installMovedMethod: aMethodMove newClass
 			oldBehavior := self isMeta
 				ifTrue: [ oldClassVersion class ]
 				ifFalse: [ oldClassVersion ].
-			(oldBehavior compiledMethodAt: self methodDefinition selector otherwise: nil)
+			"the old version's method of the selector in this method's environment, not a
+				transient alias (Unicode comparison mode)"
+			(oldBehavior
+				rwCompiledMethodAt: self methodDefinition selector
+				environmentId: compiledMethod environmentId
+				otherwise: nil)
 				ifNotNil: [ :oldCompiledMethod | 
 					"new methods will not be in the old method dictionary"
 					oldCompiledMethod _origin: nil ] ].

@@ -99,6 +99,59 @@ RwMethodEnvironmentTest >> _loadedSelectorsOf: projectName package: packageName 
 ]
 
 { #category : 'private' }
+RwMethodEnvironmentTest >> _loadMoveProjectNamed: projectName methodEnv: envId sessionMethods: useSessionMethods [
+	"packages -A, -B, -E1 and -E2, all with method environment envId: a class <projectName>Target
+		in -A with an instance method #one and a class method #cone, and an extension of it in -E1
+		with #ext; the extension packages use session methods if useSessionMethods"
+
+	^ self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| classDef extensionDef |
+			theResolvedProject
+				packageConvention: 'Rowan';
+				addPackagesNamed:
+					{(projectName , '-A').
+					(projectName , '-B').
+					(projectName , '-E1').
+					(projectName , '-E2')}
+					toComponentNamed: componentName.
+			#('-A' '-B' '-E1' '-E2')
+				do: [ :suffix | theResolvedProject gemstoneSetMethodEnv: envId forPackageNamed: projectName , suffix ].
+			useSessionMethods
+				ifTrue: [ 
+					#('-E1' '-E2')
+						do: [ :suffix | 
+							theResolvedProject
+								gemstoneSetUseSessionMethodsForExtensions: true
+								forPackageNamed: projectName , suffix ] ].
+			classDef := RwClassDefinition
+				newForClassNamed: projectName , 'Target'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: projectName , '-A'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			classDef
+				addInstanceMethodDefinition:
+						(RwMethodDefinition newForSource: 'one ^1' protocol: 'accessing');
+				addClassMethodDefinition:
+						(RwMethodDefinition newForSource: 'cone ^1' protocol: 'accessing').
+			(theResolvedProject packageNamed: projectName , '-A') addClassDefinition: classDef.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: projectName , 'Target'.
+			extensionDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition
+						newForSource: 'ext ^1'
+						protocol: '*' , (projectName , '-E1') asLowercase).
+			(theResolvedProject packageNamed: projectName , '-E1')
+				addClassExtensionDefinition: extensionDef ]
+]
+
+{ #category : 'private' }
 RwMethodEnvironmentTest >> _loadProjectNamed: projectName configuredBy: aBlock [
 	"load a project built by aBlock; answer the resolved project"
 
@@ -117,6 +170,74 @@ RwMethodEnvironmentTest >> _loadProjectNamed: projectName configuredBy: aBlock [
 		resolveProject;
 		load.
 	^ resolvedProject
+]
+
+{ #category : 'private' }
+RwMethodEnvironmentTest >> _moveToNewVersion: resolvedProject named: projectName [
+	"in one load, move the class of _loadMoveProjectNamed:... from -A to -B with an added instance
+		variable, so that it gets a new version, and its extension from -E1 to -E2"
+
+	| classDef extensionDef |
+	classDef := (resolvedProject packageNamed: projectName , '-A') classDefinitions
+		at: projectName , 'Target'.
+	(resolvedProject packageNamed: projectName , '-A') removeClassDefinition: classDef.
+	classDef
+		category: projectName , '-B';
+		instVarNames: #('added').
+	(resolvedProject packageNamed: projectName , '-B') addClassDefinition: classDef.
+	extensionDef := (resolvedProject packageNamed: projectName , '-E1') classExtensions
+		at: projectName , 'Target'.
+	(resolvedProject packageNamed: projectName , '-E1')
+		removeClassExtensionDefinition: extensionDef.
+	extensionDef := RwClassExtensionDefinition newForClassNamed: projectName , 'Target'.
+	extensionDef
+		addInstanceMethodDefinition:
+			(RwMethodDefinition
+				newForSource: 'ext ^1'
+				protocol: '*' , (projectName , '-E2') asLowercase).
+	(resolvedProject packageNamed: projectName , '-E2') addClassExtensionDefinition: extensionDef.
+	resolvedProject load
+]
+
+{ #category : 'private' }
+RwMethodEnvironmentTest >> _moveToNewVersionMethodEnv: envId sessionMethods: useSessionMethods [
+	"load the project of _loadMoveProjectNamed:..., move its class to a new version, and check that
+		the methods of the new version are in their new packages, in environment envId, and that the
+		methods of the old version are no longer Rowan's: their loaded methods moved on"
+
+	| projectName resolvedProject oldClass newClass |
+	projectName := 'MoveNewVersionEnv' , envId printString
+		,
+			(useSessionMethods
+				ifTrue: [ 'Session' ]
+				ifFalse: [ '' ]).
+	resolvedProject := self
+		_loadMoveProjectNamed: projectName
+		methodEnv: envId
+		sessionMethods: useSessionMethods.
+	[ 
+	oldClass := Rowan globalNamed: projectName , 'Target'.
+	self _moveToNewVersion: resolvedProject named: projectName.
+	newClass := Rowan globalNamed: projectName , 'Target'.
+	self
+		deny: newClass == oldClass;
+		assert: (newClass compiledMethodAt: #'one' environmentId: envId) rowanPackageName
+			equals: projectName , '-B';
+		assert: (newClass class compiledMethodAt: #'cone' environmentId: envId) rowanPackageName
+			equals: projectName , '-B';
+		assert: (newClass compiledMethodAt: #'ext' environmentId: envId) rowanPackageName
+			equals: projectName , '-E2'.
+	{(oldClass -> #'one').
+	(oldClass class -> #'cone').
+	(oldClass -> #'ext')}
+		do: [ :assoc | 
+			self
+				deny: (assoc key compiledMethodAt: assoc value environmentId: envId) isFromRowan
+				description: assoc printString , ' of the old version is still Rowan''s' ].
+	self
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
 
 { #category : 'private' }
@@ -381,6 +502,31 @@ RwMethodEnvironmentTest >> testLoadedMethodProtocol [
 					at: 'MethodEnvProtocolOne') instanceMethodDefinitions at: #'sessionOne') protocol
 			equals: '*methodenvprotocol-env1session' ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testMoveNewClassVersionEnv0 [
+	"a class that moves to another package and gets a new version in the same load, and its
+		extension that moves too: the old version's environment-0 methods are no longer Rowan's"
+
+	self _moveToNewVersionMethodEnv: 0 sessionMethods: false
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testMoveNewClassVersionEnv1 [
+	"as testMoveNewClassVersionEnv0, in environment 1: the old version's environment-1 methods are
+		no longer Rowan's"
+
+	self _moveToNewVersionMethodEnv: 1 sessionMethods: false
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testMoveNewClassVersionEnv1SessionMethods [
+	"as testMoveNewClassVersionEnv1, with the extension in session-method packages"
+
+	self _sessionMethodsSupportEnvironments
+		ifFalse: [ ^ self ].
+	self _moveToNewVersionMethodEnv: 1 sessionMethods: true
 ]
 
 { #category : 'tests' }
