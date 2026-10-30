@@ -385,12 +385,7 @@ UpgradeRowanV3 >> customerRepairMissingLoadedMethod: auditDetail [
 		by a new compiled method thus losing the reference the loaded method, 
 		can be repaired by splicing the loaded method into the new compiled method"
 
-	self
-		repairMissingLoadedMethod:
-			auditDetail behavior printString , ' >> ' , auditDetail selector
-		inClassNamed: auditDetail behavior theNonMetaClass name asString
-		isMeta: auditDetail behavior isMeta
-		inPackageNamed: auditDetail loadedClassOrClassExtension loadedPackage name
+	self repairMissingLoadedMethod: auditDetail
 ]
 
 { #category : 'repair' }
@@ -637,12 +632,7 @@ UpgradeRowanV3 >> gemstoneBaseRepairMissingLoadedMethod: auditDetail [
 		by a new compiled method thus losing the reference the loaded method, 
 		can be repaired by splicing the loaded method into the new compiled method"
 
-	self
-		repairMissingLoadedMethod:
-			auditDetail behavior printString , ' >> ' , auditDetail selector
-		inClassNamed: auditDetail behavior theNonMetaClass name asString
-		isMeta: auditDetail behavior isMeta
-		inPackageNamed: auditDetail loadedClassOrClassExtension loadedPackage name
+	self repairMissingLoadedMethod: auditDetail
 ]
 
 { #category : 'repair' }
@@ -1084,7 +1074,8 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: auditDetail [
 	"missing loaded methods are a special case of missing compiled method, 
 		where the compiled method was initially removed and then replaced 
 		by a new compiled method thus losing the reference the loaded method, 
-		can be repaired by splicing the loaded method into the new compiled method"
+		can be repaired by splicing the loaded method into the new compiled method, in the
+		environment of that compiled method"
 
 	self
 		repairMissingLoadedMethod:
@@ -1092,6 +1083,10 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: auditDetail [
 		inClassNamed: auditDetail behavior theNonMetaClass name asString
 		isMeta: auditDetail behavior isMeta
 		inPackageNamed: auditDetail loadedClassOrClassExtension loadedPackage name
+		environmentId:
+			(auditDetail method
+				ifNil: [ 0 ]
+				ifNotNil: [ :aMethod | aMethod environmentId ])
 ]
 
 { #category : 'repair' }
@@ -1105,6 +1100,18 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className 
 		where the compiled method was initially removed and then replaced 
 		by a new compiled method thus losing the reference the loaded method, 
 		can be repaired by splicing the loaded method into the new compiled method"
+
+	self
+		repairMissingLoadedMethod: methodSpec
+		inClassNamed: className
+		isMeta: isMeta
+		inPackageNamed: packageName
+		environmentId: 0
+]
+
+{ #category : 'repair' }
+UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className isMeta: isMeta inPackageNamed: packageName environmentId: envId [
+	"repair the missing loaded method of the compiled method of method environment envId"
 
 	| loadedClass loadedPackage selector loadedMethod theCompiledMethod theBehavior thePackageName |
 	thePackageName := packageName.
@@ -1129,7 +1136,7 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className 
 	"the method of the selector, not a transient alias (Unicode comparison mode)"
 	(theCompiledMethod := theBehavior
 		rwCompiledMethodAt: selector asSymbol
-		environmentId: 0
+		environmentId: envId
 		otherwise: nil)
 		ifNil: [ 
 			self
@@ -1156,16 +1163,33 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className 
 				do: [ :loadedClassExtension | 
 					loadedMethod
 						ifNil: [ 
-							loadedMethod := isMeta
+							(isMeta
 								ifTrue: [ loadedClassExtension loadedClassMethods at: selector ifAbsent: [  ] ]
-								ifFalse: [ loadedClassExtension loadedInstanceMethods at: selector ifAbsent: [  ] ].
-							thePackageName := loadedClassExtension packageName ] ].
+								ifFalse: [ loadedClassExtension loadedInstanceMethods at: selector ifAbsent: [  ] ])
+								ifNotNil: [ :candidate | 
+									"only a loaded method of the compiled method's environment"
+									(candidate handle
+										ifNil: [ 0 ]
+										ifNotNil: [ :candidateHandle | candidateHandle environmentId ]) = envId
+										ifTrue: [ 
+											loadedMethod := candidate.
+											thePackageName := loadedClassExtension packageName ] ] ] ].
 			loadedMethod
 				ifNil: [ 
 					"If we are still unable to find a loaded method, then we assume that this is a 
 						newly added kernel method for this version of GemStone ... adopt the 
 						method into the loadedPackage (any package will do) and expect correction 
-						during post repair load"
+						during post repair load. The adopt tool adopts a method only in environment 0."
+					envId = 0
+						ifFalse: [ 
+							self
+								error:
+									'  Could not repair missing loaded method: ' , loadedClass name
+										,
+											(isMeta
+												ifTrue: [ ' class' ]
+												ifFalse: [ '' ]) , '>>' , selector , ' (no loaded method found in environment '
+										, envId printString , ', and a method can be adopted only in environment 0)' ].
 					Rowan packageTools adopt
 						adoptMethod: selector
 						inClassNamed: className

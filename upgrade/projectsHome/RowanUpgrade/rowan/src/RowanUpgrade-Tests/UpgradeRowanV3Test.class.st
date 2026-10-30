@@ -24,6 +24,52 @@ UpgradeRowanV3Test >> _loadAuditProjectNamed: projectName [
 ]
 
 { #category : 'private' }
+UpgradeRowanV3Test >> _loadUnpackagedExtensionProjectNamed: projectName [
+	"in the RowanHybrid convention, whose audit checks the selectors of the extension categories of
+		an unpackaged class: an unpackaged class <projectName>Class, extended with #one in
+		environment 0 by -Ext0 and with #one and #two in environment 1 by -Env1, each in its
+		package's extension category; answer the class"
+
+	| className theClass |
+	className := projectName , 'Class'.
+	Rowan image newOrExistingSymbolDictionaryNamed: self _symbolDictionaryName1.
+	theClass := Object
+		subclass: className
+		instVarNames: #()
+		classVars: #()
+		classInstVars: #()
+		poolDictionaries: #()
+		inDictionary: (Rowan globalNamed: self _symbolDictionaryName1)
+		options: #().
+	RwMethodEnvironmentTest new
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			theResolvedProject
+				packageConvention: 'RowanHybrid';
+				addPackagesNamed:
+					{(projectName , '-Ext0').
+					(projectName , '-Env1')}
+					toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: projectName , '-Env1'.
+			#('-Ext0' '-Env1')
+				do: [ :suffix | 
+					| extensionDef |
+					extensionDef := RwClassExtensionDefinition newForClassNamed: className.
+					(suffix = '-Env1'
+						ifTrue: [ #('one ^1' 'two ^2') ]
+						ifFalse: [ #('one ^1') ])
+						do: [ :source | 
+							extensionDef
+								addInstanceMethodDefinition:
+									(RwMethodDefinition
+										newForSource: source
+										protocol: '*' , (projectName , suffix) asLowercase) ].
+					(theResolvedProject packageNamed: projectName , suffix)
+						addClassExtensionDefinition: extensionDef ] ].
+	^ theClass
+]
+
+{ #category : 'private' }
 UpgradeRowanV3Test >> _repairAuditOf: projectName [
 	"repair every differentMethodCategory detail of the audit of the named project, as the upgrade
 		does"
@@ -34,6 +80,18 @@ UpgradeRowanV3Test >> _repairAuditOf: projectName [
 		do: [ :each | 
 			self assert: each reason equals: #'differentMethodCategory'.
 			upgrader repairDifferentMethodCategory: each ]
+]
+
+{ #category : 'private' }
+UpgradeRowanV3Test >> _upgradeRepairAuditOf: projectName [
+	"audit the named project and repair what the audit finds, as the upgrade repairs a customer
+		project"
+
+	| upgrader |
+	upgrader := UpgradeRowanV3 new.
+	upgrader
+		auditForProjectsNamed: {projectName};
+		repairAuditFailures: upgrader customerRepairMap
 ]
 
 { #category : 'tests' }
@@ -115,5 +173,58 @@ UpgradeRowanV3Test >> testRepairDifferentMethodCategoryEnv1SessionMethod [
 			equals: ('*' , (projectName , '-Env1') asLowercase) asSymbol;
 		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
 			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+UpgradeRowanV3Test >> testRepairMissingLoadedMethodEnv1 [
+	"an environment-1 method that lost the reference to its loaded method gets it back, and the
+		environment-0 method of the same selector, of another package, keeps its own"
+
+	| projectName theClass env0Method env1Method env0LoadedMethod env1LoadedMethod |
+	projectName := 'UpgradeRepairMissingLoaded'.
+	theClass := self _loadUnpackagedExtensionProjectNamed: projectName.
+	[ 
+	env0Method := theClass compiledMethodAt: #'one' environmentId: 0.
+	env1Method := theClass compiledMethodAt: #'one' environmentId: 1.
+	env0LoadedMethod := env0Method origin.
+	env1LoadedMethod := env1Method origin.
+	env1Method _origin: nil.
+	self
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each reason ]) asArray
+		equals: #(#'missingLoadedMethod').
+	self _upgradeRepairAuditOf: projectName.
+	self
+		assert: env1Method origin identical: env1LoadedMethod;
+		assert: env1LoadedMethod handle identical: env1Method;
+		assert: env0Method origin identical: env0LoadedMethod;
+		assert: env0LoadedMethod handle identical: env0Method;
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+UpgradeRowanV3Test >> testRepairMissingLoadedMethodEnv1NotFound [
+	"an environment-1 method whose loaded method is gone is not given the loaded method of the
+		environment-0 method of the same selector, of another package: the repair stops, as the
+		adopt tool adopts a method only in environment 0"
+
+	| projectName theClass env0Method env1Method env0LoadedMethod |
+	projectName := 'UpgradeRepairMissingLoadedGone'.
+	theClass := self _loadUnpackagedExtensionProjectNamed: projectName.
+	[ 
+	env0Method := theClass compiledMethodAt: #'one' environmentId: 0.
+	env1Method := theClass compiledMethodAt: #'one' environmentId: 1.
+	env0LoadedMethod := env0Method origin.
+	((Rowan image loadedPackageNamed: projectName , '-Env1')
+		classOrExtensionForClassNamed: theClass name asString
+		ifAbsent: [  ]) loadedInstanceMethods removeKey: 'one'.
+	env1Method _origin: nil.
+	self should: [ self _upgradeRepairAuditOf: projectName ] raise: Error.
+	self
+		deny: env1Method isFromRowan;
+		assert: env0Method origin identical: env0LoadedMethod;
+		assert: env0LoadedMethod handle identical: env0Method ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
