@@ -605,6 +605,24 @@ RwMethodEnvironmentTest >> testAuditSameSelectorInBothEnvironments [
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testCategoryOfSelectorInAnotherEnvironmentWithSessionMethodPackage [
+	"a selector that environment 1 does not have has no category there, though a session-method
+		package exists; the session-method packages are read for environment 1 only on a kernel that
+		has session methods outside environment 0"
+
+	| projectName targetClass |
+	projectName := 'CategoryOtherEnvSession'.
+	self _loadMoveProjectNamed: projectName methodEnv: 0 sessionMethods: true.
+	[ 
+	targetClass := Rowan globalNamed: projectName , 'Target'.
+	self
+		assert: (targetClass rwCategoryOfSelector: #'ext' environmentId: 0)
+			equals: ('*' , (projectName , '-E1') asLowercase) asSymbol;
+		assert: (targetClass rwCategoryOfSelector: #'ext' environmentId: 1) isNil ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testEnv1ExtensionLeavesAnotherProjectsEnv0Method [
 	"an environment-1 extension is a different method from an environment-0 method of the same
 		selector, so loading it does not take that method away from the project that owns it"
@@ -721,6 +739,25 @@ RwMethodEnvironmentTest >> testLoadedMethodProtocol [
 				(((loadedDefinition packageNamed: 'MethodEnvProtocol-Env1Session') classExtensions
 					at: 'MethodEnvProtocolOne') instanceMethodDefinitions at: #'sessionOne') protocol
 			equals: '*methodenvprotocol-env1session' ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testMethodCategoriesOfAnotherEnvironmentWithSessionMethodPackage [
+	"the method categories of environment 1 do not include those of the environment-0 session
+		methods, though a session-method package exists; the session-method packages are read for
+		environment 1 only on a kernel that has session methods outside environment 0"
+
+	| projectName targetClass extensionCategory |
+	projectName := 'CategoriesOtherEnvSession'.
+	self _loadMoveProjectNamed: projectName methodEnv: 0 sessionMethods: true.
+	[ 
+	targetClass := Rowan globalNamed: projectName , 'Target'.
+	extensionCategory := ('*' , (projectName , '-E1') asLowercase) asSymbol.
+	self
+		assert: ((targetClass rwMethodCategoriesEnvironmentId: 0) at: extensionCategory) asArray
+			equals: #(#'ext');
+		deny: ((targetClass rwMethodCategoriesEnvironmentId: 1) includesKey: extensionCategory) ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
 

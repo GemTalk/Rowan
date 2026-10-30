@@ -5,12 +5,15 @@ Behavior >> rwCategoryOfSelector: aSelector environmentId: envId [
 	"Answer the category of the receiver's method for aSelector in environment envId, or nil.
 
 	The kernel's categoryOfSelector:environmentId: consults the session-method categories only in
-	environment 0, so for another environment look in the session-method packages as well."
+	environment 0, so for another environment look in the session-method packages as well, as
+	rwMethodCategoriesEnvironmentId: does. Session methods outside environment 0 need kernel support
+	added in GemStone 4.0."
 
 	| selector |
 	(self categoryOfSelector: aSelector environmentId: envId)
 		ifNotNil: [ :category | ^ category ].
-	envId == 0
+	(envId == 0
+		or: [ (GsPackage canUnderstand: #'sessionInfoFor:environmentId:ifAbsent:') not ])
 		ifTrue: [ ^ nil ].
 	selector := Symbol _existingWithAll: aSelector.
 	selector ifNil: [ ^ nil ].
