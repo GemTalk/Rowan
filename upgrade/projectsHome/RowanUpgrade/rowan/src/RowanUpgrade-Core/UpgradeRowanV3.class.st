@@ -55,11 +55,19 @@ UpgradeRowanV3 >> _analyzeAuditForMissingLoadedNotIdentical [
 		and selector, where one reason is #'missingLoadedMethodDetail' and the other 
 		reason is #'methodsNotIdenticalDetail', they need to be repaired at the same 
 		time using the method #repairMissingLoadedNotIdentical:forPackageName:andClassName:
+
+		The candidates are kept by package: a behavior and a selector name a method only within one
+		method environment, and a package's methods are all in one environment, so the methods of
+		one selector in two packages may be different methods.
 	"
 
-	missingLoadedNotIdenticalCandidateMap := IdentityKeyValueDictionary new.
+	missingLoadedNotIdenticalCandidateMap := Dictionary new.
 	audit
 		keysAndValuesDo: [ :packageName :auditReport | 
+			| packageCandidateMap |
+			packageCandidateMap := missingLoadedNotIdenticalCandidateMap
+				at: packageName
+				ifAbsentPut: [ IdentityKeyValueDictionary new ].
 			auditReport
 				keysAndValuesDo: [ :theClassName :auditDetails | 
 					| methodsNotIdenticalMap |
@@ -80,7 +88,7 @@ UpgradeRowanV3 >> _analyzeAuditForMissingLoadedNotIdentical [
 									(methodsNotIdenticalMap at: auditDetail behavior)
 										includesKey: auditDetail selector ])
 								ifTrue: [ 
-									((missingLoadedNotIdenticalCandidateMap
+									((packageCandidateMap
 										at: auditDetail behavior
 										ifAbsentPut: [ SymbolKeyValueDictionary new ])
 										at: auditDetail selector
@@ -864,7 +872,11 @@ UpgradeRowanV3 >> repairAuditFailures: repairMap [
 											behavior := auditDetail behavior.
 											auditDetail selector
 												ifNotNil: [ :theSelector | 
-													(missingLoadedNotIdenticalCandidateMap at: behavior ifAbsent: [  ])
+													((missingLoadedNotIdenticalCandidateMap
+														at: packageName
+														ifAbsent: [ IdentityKeyValueDictionary new ])
+														at: behavior
+														ifAbsent: [  ])
 														ifNotNil: [ :selectorDetailMap | 
 															(selectorDetailMap at: theSelector ifAbsent: [  ])
 																ifNotNil: [ :detailDict | 

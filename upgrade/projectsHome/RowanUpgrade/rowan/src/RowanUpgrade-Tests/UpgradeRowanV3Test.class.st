@@ -228,3 +228,45 @@ UpgradeRowanV3Test >> testRepairMissingLoadedMethodEnv1NotFound [
 		assert: env0LoadedMethod handle identical: env0Method ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
+
+{ #category : 'tests' }
+UpgradeRowanV3Test >> testRepairMissingLoadedNotIdenticalInBothEnvironments [
+	"methods of one selector in environments 0 and 1, of two packages, each recompiled without
+		telling Rowan, so that each has no loaded method and is not its loaded method's handle: the
+		pair of audit details of each package is repaired with the method of that package's
+		environment"
+
+	| projectName theClass loadedMethods methods |
+	projectName := 'UpgradeRepairNotIdenticalBoth'.
+	theClass := self _loadUnpackagedExtensionProjectNamed: projectName.
+	[ 
+	loadedMethods := #(0 1)
+		collect: [ :envId | (theClass compiledMethodAt: #'one' environmentId: envId) origin ].
+	{(0 -> '-Ext0').
+	(1 -> '-Env1')}
+		do: [ :assoc | 
+			theClass
+				compileMethod: 'one ^' , (10 + assoc key) printString
+				dictionaries: System myUserProfile symbolList
+				category: ('*' , (projectName , assoc value) asLowercase) asSymbol
+				intoMethodDict: nil
+				intoCategories: nil
+				environmentId: assoc key ].
+	methods := #(0 1)
+		collect: [ :envId | theClass compiledMethodAt: #'one' environmentId: envId ].
+	self
+		assert:
+			((self _auditDetailsOf: projectName) collect: [ :each | each reason ]) asArray
+				asSortedCollection asArray
+		equals:
+			#(#'methodsNotIdentical' #'methodsNotIdentical' #'missingLoadedMethod' #'missingLoadedMethod').
+	self _upgradeRepairAuditOf: projectName.
+	1 to: 2 do: [ :index | 
+		self
+			assert: (methods at: index) origin identical: (loadedMethods at: index);
+			assert: (loadedMethods at: index) handle identical: (methods at: index) ].
+	self
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
