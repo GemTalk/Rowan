@@ -347,6 +347,70 @@ RwMethodEnvironmentTest >> _sessionMethodsSupportEnvironments [
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testAdoptClassIntoEnv1Package [
+	"unpackaged classes whose instance and class methods #one are in environment 1 are adopted, with
+		those methods in their own categories, into an environment-1 package: one by
+		adoptClass:intoPackageNamed:, which adopts all of its methods, and one by
+		adoptClassNamed:instanceSelectors:classSelectors:intoPackageNamed:"
+
+	| projectName packageName symbolList classes |
+	projectName := 'AdoptClassEnv1'.
+	packageName := projectName , '-Env1'.
+	self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			theResolvedProject
+				packageConvention: 'Rowan';
+				addPackagesNamed: {packageName} toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: packageName ].
+	[ 
+	symbolList := System myUserProfile symbolList.
+	classes := #('One' 'Two')
+		collect: [ :suffix | 
+			| unpackagedClass |
+			unpackagedClass := Object
+				subclass: projectName , suffix
+				instVarNames: #()
+				classVars: #()
+				classInstVars: #()
+				poolDictionaries: #()
+				inDictionary: (Rowan globalNamed: self _symbolDictionaryName1)
+				options: #().
+			unpackagedClass category: packageName.
+			{unpackagedClass.
+			(unpackagedClass class)}
+				do: [ :aBehavior | 
+					aBehavior
+						compileMethod: 'one ^1'
+						dictionaries: symbolList
+						category: 'accessing'
+						environmentId: 1 ].
+			unpackagedClass ].
+	Rowan packageTools adopt adoptClass: classes first intoPackageNamed: packageName.
+	Rowan packageTools adopt
+		adoptClassNamed: classes last name asString
+		instanceSelectors: #(#'one')
+		classSelectors: #(#'one')
+		intoPackageNamed: packageName.
+	classes
+		do: [ :aClass | 
+			self assert: aClass rowanPackageName equals: packageName.
+			{aClass.
+			(aClass class)}
+				do: [ :aBehavior | 
+					| env1Method |
+					env1Method := aBehavior compiledMethodAt: #'one' environmentId: 1.
+					self
+						assert: env1Method rowanPackageName equals: packageName;
+						assert: env1Method origin handle identical: env1Method;
+						assert: env1Method origin methodCategory equals: 'accessing' ] ].
+	self
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testAdoptEnv1ExtensionMethod [
 	"an unpackaged environment-1 method of a class of an environment-0 package is adopted, in its own
 		category, into the environment-1 package that extends the class; the environment-0 method of

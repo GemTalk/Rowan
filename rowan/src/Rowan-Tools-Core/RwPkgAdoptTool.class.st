@@ -4,16 +4,27 @@ Class {
 	#category : 'Rowan-Tools-Core'
 }
 
+{ #category : 'private' }
+RwPkgAdoptTool >> _methodEnvironmentIdOfPackageNamed: packageName [
+	"the method environment of the package named <packageName>, whose methods are all in that
+		environment"
+
+	^ (Rowan image loadedPackageNamed: packageName) loadedProject
+		gemstoneMethodEnvForPackageNamed: packageName
+]
+
 { #category : 'smalltalk api' }
 RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSelectors: instanceSelectors classSelectors: classSelectors intoPackageNamed: packageName [
 	"adopt the methods for class named <className> and it's methods into the package named <packageName>, 
-		if it is not a <classExtension>, adopt the class into the package as well."
+		if it is not a <classExtension>, adopt the class into the package as well. The methods are
+		those of the package's method environment."
 
 	"Ignore packaged instance and class methods"
 
-	| loadedPackage loadedProject packageSymDictName theSymbolDictionary registry theBehavior className |
+	| loadedPackage loadedProject envId packageSymDictName theSymbolDictionary registry theBehavior className |
 	loadedPackage := Rowan image loadedPackageNamed: packageName.
 	loadedProject := loadedPackage loadedProject.
+	envId := self _methodEnvironmentIdOfPackageNamed: packageName.
 	className := theClass name asString.
 
 	packageSymDictName := (loadedProject
@@ -49,7 +60,7 @@ RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSe
 			"the method of the selector, not a transient alias (Unicode comparison mode)"
 			theCompiledMethod := (theBehavior
 				rwCompiledMethodAt: methodSelector
-				environmentId: 0
+				environmentId: envId
 				otherwise: nil)
 				ifNil: [ 
 					(RwAdoptMissingMethodErrorNotification
@@ -67,7 +78,7 @@ RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSe
 								adoptCompiledMethod: theCompiledMethod
 								classExtension: classExtension
 								for: theBehavior
-								protocol: (theBehavior categoryOfSelector: methodSelector)
+								protocol: (theBehavior rwCategoryOfSelector: methodSelector environmentId: envId)
 								toPackageNamed: packageName ] ] ].
 
 	theBehavior := theClass class.
@@ -77,7 +88,7 @@ RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSe
 			"the method of the selector, not a transient alias (Unicode comparison mode)"
 			theCompiledMethod := (theBehavior
 				rwCompiledMethodAt: methodSelector
-				environmentId: 0
+				environmentId: envId
 				otherwise: nil)
 				ifNil: [ 
 					(RwAdoptMissingMethodErrorNotification
@@ -95,21 +106,24 @@ RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSe
 								adoptCompiledMethod: theCompiledMethod
 								classExtension: classExtension
 								for: theBehavior
-								protocol: (theBehavior categoryOfSelector: methodSelector)
+								protocol: (theBehavior rwCategoryOfSelector: methodSelector environmentId: envId)
 								toPackageNamed: packageName ] ] ]
 ]
 
 { #category : 'smalltalk api' }
 RwPkgAdoptTool >> adoptClass: theClass intoPackageNamed: packageName [
-	"adopt the class named <className> and it's methods into the package named <packageName>"
+	"adopt the class named <className> and it's methods, those of the package's method environment,
+		into the package named <packageName>"
 
 	"Ignore packaged instance and class methods"
 
+	| envId |
+	envId := self _methodEnvironmentIdOfPackageNamed: packageName.
 	self
 		adoptClass: theClass
 		classExtension: false
-		instanceSelectors: theClass selectors
-		classSelectors: theClass class selectors
+		instanceSelectors: (theClass selectorsForEnvironment: envId)
+		classSelectors: (theClass class selectorsForEnvironment: envId)
 		intoPackageNamed: packageName
 ]
 
@@ -185,17 +199,19 @@ RwPkgAdoptTool >> adoptClassNamed: className  instanceSelectors: instanceSelecto
 { #category : 'smalltalk api' }
 RwPkgAdoptTool >> adoptClassNamed: className  intoPackageNamed: packageName [
 
-	"adopt the class named <className> and it's methods into the package named <packageName>"
+	"adopt the class named <className> and it's methods, those of the package's method environment,
+		into the package named <packageName>"
 
 	"Ignore packaged instance and class methods"
 
-	| theClass |
+	| theClass envId |
 
 	theClass := Rowan globalNamed: className.
+	envId := self _methodEnvironmentIdOfPackageNamed: packageName.
 	self 
 		adoptClassNamed: className 
-		instanceSelectors: theClass selectors 
-		classSelectors: theClass class selectors 
+		instanceSelectors: (theClass selectorsForEnvironment: envId) 
+		classSelectors: (theClass class selectorsForEnvironment: envId) 
 		intoPackageNamed: packageName
 
 ]
