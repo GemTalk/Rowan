@@ -9,6 +9,65 @@ Class {
 }
 
 { #category : 'private' }
+UpgradeRowanV3Test >> _assertRepairClassesNotIdenticalSessionMethodRefusedInEnvironment: envId [
+	"the repair of a class of a package of environment envId whose loaded class is of another class
+		(as for an older version of it), when the class has an unpackaged session method #sess of
+		environment envId, stops with the adopt tool's error that names the session method, and
+		changes nothing: the loaded class stays, with its handle"
+
+	| projectName className packageName theClass loadedClass otherClass sessMethod methodEnvironmentTest |
+	methodEnvironmentTest := RwMethodEnvironmentTest new.
+	projectName := 'UpgradeRepairClassSession' , envId printString.
+	className := projectName
+		,
+			(envId = 0
+				ifTrue: [ 'Base' ]
+				ifFalse: [ 'One' ]).
+	packageName := projectName
+		,
+			(envId = 0
+				ifTrue: [ '-Core' ]
+				ifFalse: [ '-Env1' ]).
+	self _loadAuditProjectNamed: projectName.
+	theClass := Rowan globalNamed: className.
+	loadedClass := (Rowan image loadedPackageNamed: packageName) loadedClasses at: className.
+	otherClass := Object
+		subclass: className
+		instVarNames: #()
+		classVars: #()
+		classInstVars: #()
+		poolDictionaries: #()
+		inDictionary: SymbolDictionary new
+		options: #().
+	[ 
+	loadedClass handle: otherClass.
+	sessMethod := methodEnvironmentTest
+		_addSessionMethod: 'sess ^42'
+		to: theClass
+		environmentId: envId.
+	self
+		assert:
+			(self
+				_errorTextOf: [ UpgradeRowanV3 new repairClassesNotIdentical: className inPackageNamed: packageName ])
+		equals:
+			'The method ' , className printString , '>>sess of method environment ' , envId printString
+				, ' is a session method of the GsPackage '
+				, (methodEnvironmentTest _sessionMethodPackageOf: theClass) name asString printString
+				, ' and cannot be adopted'.
+	self
+		assert: ((Rowan image loadedPackageNamed: packageName) loadedClasses at: className ifAbsent: [  ])
+			identical: loadedClass;
+		assert: loadedClass handle identical: otherClass;
+		assert: sessMethod rowanPackageName equals: Rowan unpackagedName;
+		assert: ((theClass persistentMethodDictForEnv: envId) includesKey: #'sess') not ]
+		ensure: [ 
+			sessMethod
+				ifNotNil: [ methodEnvironmentTest _removeSessionMethod: #'sess' from: theClass environmentId: envId ].
+			loadedClass handle: theClass.
+			(Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'private' }
 UpgradeRowanV3Test >> _assertRepairMissingLoadedMethodSessionMethodRefusedInEnvironment: envId [
 	"an unpackaged session method #three of environment envId of a class of an environment-0
 		package, which the audit reports as missing its loaded method, is not adopted by the repair:
@@ -141,6 +200,22 @@ UpgradeRowanV3Test >> _upgradeRepairAuditOf: projectName [
 	upgrader
 		auditForProjectsNamed: {projectName};
 		repairAuditFailures: upgrader customerRepairMap
+]
+
+{ #category : 'tests' }
+UpgradeRowanV3Test >> testRepairClassesNotIdenticalSessionMethodEnv0Error [
+	"a class whose new version has an environment-0 session method is not adopted by the repair"
+
+	self _assertRepairClassesNotIdenticalSessionMethodRefusedInEnvironment: 0
+]
+
+{ #category : 'tests' }
+UpgradeRowanV3Test >> testRepairClassesNotIdenticalSessionMethodEnv1Error [
+	"a class whose new version has an environment-1 session method is not adopted by the repair"
+
+	(RwMethodEnvironmentTest new _sessionMethodsSupportEnvironments)
+		ifFalse: [ ^ self ].
+	self _assertRepairClassesNotIdenticalSessionMethodRefusedInEnvironment: 1
 ]
 
 { #category : 'tests' }

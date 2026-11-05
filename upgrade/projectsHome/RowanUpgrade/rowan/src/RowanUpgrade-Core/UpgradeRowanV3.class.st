@@ -925,6 +925,13 @@ UpgradeRowanV3 >> repairClassesNotIdentical: className inPackageNamed: packageNa
 						, className printString
 						, ' does match the handle for the loaded class in package '
 						, packageName printString ].
+	loadedClass isLoadedClassExtension
+		ifFalse: [ 
+			"the class is adopted below, which refuses a session method; refuse it before the
+				orphaned loaded class is removed, so that a refusal changes nothing"
+			Rowan packageTools adopt
+				refuseSessionMethodsOfClass: theClass
+				intoPackageNamed: packageName ].
 	(loadedPackage loadedClasses includesKey: className)
 		ifTrue: [ loadedPackage loadedClasses removeKey: className ]
 		ifFalse: [ loadedPackage loadedClassExtensions removeKey: className ].	"remove the orphaned loaded class"
