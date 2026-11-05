@@ -421,6 +421,82 @@ RwMethodEnvironmentTest >> testAdoptEnv1Method [
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testAdoptIntoPackageOfAnotherEnvironmentError [
+	"an unpackaged method is not adopted into a package of another method environment: the
+		environment-1 method into the environment-0 package, nor the environment-0 method into the
+		environment-1 package; each stays unpackaged, and is then adopted into the package of its own
+		environment"
+
+	| projectName baseClass className env0Method env1Method errorTextOf |
+	projectName := 'AdoptOtherEnvError'.
+	self _loadAuditProjectNamed: projectName.
+	errorTextOf := [ :aBlock | 
+	aBlock
+		on: Error
+		do: [ :ex | ex return: ex messageText ] ].
+	[ 
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	className := baseClass name asString.
+	env0Method := baseClass compiledMethodAt: #'one' environmentId: 0.
+	env1Method := baseClass compiledMethodAt: #'one' environmentId: 1.
+	((Rowan image loadedPackageNamed: projectName , '-Core')
+		classOrExtensionForClassNamed: className
+		ifAbsent: [  ]) loadedInstanceMethods removeKey: 'one'.
+	env0Method _origin: nil.
+	((Rowan image loadedPackageNamed: projectName , '-Env1')
+		classOrExtensionForClassNamed: className
+		ifAbsent: [  ]) loadedInstanceMethods removeKey: 'one'.
+	env1Method _origin: nil.
+	self
+		assert:
+			(errorTextOf
+				value: [ 
+					Rowan packageTools adopt
+						adoptMethod: #'one'
+						inClassNamed: className
+						isMeta: false
+						environmentId: 1
+						intoPackageNamed: projectName , '-Core' ])
+		equals:
+			'The method ' , className printString
+				, '>>one of method environment 1 cannot be adopted into the package '
+				, (projectName , '-Core') printString , ' of method environment 0'.
+	self
+		assert:
+			(errorTextOf
+				value: [ 
+					Rowan packageTools adopt
+						adoptMethod: #'one'
+						inClassNamed: className
+						isMeta: false
+						intoPackageNamed: projectName , '-Env1' ])
+		equals:
+			'The method ' , className printString
+				, '>>one of method environment 0 cannot be adopted into the package '
+				, (projectName , '-Env1') printString , ' of method environment 1'.
+	self
+		assert: env0Method rowanPackageName equals: Rowan unpackagedName;
+		assert: env1Method rowanPackageName equals: Rowan unpackagedName.
+	Rowan packageTools adopt
+		adoptMethod: #'one'
+		inClassNamed: className
+		isMeta: false
+		intoPackageNamed: projectName , '-Core'.
+	Rowan packageTools adopt
+		adoptMethod: #'one'
+		inClassNamed: className
+		isMeta: false
+		environmentId: 1
+		intoPackageNamed: projectName , '-Env1'.
+	self
+		assert: env0Method rowanPackageName equals: projectName , '-Core';
+		assert: env1Method rowanPackageName equals: projectName , '-Env1';
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testAuditEnv0ExtensionCategoryMissing [
 	"an environment-0 extension whose extension category is gone is still reported as missing that
 		category, in the RowanHybrid and Monticello conventions"

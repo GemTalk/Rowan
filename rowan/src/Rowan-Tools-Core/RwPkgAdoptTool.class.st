@@ -238,11 +238,21 @@ RwPkgAdoptTool >> adoptMethod: methodSelector inClassNamed: className  isMeta: i
 { #category : 'smalltalk api' }
 RwPkgAdoptTool >> adoptMethod: methodSelector protocol: protocolString inClassNamed: className isMeta: isMeta environmentId: envId intoPackageNamed: packageName [
 	"adopt the method <methodSelector> of method environment <envId> in class named <className> into
-		the package named <packageName>. move the method into protocol <protocolString>"
+		the package named <packageName>, whose method environment must be <envId>. move the method
+		into protocol <protocolString>"
 
-	| loadedPackage loadedProject packageSymDictName theClass theSymbolDictionary registry theBehavior theCompiledMethod |
+	| loadedPackage loadedProject packageEnvId packageSymDictName theClass theSymbolDictionary registry theBehavior theCompiledMethod |
 	loadedPackage := Rowan image loadedPackageNamed: packageName.
 	loadedProject := loadedPackage loadedProject.
+
+	(packageEnvId := loadedProject gemstoneMethodEnvForPackageNamed: packageName) = envId
+		ifFalse: [
+			self
+				error:
+					'The method ' , className printString , '>>' , methodSelector asString
+						, ' of method environment ' , envId printString
+						, ' cannot be adopted into the package ' , packageName printString
+						, ' of method environment ' , packageEnvId printString ].
 
 	packageSymDictName := loadedProject gemstoneSymbolDictNameForPackageNamed: packageName.
 
