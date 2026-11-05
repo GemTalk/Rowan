@@ -34,7 +34,7 @@ RwClsExtensionAuditTool >> auditCompiledMethods: aLoadedClassExtension forClass:
 									"In an unpackaged class, we must audit the extension categories.
 										Every selector in the extension category is expected to be be 
 										packaged for RowanHybrid. Packaged class is covered by 
-										RwNewClsAuditTool >> auditCompiledMethods:forClass:"
+										RwClsAuditTool >> auditCompiledMethods:forClass:"
 									(categoryDict at: aCategory)
 										do: [ :aSelector | 
 											self
