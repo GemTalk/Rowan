@@ -4,20 +4,6 @@ Class {
 	#category : 'Rowan-Tools-Core'
 }
 
-{ #category : 'private' }
-RwClsExtensionAuditTool >> _methodEnvironmentIdOf: aLoadedClassExtension forBehavior: aBehavior [
-	"the method environment of the extension's methods of aBehavior: a package's methods are all in
-		one environment"
-
-	(aBehavior isMeta
-		ifTrue: [ aLoadedClassExtension loadedClassMethods ]
-		ifFalse: [ aLoadedClassExtension loadedInstanceMethods ])
-		do: [ :aLoadedMethod | 
-			aLoadedMethod handle
-				ifNotNil: [ :loadedHandle | ^ loadedHandle environmentId ] ].
-	^ 0
-]
-
 { #category : 'audit' }
 RwClsExtensionAuditTool >> auditCompiledMethods: aLoadedClassExtension forClass: aClass [
 	| categories |
@@ -30,9 +16,7 @@ RwClsExtensionAuditTool >> auditCompiledMethods: aLoadedClassExtension forClass:
 				do: [ :aBehavior | 
 					| envId categoryDict |
 					"the categories of the environment of the extension's methods"
-					envId := self
-						_methodEnvironmentIdOf: aLoadedClassExtension
-						forBehavior: aBehavior.
+					envId := self _methodEnvironmentIdOf: aLoadedClassExtension.
 					categoryDict := aBehavior rwMethodCategoriesEnvironmentId: envId.
 					categories := categoryDict
 						ifNil: [ #() ]
@@ -104,9 +88,7 @@ RwClsExtensionAuditTool >> auditCompiledMethods: aLoadedClassExtension forClass:
 								do: [ :aBehavior | 
 									| envId categoryDict |
 									"the categories of the environment of the extension's methods"
-									envId := self
-										_methodEnvironmentIdOf: aLoadedClassExtension
-										forBehavior: aBehavior.
+									envId := self _methodEnvironmentIdOf: aLoadedClassExtension.
 									categoryDict := aBehavior rwMethodCategoriesEnvironmentId: envId.
 									categories := categoryDict
 										ifNil: [ #() ]

@@ -252,6 +252,12 @@ RwGsLoadedSymbolDictResolvedProjectV2 >> gemstoneDefaultSymbolDictName [
 ]
 
 { #category : 'accessing' }
+RwGsLoadedSymbolDictResolvedProjectV2 >> gemstoneMethodEnvForPackageNamed: packageName [
+
+	^ self resolvedProject gemstoneMethodEnvForPackageNamed: packageName
+]
+
+{ #category : 'accessing' }
 RwGsLoadedSymbolDictResolvedProjectV2 >> gemstoneSymbolDictNameForPackageNamed: packageName [
 
 	^self resolvedProject gemstoneSymbolDictNameForPackageNamed: packageName

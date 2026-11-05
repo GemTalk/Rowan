@@ -99,6 +99,43 @@ RwMethodEnvironmentTest >> _loadedSelectorsOf: projectName package: packageName 
 ]
 
 { #category : 'private' }
+RwMethodEnvironmentTest >> _loadEnv1ExtensionOfUnpackagedClassProjectNamed: projectName [
+	"in the RowanHybrid convention: an unpackaged class <projectName>Class with #one in environment
+		0, category 'zero', extended with #one in environment 1 by -Env1, category
+		'*<projectName>-env1'; answer the class"
+
+	| className unpackagedClass |
+	className := projectName , 'Class'.
+	Rowan image newOrExistingSymbolDictionaryNamed: self _symbolDictionaryName1.
+	unpackagedClass := Object
+		subclass: className
+		instVarNames: #()
+		classVars: #()
+		classInstVars: #()
+		poolDictionaries: #()
+		inDictionary: (Rowan globalNamed: self _symbolDictionaryName1)
+		options: #().
+	unpackagedClass compileMethod: 'one ^0' dictionaries: System myUserProfile symbolList category: 'zero' environmentId: 0.
+	self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			| extensionDef |
+			theResolvedProject
+				packageConvention: 'RowanHybrid';
+				addPackagesNamed: {(projectName , '-Env1')} toComponentNamed: componentName;
+				gemstoneSetMethodEnv: 1 forPackageNamed: projectName , '-Env1'.
+			extensionDef := RwClassExtensionDefinition newForClassNamed: className.
+			extensionDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition
+						newForSource: 'one ^1'
+						protocol: '*' , (projectName , '-Env1') asLowercase).
+			(theResolvedProject packageNamed: projectName , '-Env1')
+				addClassExtensionDefinition: extensionDef ].
+	^ unpackagedClass
+]
+
+{ #category : 'private' }
 RwMethodEnvironmentTest >> _loadExtensionCategoryProjectNamed: projectName convention: packageConvention sessionMethods: useSessionMethods [
 	"in the given package convention: a class <projectName>Base in -Core with #one in environment 0,
 		category 'zero'; an environment-0 extension of it in -Ext0 with #zero; and an environment-1
@@ -429,41 +466,38 @@ RwMethodEnvironmentTest >> testAuditEnv1ExtensionOfUnpackagedClass [
 		category are audited in environment 1, so an unpackaged environment-0 method of the same
 		selector is not reported as missing its loaded method"
 
-	| projectName className unpackagedClass |
+	| projectName unpackagedClass |
 	projectName := 'AuditExt1Unpackaged'.
-	className := projectName , 'Class'.
-	Rowan image newOrExistingSymbolDictionaryNamed: self _symbolDictionaryName1.
-	unpackagedClass := Object
-		subclass: className
-		instVarNames: #()
-		classVars: #()
-		classInstVars: #()
-		poolDictionaries: #()
-		inDictionary: (Rowan globalNamed: self _symbolDictionaryName1)
-		options: #().
-	unpackagedClass compileMethod: 'one ^0' dictionaries: System myUserProfile symbolList category: 'zero' environmentId: 0.
-	self
-		_loadProjectNamed: projectName
-		configuredBy: [ :theResolvedProject :componentName | 
-			| extensionDef |
-			theResolvedProject
-				packageConvention: 'RowanHybrid';
-				addPackagesNamed: {(projectName , '-Env1')} toComponentNamed: componentName;
-				gemstoneSetMethodEnv: 1 forPackageNamed: projectName , '-Env1'.
-			extensionDef := RwClassExtensionDefinition newForClassNamed: className.
-			extensionDef
-				addInstanceMethodDefinition:
-					(RwMethodDefinition
-						newForSource: 'one ^1'
-						protocol: '*' , (projectName , '-Env1') asLowercase).
-			(theResolvedProject packageNamed: projectName , '-Env1')
-				addClassExtensionDefinition: extensionDef ].
+	unpackagedClass := self _loadEnv1ExtensionOfUnpackagedClassProjectNamed: projectName.
 	[ 
 	self
 		assert: (unpackagedClass compiledMethodAt: #'one' environmentId: 0) rowanPackageName
 			equals: Rowan unpackagedName;
 		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
 			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnv1ExtensionOfUnpackagedClassEmptied [
+	"an environment-1 RowanHybrid extension of an unpackaged class whose loaded methods are all gone
+		is still audited in environment 1, its package's environment: its environment-1 method is
+		reported as missing its loaded method"
+
+	| projectName unpackagedClass env1Method details |
+	projectName := 'AuditExt1UnpackagedEmptied'.
+	unpackagedClass := self _loadEnv1ExtensionOfUnpackagedClassProjectNamed: projectName.
+	[ 
+	env1Method := unpackagedClass compiledMethodAt: #'one' environmentId: 1.
+	((Rowan image loadedPackageNamed: projectName , '-Env1')
+		classOrExtensionForClassNamed: unpackagedClass name asString
+		ifAbsent: [  ]) loadedInstanceMethods removeKey: 'one'.
+	env1Method _origin: nil.
+	details := self _auditDetailsOf: projectName.
+	self
+		assert: (details collect: [ :each | each reason ]) asArray
+			equals: #(#'missingLoadedMethod');
+		assert: details first method identical: env1Method ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
 

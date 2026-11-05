@@ -7,6 +7,15 @@ Class {
 	#category : 'Rowan-Tools-Core'
 }
 
+{ #category : 'private' }
+RwClsCommonAuditTool >> _methodEnvironmentIdOf: aLoadedClassOrExtension [
+	"the method environment of the methods of aLoadedClassOrExtension: that of its package, whose
+		methods are all in one environment"
+
+	^ aLoadedClassOrExtension loadedProject
+		gemstoneMethodEnvForPackageNamed: aLoadedClassOrExtension loadedPackage name
+]
+
 { #category : 'audit' }
 RwClsCommonAuditTool >> auditClass: aLoadedClassOrExtension [
 	| aClass |
