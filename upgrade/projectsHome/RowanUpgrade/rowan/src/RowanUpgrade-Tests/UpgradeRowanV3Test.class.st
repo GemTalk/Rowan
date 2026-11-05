@@ -14,6 +14,17 @@ UpgradeRowanV3Test >> _auditDetailsOf: projectName [
 ]
 
 { #category : 'private' }
+UpgradeRowanV3Test >> _errorTextOf: aBlock [
+	"the message text of the error aBlock raises, or nil"
+
+	^ [ 
+	aBlock value.
+	nil ]
+		on: Error
+		do: [ :ex | ex return: ex messageText ]
+]
+
+{ #category : 'private' }
 UpgradeRowanV3Test >> _loadAuditProjectNamed: projectName [
 	"a class <projectName>Base with #one in environment 0, category 'zero', and an environment-1
 		extension of it with #one and #two, category '*<projectName>-env1'; and a class
@@ -177,6 +188,32 @@ UpgradeRowanV3Test >> testRepairDifferentMethodCategoryEnv1SessionMethod [
 ]
 
 { #category : 'tests' }
+UpgradeRowanV3Test >> testRepairMissingCompiledMethodNoLoadedClassError [
+	"the repair of a missing compiled method of a class that the package neither defines nor
+		extends stops with an error that names the method and the package"
+
+	| projectName className |
+	projectName := 'UpgradeRepairCompiledNoClass'.
+	className := projectName , 'One'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	self
+		assert:
+			(self
+				_errorTextOf: [ 
+					UpgradeRowanV3 new
+						repairMissingCompiledMethod: className , ' >> one'
+						inClassNamed: className
+						isMeta: false
+						inPackageNamed: projectName , '-Core' ])
+		equals:
+			'  Could not repair missing compiled method: ' , className , '>>one for package '
+				, projectName , '-Core (No loaded class or loaded extension class found for '
+				, className printString , ' in package ' , projectName , '-Core)' ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 UpgradeRowanV3Test >> testRepairMissingLoadedMethodEnv1 [
 	"an environment-1 method that lost the reference to its loaded method gets it back, and the
 		environment-0 method of the same selector, of another package, keeps its own"
@@ -230,6 +267,32 @@ UpgradeRowanV3Test >> testRepairMissingLoadedMethodEnv1NotFound [
 ]
 
 { #category : 'tests' }
+UpgradeRowanV3Test >> testRepairMissingLoadedMethodNoLoadedClassError [
+	"the repair of a missing loaded method of a class that the package neither defines nor extends
+		stops with an error that names the method"
+
+	| projectName className |
+	projectName := 'UpgradeRepairLoadedNoClass'.
+	className := projectName , 'One'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	self
+		assert:
+			(self
+				_errorTextOf: [ 
+					UpgradeRowanV3 new
+						repairMissingLoadedMethod: className , ' class >> one'
+						inClassNamed: className
+						isMeta: true
+						inPackageNamed: projectName , '-Core' ])
+		equals:
+			'  Could not repair missing loaded method: ' , className
+				, ' class>>one (No loaded class or loaded extension class found for '
+				, className printString , ')' ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 UpgradeRowanV3Test >> testRepairMissingLoadedNotIdenticalInBothEnvironments [
 	"methods of one selector in environments 0 and 1, of two packages, each recompiled without
 		telling Rowan, so that each has no loaded method and is not its loaded method's handle: the
@@ -268,5 +331,31 @@ UpgradeRowanV3Test >> testRepairMissingLoadedNotIdenticalInBothEnvironments [
 	self
 		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
 		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+UpgradeRowanV3Test >> testRepairNonIdenticalMethodNoLoadedClassError [
+	"the repair of a nonidentical method of a class that the package neither defines nor extends
+		stops with an error that names the method and the package"
+
+	| projectName className |
+	projectName := 'UpgradeRepairNotIdenticalNoClass'.
+	className := projectName , 'One'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	self
+		assert:
+			(self
+				_errorTextOf: [ 
+					UpgradeRowanV3 new
+						repairNonIdenticalMethodFor: className , ' >> one'
+						inClassNamed: className
+						isMeta: false
+						inPackageNamed: projectName , '-Core' ])
+		equals:
+			'  Could not repair  nonidentical method: ' , className , '>>one for package '
+				, projectName , '-Core (No loaded class or loaded extension class found for '
+				, className printString , ' in package ' , projectName , '-Core)' ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]

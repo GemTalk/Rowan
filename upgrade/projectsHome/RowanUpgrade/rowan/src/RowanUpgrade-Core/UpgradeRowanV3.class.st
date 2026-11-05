@@ -1052,6 +1052,7 @@ UpgradeRowanV3 >> repairMissingCompiledMethod: methodSpec inClassNamed: classNam
 		into the image, when project is reloaded"
 
 	| loadedClass loadedPackage selector loadedMethod |
+	selector := self selectorFromMethodSpec: methodSpec.
 	loadedPackage := (self globalNamed: 'Rowan') image
 		loadedPackageNamed: packageName.
 	loadedClass := loadedPackage
@@ -1059,14 +1060,13 @@ UpgradeRowanV3 >> repairMissingCompiledMethod: methodSpec inClassNamed: classNam
 		ifAbsent: [ 
 			self
 				error:
-					'  Could not repair missing compiled method: ' , loadedClass name
+					'  Could not repair missing compiled method: ' , className
 						,
 							(isMeta
 								ifTrue: [ ' class' ]
 								ifFalse: [ '' ]) , '>>' , selector , ' for package ' , packageName
 						, ' (No loaded class or loaded extension class found for '
 						, className printString , ' in package ' , packageName , ')' ].
-	selector := self selectorFromMethodSpec: methodSpec.
 	loadedMethod := isMeta
 		ifTrue: [ loadedClass loadedClassMethods at: selector ]
 		ifFalse: [ loadedClass loadedInstanceMethods at: selector ].
@@ -1127,6 +1127,7 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className 
 
 	| loadedClass loadedPackage selector loadedMethod theCompiledMethod theBehavior thePackageName |
 	thePackageName := packageName.
+	selector := self selectorFromMethodSpec: methodSpec.
 	loadedPackage := (self globalNamed: 'Rowan') image
 		loadedPackageNamed: packageName.
 	loadedClass := loadedPackage
@@ -1134,14 +1135,13 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className 
 		ifAbsent: [ 
 			self
 				error:
-					'  Could not repair missing loaded method: ' , loadedClass name
+					'  Could not repair missing loaded method: ' , className
 						,
 							(isMeta
 								ifTrue: [ ' class' ]
 								ifFalse: [ '' ]) , '>>' , selector
 						, ' (No loaded class or loaded extension class found for '
 						, className printString , ')' ].
-	selector := self selectorFromMethodSpec: methodSpec.
 	theBehavior := loadedClass handle.
 	isMeta
 		ifTrue: [ theBehavior := theBehavior class ].
@@ -1313,6 +1313,7 @@ UpgradeRowanV3 >> repairNonIdenticalMethodFor: methodSpec inClassNamed: classNam
 		the new method doesn't match the source of the incoming method."
 
 	| loadedMethod loadedClass loadedPackage loadedProject selector theClass theBehavior oldCompiledMethod newCompiledMethod |
+	selector := self selectorFromMethodSpec: methodSpec.
 	loadedPackage := (self globalNamed: 'Rowan') image
 		loadedPackageNamed: packageName.
 	loadedClass := loadedPackage
@@ -1320,11 +1321,13 @@ UpgradeRowanV3 >> repairNonIdenticalMethodFor: methodSpec inClassNamed: classNam
 		ifAbsent: [ 
 			self
 				error:
-					'  Could not repair  nonidentical method: ' , theBehavior printString , '>>'
-						, selector , ' for package ' , packageName
+					'  Could not repair  nonidentical method: ' , className
+						,
+							(isMeta
+								ifTrue: [ ' class' ]
+								ifFalse: [ '' ]) , '>>' , selector , ' for package ' , packageName
 						, ' (No loaded class or loaded extension class found for '
 						, className printString , ' in package ' , packageName , ')' ].
-	selector := self selectorFromMethodSpec: methodSpec.
 	loadedMethod := isMeta
 		ifTrue: [ loadedClass loadedClassMethods at: selector ]
 		ifFalse: [ loadedClass loadedInstanceMethods at: selector ].
