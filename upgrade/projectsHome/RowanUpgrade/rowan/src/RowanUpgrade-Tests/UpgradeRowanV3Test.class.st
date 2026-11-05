@@ -270,6 +270,32 @@ UpgradeRowanV3Test >> testRepairMissingLoadedMethodEnv1NotFound [
 ]
 
 { #category : 'tests' }
+UpgradeRowanV3Test >> testRepairMissingLoadedMethodEnv1OfEnv0Class [
+	"an environment-1 method of a class of an environment-0 package, added without telling Rowan,
+		is adopted in environment 1 into the environment-1 package of the project that extends the
+		class, not into the environment-0 package of the audit detail"
+
+	| projectName theClass env1Method |
+	projectName := 'UpgradeRepairEnv1OfEnv0Class'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	theClass := Rowan globalNamed: projectName , 'Base'.
+	theClass
+		compileMethod: 'three ^3'
+		dictionaries: System myUserProfile symbolList
+		category: '*' , (projectName , '-Env1') asLowercase
+		environmentId: 1.
+	env1Method := theClass compiledMethodAt: #'three' environmentId: 1.
+	self _upgradeRepairAuditOf: projectName.
+	self
+		assert: env1Method rowanPackageName equals: projectName , '-Env1';
+		assert: env1Method origin handle identical: env1Method;
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 UpgradeRowanV3Test >> testRepairMissingLoadedMethodNoLoadedClassError [
 	"the repair of a missing loaded method of a class that the package neither defines nor extends
 		stops with an error that names the method"

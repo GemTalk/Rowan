@@ -1191,13 +1191,25 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className 
 					"If we are still unable to find a loaded method, then we assume that this is a 
 						newly added kernel method for this version of GemStone ... adopt the 
 						method into the loadedPackage (any package will do) and expect correction 
-						during post repair load. The method is adopted in its own environment."
+						during post repair load. The method is adopted in its own environment, so into
+						a package of that environment: the given package, or else a package of its
+						project that extends the class in that environment."
+					(loadedPackage loadedProject gemstoneMethodEnvForPackageNamed: packageName) = envId
+						ifFalse: [ 
+							((Rowan image loadedClassExtensionsForClass: theBehavior theNonMetaClass)
+								detect: [ :loadedClassExtension | 
+									loadedClassExtension loadedProject name = loadedPackage loadedProject name
+										and: [ 
+											(loadedClassExtension loadedProject
+												gemstoneMethodEnvForPackageNamed: loadedClassExtension packageName) = envId ] ]
+								ifNone: [  ])
+								ifNotNil: [ :loadedClassExtension | thePackageName := loadedClassExtension packageName ] ].
 					Rowan packageTools adopt
 						adoptMethod: selector
 						inClassNamed: className
 						isMeta: isMeta
 						environmentId: envId
-						intoPackageNamed: packageName.
+						intoPackageNamed: thePackageName.
 					self
 						logMessage:
 							'  Adopt missing loaded method: ' , loadedClass name
