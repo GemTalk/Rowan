@@ -29,9 +29,9 @@ RwClsAuditTool >> auditCategory: category forBehavior: aBehavior loadedClass: aL
 { #category : 'audit' }
 RwClsAuditTool >> auditCompiledMethods: aLoadedClass forClass: aClass [
 	"full audit of class methods. Every method should be packaged (have a loaded method), in
-		environment 0 and in the environment of the class's package"
+		environment 0 and in every other environment in which the class or its metaclass has
+		methods: that of the class's package, and those of the packages that extend it"
 
-	| envId |
 	aClass
 		categorysDo: [ :category :selectors | 
 			self auditCategory: category forBehavior: aClass loadedClass: aLoadedClass.
@@ -52,22 +52,24 @@ RwClsAuditTool >> auditCompiledMethods: aLoadedClass forClass: aClass [
 						inCategory: category
 						forBehavior: aClass class
 						loadedClass: aLoadedClass ] ].
-	(envId := self _methodEnvironmentIdOf: aLoadedClass) = 0
-		ifTrue: [ ^ self ].
 	{aClass.
 	(aClass class)}
 		do: [ :aBehavior | 
-			(aBehavior rwMethodCategoriesEnvironmentId: envId)
-				keysAndValuesDo: [ :category :selectors | 
-					self auditCategory: category forBehavior: aBehavior loadedClass: aLoadedClass.
-					selectors
-						do: [ :aSelector | 
-							self
-								auditSelector: aSelector
-								inCategory: category
-								forBehavior: aBehavior
-								loadedClass: aLoadedClass
-								environmentId: envId ] ] ]
+			aBehavior rwMethodEnvironmentIds
+				do: [ :envId | 
+					envId = 0
+						ifFalse: [ 
+							(aBehavior rwMethodCategoriesEnvironmentId: envId)
+								keysAndValuesDo: [ :category :selectors | 
+									self auditCategory: category forBehavior: aBehavior loadedClass: aLoadedClass.
+									selectors
+										do: [ :aSelector | 
+											self
+												auditSelector: aSelector
+												inCategory: category
+												forBehavior: aBehavior
+												loadedClass: aLoadedClass
+												environmentId: envId ] ] ] ] ]
 ]
 
 { #category : 'audit' }

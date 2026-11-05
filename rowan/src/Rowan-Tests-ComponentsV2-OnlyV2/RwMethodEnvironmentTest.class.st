@@ -862,6 +862,38 @@ RwMethodEnvironmentTest >> testAuditEnv1SessionMethodPresent [
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnvNMethodOfEnv0ClassUnpackaged [
+	"an environment-1 instance method and an environment-2 class method of a class of an
+		environment-0 package, added without telling Rowan, are reported as missing their loaded
+		methods; the packaged environment-1 methods of the class's extension are not"
+
+	| projectName baseClass details |
+	projectName := 'AuditEnvNOfEnv0Class'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	baseClass
+		compileMethod: 'three ^3'
+		dictionaries: System myUserProfile symbolList
+		category: 'accessing'
+		environmentId: 1.
+	baseClass class
+		compileMethod: 'cthree ^3'
+		dictionaries: System myUserProfile symbolList
+		category: 'accessing'
+		environmentId: 2.
+	details := self _auditDetailsOf: projectName.
+	self
+		assert: (details collect: [ :each | each reason ]) asArray
+			equals: #(#'missingLoadedMethod' #'missingLoadedMethod');
+		assert: (details collect: [ :each | each method ]) asArray
+			equals:
+				{(baseClass compiledMethodAt: #'three' environmentId: 1).
+					(baseClass class compiledMethodAt: #'cthree' environmentId: 2)} ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testAuditSameSelectorInBothEnvironments [
 	"a selector with a method in environment 0 and another, of another category, in environment 1:
 		each loaded method is audited against the method of its own environment"

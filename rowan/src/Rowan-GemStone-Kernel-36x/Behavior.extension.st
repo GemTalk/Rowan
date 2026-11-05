@@ -99,3 +99,35 @@ Behavior >> rwMethodCategoriesEnvironmentId: envId [
 									categories at: category put: categorySelectors ] ] ] ].
 	^ categories
 ]
+
+{ #category : '*rowan-gemstone-kernel-36x' }
+Behavior >> rwMethodEnvironmentIds [
+	"Answer, in ascending order, the method environments in which the receiver has methods,
+		persistent or session methods.
+
+	Session methods outside environment 0 need kernel support added in GemStone 4.0; without it,
+	only the environments of the persistent methods are answered."
+
+	| envIds maxEnvId |
+	envIds := IdentitySet new.
+	maxEnvId := methDicts _isArray
+		ifTrue: [ (methDicts size - 1) // 4 ]
+		ifFalse: [ 0 ].
+	0 to: maxEnvId do: [ :envId | 
+		(self persistentMethodDictForEnv: envId)
+			ifNotNil: [ :methodDict | 
+				methodDict isEmpty
+					ifFalse: [ envIds add: envId ] ] ].
+	(GsPackage canUnderstand: #'_envAndMapDo:')
+		ifTrue: [ 
+			GsPackagePolicy currentOrNil
+				ifNotNil: [ :policy | 
+					policy
+						packages_Do: [ :package | 
+							package
+								_envAndMapDo: [ :envId :classToInfoMap | 
+									(classToInfoMap includesKey: self)
+										ifTrue: [ envIds add: envId ] ].
+							false ] ] ].
+	^ envIds asSortedCollection asArray
+]
