@@ -131,3 +131,41 @@ Behavior >> rwMethodEnvironmentIds [
 							false ] ] ].
 	^ envIds asSortedCollection asArray
 ]
+
+{ #category : '*rowan-gemstone-kernel-36x' }
+Behavior >> rwSessionMethodPackageAt: aSelector environmentId: envId [
+	"Answer the GsPackage of the session method that is the receiver's method for aSelector in
+		environment envId, the method rwCompiledMethodAt:environmentId:otherwise: answers; or nil,
+		when that method is not a session method or there is none.
+
+	As the kernel has it, a session method is in the method dictionaries of a GsPackage, not in the
+	receiver's persistent method dictionary: those of the session's symbol list, and of the home
+	symbol dictionary of the session methods. Session methods outside environment 0 need kernel
+	support added in GemStone 4.0."
+
+	| method selector policy symbolDictionaries |
+	method := self rwCompiledMethodAt: aSelector environmentId: envId otherwise: nil.
+	method ifNil: [ ^ nil ].
+	selector := method selector.
+	((self persistentMethodDictForEnv: envId)
+		ifNil: [ false ]
+		ifNotNil: [ :methodDict | (methodDict at: selector otherwise: nil) == method ])
+		ifTrue: [ ^ nil ].
+	(GsPackage canUnderstand: #'compiledMethodAt:for:environmentId:')
+		ifFalse: [ 
+			envId == 0
+				ifFalse: [ ^ nil ] ].
+	(policy := GsPackagePolicy currentOrNil) ifNil: [ ^ nil ].
+	symbolDictionaries := OrderedCollection withAll: policy symbolList.
+	policy homeSymbolDict
+		ifNotNil: [ :homeSymbolDict | symbolDictionaries add: homeSymbolDict ].
+	symbolDictionaries
+		do: [ :symbolDictionary | 
+			(symbolDictionary at: GsPackage globalName otherwise: nil)
+				ifNotNil: [ :gsPackage | 
+					((GsPackage canUnderstand: #'compiledMethodAt:for:environmentId:')
+						ifTrue: [ gsPackage compiledMethodAt: selector for: self environmentId: envId ]
+						ifFalse: [ gsPackage compiledMethodAt: selector for: self ]) == method
+						ifTrue: [ ^ gsPackage ] ] ].
+	^ nil
+]

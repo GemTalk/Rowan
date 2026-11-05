@@ -5,6 +5,150 @@ Class {
 }
 
 { #category : 'private' }
+RwMethodEnvironmentTest >> _addSessionMethod: sourceString to: aBehavior environmentId: envId [
+	"compile sourceString as a session method of aBehavior in environment envId, without telling
+		Rowan: into the GsPackage of the symbol dictionary of aBehavior, in category 'probing', and
+		active in this session; answer the method"
+
+	| methodDict categoryDict method gsPackage dicts |
+	Rowan image ensureSessionMethodsEnabled.
+	methodDict := GsMethodDictionary new.
+	categoryDict := GsMethodDictionary new.
+	method := aBehavior
+		compileMethod: sourceString
+		dictionaries: System myUserProfile symbolList
+		category: #'probing'
+		intoMethodDict: methodDict
+		intoCategories: categoryDict
+		environmentId: envId.
+	gsPackage := self _sessionMethodPackageOf: aBehavior.
+	dicts := (GsPackage canUnderstand: #'methodAndCategoryDictionaryFor:environmentId:')
+		ifTrue: [ gsPackage methodAndCategoryDictionaryFor: aBehavior environmentId: envId ]
+		ifFalse: [ gsPackage methodAndCategoryDictionaryFor: aBehavior ].
+	(dicts at: 1) at: method selector put: method.
+	((dicts at: 2) at: #'probing' ifAbsent: [ (dicts at: 2) at: #'probing' put: SymbolSet new ])
+		add: method selector.
+	GsPackagePolicy current refreshSessionMethodDictionary.
+	^ method
+]
+
+{ #category : 'private' }
+RwMethodEnvironmentTest >> _assertAdoptClassWithSessionMethodRefusedInEnvironment: envId [
+	"an unpackaged class with an instance method #one, and an instance session method #sess, both
+		of environment envId, is not adopted into a package of that environment: the adoption stops
+		with an error that names the session method and its GsPackage, and changes nothing"
+
+	| projectName packageName symbolList unpackagedClass oneMethod sessMethod |
+	projectName := 'AdoptClassSession' , envId printString.
+	packageName := projectName , '-Core'.
+	self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			theResolvedProject
+				packageConvention: 'Rowan';
+				addPackagesNamed: {packageName} toComponentNamed: componentName;
+				gemstoneSetMethodEnv: envId forPackageNamed: packageName ].
+	[ 
+	symbolList := System myUserProfile symbolList.
+	unpackagedClass := Object
+		subclass: projectName , 'Class'
+		instVarNames: #()
+		classVars: #()
+		classInstVars: #()
+		poolDictionaries: #()
+		inDictionary: (Rowan globalNamed: self _symbolDictionaryName1)
+		options: #().
+	unpackagedClass category: packageName.
+	unpackagedClass
+		compileMethod: 'one ^1'
+		dictionaries: symbolList
+		category: 'accessing'
+		environmentId: envId.
+	oneMethod := unpackagedClass compiledMethodAt: #'one' environmentId: envId.
+	[ 
+	sessMethod := self _addSessionMethod: 'sess ^42' to: unpackagedClass environmentId: envId.
+	self
+		assert:
+			([ 
+			Rowan packageTools adopt adoptClass: unpackagedClass intoPackageNamed: packageName.
+			nil ]
+				on: Error
+				do: [ :ex | ex return: ex messageText ])
+		equals:
+			'The method ' , unpackagedClass name asString printString , '>>sess of method environment '
+				, envId printString , ' is a session method of the GsPackage '
+				, (self _sessionMethodPackageOf: unpackagedClass) name asString printString
+				, ' and cannot be adopted'.
+	self
+		assert: unpackagedClass rowanPackageName equals: Rowan unpackagedName;
+		assert: oneMethod rowanPackageName equals: Rowan unpackagedName;
+		assert: sessMethod rowanPackageName equals: Rowan unpackagedName;
+		assert: ((unpackagedClass persistentMethodDictForEnv: envId) includesKey: #'sess') not;
+		assert: (unpackagedClass rwCompiledMethodAt: #'sess' environmentId: envId) identical: sessMethod;
+		assert: ((Rowan image loadedPackageNamed: packageName) loadedClasses includesKey: unpackagedClass name asString) not ]
+		ensure: [ self _removeSessionMethod: #'sess' from: unpackagedClass environmentId: envId ] ]
+		ensure: [ 
+			| symbolDictionary |
+			(Rowan projectNamed: projectName) unload.
+			symbolDictionary := Rowan globalNamed: self _symbolDictionaryName1.
+			(symbolDictionary includesKey: (projectName , 'Class') asSymbol)
+				ifTrue: [ symbolDictionary removeKey: (projectName , 'Class') asSymbol ] ]
+]
+
+{ #category : 'private' }
+RwMethodEnvironmentTest >> _assertAdoptSessionMethodRefusedInEnvironment: envId [
+	"an unpackaged instance session method #sess, of environment envId, of a class of a package of
+		that environment is not adopted, into the class's own package or into an extension package of
+		that environment: the adoption stops with an error that names the session method and its
+		GsPackage, and changes nothing"
+
+	| projectName targetClass className sessMethod expectedError auditMessages |
+	projectName := 'AdoptSession' , envId printString.
+	self _loadMoveProjectNamed: projectName methodEnv: envId sessionMethods: false.
+	[ 
+	targetClass := Rowan globalNamed: projectName , 'Target'.
+	className := targetClass name asString.
+	[ 
+	sessMethod := self _addSessionMethod: 'sess ^42' to: targetClass environmentId: envId.
+	expectedError := 'The method ' , className printString , '>>sess of method environment '
+		, envId printString , ' is a session method of the GsPackage '
+		, (self _sessionMethodPackageOf: targetClass) name asString printString
+		, ' and cannot be adopted'.
+	auditMessages := ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray.
+	self assert: auditMessages equals: {('Missing loaded method: ' , className , '>>sess')}.
+	#('-E1' '-A')
+		do: [ :suffix | 
+			self
+				assert:
+					([ 
+					Rowan packageTools adopt
+						adoptMethod: #'sess'
+						inClassNamed: className
+						isMeta: false
+						environmentId: envId
+						intoPackageNamed: projectName , suffix.
+					nil ]
+						on: Error
+						do: [ :ex | ex return: ex messageText ])
+				equals: expectedError.
+			self
+				assert:
+					((self
+						_loadedSelectorsOf: projectName
+						package: projectName , suffix
+						class: className
+						isMeta: false) includes: 'sess') not ].
+	self
+		assert: sessMethod rowanPackageName equals: Rowan unpackagedName;
+		assert: ((targetClass persistentMethodDictForEnv: envId) includesKey: #'sess') not;
+		assert: (targetClass rwCompiledMethodAt: #'sess' environmentId: envId) identical: sessMethod;
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: auditMessages ]
+		ensure: [ self _removeSessionMethod: #'sess' from: targetClass environmentId: envId ] ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'private' }
 RwMethodEnvironmentTest >> _auditDetailsOf: projectName [
 	"every detail the audit of the named project reports"
 
@@ -340,6 +484,31 @@ RwMethodEnvironmentTest >> _moveToNewVersionMethodEnv: envId sessionMethods: use
 ]
 
 { #category : 'private' }
+RwMethodEnvironmentTest >> _removeSessionMethod: aSelector from: aBehavior environmentId: envId [
+	"remove the session method of aSelector of environment envId that _addSessionMethod:to:environmentId:
+		gave aBehavior"
+
+	| gsPackage |
+	gsPackage := self _sessionMethodPackageOf: aBehavior.
+	(GsPackage canUnderstand: #'removeMethodAt:for:environmentId:')
+		ifTrue: [ gsPackage removeMethodAt: aSelector for: aBehavior environmentId: envId ]
+		ifFalse: [ gsPackage removeMethodAt: aSelector for: aBehavior ].
+	GsPackagePolicy current refreshSessionMethodDictionary
+]
+
+{ #category : 'private' }
+RwMethodEnvironmentTest >> _sessionMethodPackageOf: aBehavior [
+	"the GsPackage of the symbol dictionary of aBehavior, which holds the session methods of
+		_addSessionMethod:to:environmentId:"
+
+	| symbolDictionary |
+	symbolDictionary := (System myUserProfile symbolList
+		dictionaryAndSymbolOf: aBehavior theNonMetaClass) first.
+	^ (symbolDictionary at: GsPackage globalName otherwise: nil)
+		ifNil: [ GsPackage installIn: symbolDictionary ]
+]
+
+{ #category : 'private' }
 RwMethodEnvironmentTest >> _sessionMethodsSupportEnvironments [
 	"session methods outside environment 0 need kernel support added in GemStone 4.0"
 
@@ -408,6 +577,24 @@ RwMethodEnvironmentTest >> testAdoptClassIntoEnv1Package [
 		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
 		equals: #() ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAdoptClassWithSessionMethodEnv0Error [
+	"an unpackaged class with an environment-0 session method is not adopted into an
+		environment-0 package"
+
+	self _assertAdoptClassWithSessionMethodRefusedInEnvironment: 0
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAdoptClassWithSessionMethodEnv1Error [
+	"an unpackaged class with an environment-1 session method is not adopted into an
+		environment-1 package"
+
+	self _sessionMethodsSupportEnvironments
+		ifFalse: [ ^ self ].
+	self _assertAdoptClassWithSessionMethodRefusedInEnvironment: 1
 ]
 
 { #category : 'tests' }
@@ -558,6 +745,95 @@ RwMethodEnvironmentTest >> testAdoptIntoPackageOfAnotherEnvironmentError [
 		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
 			equals: #() ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAdoptSessionMethodEnv0Error [
+	"an unpackaged environment-0 session method is not adopted"
+
+	self _assertAdoptSessionMethodRefusedInEnvironment: 0
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAdoptSessionMethodEnv1Error [
+	"an unpackaged environment-1 session method is not adopted"
+
+	self _sessionMethodsSupportEnvironments
+		ifFalse: [ ^ self ].
+	self _assertAdoptSessionMethodRefusedInEnvironment: 1
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAdoptSymbolDictionaryWithSessionMethodError [
+	"the unpackaged classes of a symbol dictionary, the last of which to be adopted has an
+		environment-0 session method, are not adopted: the adoption stops, before it adopts any
+		class, with an error that names the session method"
+
+	| projectName packageName symbolDictionary symbolList classes sessClass |
+	projectName := 'AdoptSymDictSession'.
+	packageName := projectName , '-Core'.
+	self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName | 
+			theResolvedProject
+				packageConvention: 'Rowan';
+				gemstoneSetDefaultSymbolDictNameTo: self _symbolDictionaryName2;
+				addPackagesNamed: {packageName} toComponentNamed: componentName ].
+	symbolDictionary := Rowan globalNamed: self _symbolDictionaryName2.
+	symbolList := System myUserProfile symbolList.
+	classes := #('A' 'B' 'C' 'D' 'E')
+		collect: [ :suffix | 
+			| unpackagedClass |
+			unpackagedClass := Object
+				subclass: projectName , suffix
+				instVarNames: #()
+				classVars: #()
+				classInstVars: #()
+				poolDictionaries: #()
+				inDictionary: symbolDictionary
+				options: #().
+			unpackagedClass category: packageName.
+			unpackagedClass
+				compileMethod: 'one ^1'
+				dictionaries: symbolList
+				category: 'accessing'
+				environmentId: 0.
+			unpackagedClass ].
+	"the session method is in the class the adoption would come to last"
+	symbolDictionary
+		keysAndValuesDo: [ :aKey :aValue | 
+			(classes includesIdentical: aValue)
+				ifTrue: [ sessClass := aValue ] ].
+	[ 
+	[ 
+	self _addSessionMethod: 'sess ^42' to: sessClass environmentId: 0.
+	self
+		assert:
+			([ 
+			Rowan packageTools adopt
+				adoptSymbolDictionaryNamed: self _symbolDictionaryName2
+				intoPackageNamed: packageName.
+			nil ]
+				on: Error
+				do: [ :ex | ex return: ex messageText ])
+		equals:
+			'The method ' , sessClass name asString printString
+				, '>>sess of method environment 0 is a session method of the GsPackage '
+				, (self _sessionMethodPackageOf: sessClass) name asString printString
+				, ' and cannot be adopted'.
+	classes
+		do: [ :aClass | 
+			self
+				assert: aClass rowanPackageName equals: Rowan unpackagedName;
+				assert: (aClass compiledMethodAt: #'one' environmentId: 0) rowanPackageName
+					equals: Rowan unpackagedName ] ]
+		ensure: [ self _removeSessionMethod: #'sess' from: sessClass environmentId: 0 ] ]
+		ensure: [ 
+			(Rowan projectNamed: projectName) unload.
+			classes
+				do: [ :aClass | 
+					(symbolDictionary includesKey: aClass name)
+						ifTrue: [ symbolDictionary removeKey: aClass name ] ] ]
 ]
 
 { #category : 'tests' }

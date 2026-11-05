@@ -13,6 +13,52 @@ RwPkgAdoptTool >> _methodEnvironmentIdOfPackageNamed: packageName [
 		gemstoneMethodEnvForPackageNamed: packageName
 ]
 
+{ #category : 'private' }
+RwPkgAdoptTool >> _refuseSessionMethod: methodSelector isMeta: isMeta inClass: theClass environmentId: envId [
+	"signal an error if the method <methodSelector> of method environment <envId> of <theClass>, or
+		of its class side if <isMeta>, is a session method. A session method is in a GsPackage, not
+		in the class's persistent method dictionary, and the registry adopts a method into the
+		persistent method dictionary, so an adoption would make it persistent"
+
+	| theBehavior |
+	theBehavior := isMeta
+		ifTrue: [ theClass class ]
+		ifFalse: [ theClass ].
+	(theBehavior rwSessionMethodPackageAt: methodSelector environmentId: envId)
+		ifNotNil: [ :gsPackage | 
+			self
+				error:
+					'The method ' , theClass name asString printString
+						,
+							(isMeta
+								ifTrue: [ ' class' ]
+								ifFalse: [ '' ]) , '>>' , methodSelector asString
+						, ' of method environment ' , envId printString
+						, ' is a session method of the GsPackage ' , gsPackage name asString printString
+						, ' and cannot be adopted' ]
+]
+
+{ #category : 'private' }
+RwPkgAdoptTool >> _refuseSessionMethodsOf: theClass instanceSelectors: instanceSelectors classSelectors: classSelectors environmentId: envId [
+	"signal an error if any of the methods of method environment <envId> of <theClass>, of
+		<instanceSelectors> and of the class-side <classSelectors>, is a session method"
+
+	instanceSelectors
+		do: [ :methodSelector | 
+			self
+				_refuseSessionMethod: methodSelector
+				isMeta: false
+				inClass: theClass
+				environmentId: envId ].
+	classSelectors
+		do: [ :methodSelector | 
+			self
+				_refuseSessionMethod: methodSelector
+				isMeta: true
+				inClass: theClass
+				environmentId: envId ]
+]
+
 { #category : 'smalltalk api' }
 RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSelectors: instanceSelectors classSelectors: classSelectors intoPackageNamed: packageName [
 	"adopt the methods for class named <className> and it's methods into the package named <packageName>, 
@@ -32,6 +78,14 @@ RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSe
 	theSymbolDictionary := Rowan image symbolDictNamed: packageSymDictName.
 
 	registry := theSymbolDictionary rowanSymbolDictionaryRegistry.
+
+	"a session method would be made persistent: refuse the whole adoption, before anything is
+		changed"
+	self
+		_refuseSessionMethodsOf: theClass
+		instanceSelectors: instanceSelectors
+		classSelectors: classSelectors
+		environmentId: envId.
 
 	classExtension
 		ifFalse: [ 
@@ -223,6 +277,11 @@ RwPkgAdoptTool >> adoptMethod: methodSelector inClassNamed: className isMeta: is
 
 	| theClass theBehavior protocolString |
 	theClass := Rowan globalNamed: className.
+	self
+		_refuseSessionMethod: methodSelector
+		isMeta: isMeta
+		inClass: theClass
+		environmentId: envId.
 	theBehavior := isMeta
 		ifTrue: [ theClass class ]
 		ifFalse: [ theClass ].
@@ -291,6 +350,12 @@ RwPkgAdoptTool >> adoptMethod: methodSelector protocol: protocolString inClassNa
 					'The method ' , className printString , '>>' , methodSelector asString
 						, ' is already packaged ... no need to adopt' ].
 
+	self
+		_refuseSessionMethod: methodSelector
+		isMeta: isMeta
+		inClass: theClass
+		environmentId: envId.
+
 	theClass rowanPackageName ~= packageName
 		ifTrue: [ 
 			| theProtocolString |
@@ -333,6 +398,9 @@ RwPkgAdoptTool >> adoptSymbolDictionary: symbolDictionary intoPackageNamed: pack
 
 	"create loaded classes in the loaded package <packageName> for the unpackaged classes in <symbolDictionary>"
 
+	"a session method would be made persistent: refuse the whole adoption, before any class is
+		adopted"
+	self refuseSessionMethodsOfSymbolDictionary: symbolDictionary intoPackageNamed: packageName.
 	symbolDictionary keysAndValuesDo: [:className :object |
 		object isBehavior
 			ifTrue: [ 
@@ -357,6 +425,11 @@ RwPkgAdoptTool >> adoptSymbolList: symbolList excluding: excludedSymbolDictionar
 		<excludedSymbolDictionaries>. The loaded classes should be created in the package associated with the name of the symbol 
 		dictionary in <packageNameMap>"
 
+	"a session method would be made persistent: refuse the whole adoption, before any class is
+		adopted"
+	symbolList do: [:symbolDict |
+		(excludedSymbolDictionaries includes: symbolDict)
+			ifFalse: [ self refuseSessionMethodsOfSymbolDictionary: symbolDict intoPackageNamed: (packageNameMap at: symbolDict name asString) ] ].
 	symbolList do: [:symbolDict |
 		(excludedSymbolDictionaries includes: symbolDict)
 			ifFalse: [ self adoptSymbolDictionary: symbolDict intoPackageNamed: (packageNameMap at: symbolDict name asString) ] ]
@@ -370,6 +443,13 @@ RwPkgAdoptTool >> adoptSymbolList: symbolList excludingSymbolDictsNamed: exclude
 		<excludedSymbolDictionaryNames>. The loaded classes should be created in the package associated with the name of the symbol 
 		dictionary in <packageNameMap>"
 
+	"a session method would be made persistent: refuse the whole adoption, before any class is
+		adopted"
+	symbolList do: [:symbolDict |
+		| symDictName |
+		symDictName := symbolDict name asString.
+		(excludedSymbolDictionaryNames includes: symDictName)
+			ifFalse: [ self refuseSessionMethodsOfSymbolDictionary: symbolDict intoPackageNamed: (packageNameMap at: symDictName) ] ].
 	symbolList do: [:symbolDict |
 		| symDictName |
 		symDictName := symbolDict name asString.
@@ -460,4 +540,29 @@ RwPkgAdoptTool >> adoptTraitNamed: traitName intoPackageNamed: packageName [
 			if exception resumed then we'll skip the adopt operation for this trait"
 			^ self ].
 	^ self adoptTrait: theTrait intoPackageNamed: packageName
+]
+
+{ #category : 'smalltalk api' }
+RwPkgAdoptTool >> refuseSessionMethodsOfClass: theClass intoPackageNamed: packageName [
+	"signal the error that adoptClass:intoPackageNamed: would, changing nothing, if any of the
+		methods it would adopt -- those of the package's method environment -- is a session method"
+
+	| envId |
+	envId := self _methodEnvironmentIdOfPackageNamed: packageName.
+	self
+		_refuseSessionMethodsOf: theClass
+		instanceSelectors: (theClass selectorsForEnvironment: envId)
+		classSelectors: (theClass class selectorsForEnvironment: envId)
+		environmentId: envId
+]
+
+{ #category : 'smalltalk api' }
+RwPkgAdoptTool >> refuseSessionMethodsOfSymbolDictionary: symbolDictionary intoPackageNamed: packageName [
+	"signal the error that adoptSymbolDictionary:intoPackageNamed: would, changing nothing, if any of
+		the methods it would adopt is a session method"
+
+	symbolDictionary
+		keysAndValuesDo: [ :className :object | 
+			(object isBehavior and: [ object rowanPackageName = Rowan unpackagedName ])
+				ifTrue: [ self refuseSessionMethodsOfClass: object intoPackageNamed: packageName ] ]
 ]

@@ -9,6 +9,44 @@ Class {
 }
 
 { #category : 'private' }
+UpgradeRowanV3Test >> _assertRepairMissingLoadedMethodSessionMethodRefusedInEnvironment: envId [
+	"an unpackaged session method #three of environment envId of a class of an environment-0
+		package, which the audit reports as missing its loaded method, is not adopted by the repair:
+		it stops with the adopt tool's error that names the session method, and changes nothing"
+
+	| projectName theClass sessMethod methodEnvironmentTest auditMessages |
+	methodEnvironmentTest := RwMethodEnvironmentTest new.
+	projectName := 'UpgradeRepairSession' , envId printString.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	theClass := Rowan globalNamed: projectName , 'Base'.
+	[ 
+	sessMethod := methodEnvironmentTest
+		_addSessionMethod: 'three ^3'
+		to: theClass
+		environmentId: envId.
+	auditMessages := ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray.
+	self
+		assert: auditMessages
+		equals: {('Missing loaded method: ' , theClass name asString , '>>three')}.
+	self
+		assert: (self _errorTextOf: [ self _upgradeRepairAuditOf: projectName ])
+		equals:
+			'The method ' , theClass name asString printString , '>>three of method environment '
+				, envId printString , ' is a session method of the GsPackage '
+				, (methodEnvironmentTest _sessionMethodPackageOf: theClass) name asString printString
+				, ' and cannot be adopted'.
+	self
+		assert: sessMethod rowanPackageName equals: Rowan unpackagedName;
+		assert: ((theClass persistentMethodDictForEnv: envId) includesKey: #'three') not;
+		assert: (theClass rwCompiledMethodAt: #'three' environmentId: envId) identical: sessMethod;
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: auditMessages ]
+		ensure: [ methodEnvironmentTest _removeSessionMethod: #'three' from: theClass environmentId: envId ] ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'private' }
 UpgradeRowanV3Test >> _auditDetailsOf: projectName [
 	^ RwMethodEnvironmentTest new _auditDetailsOf: projectName
 ]
@@ -319,6 +357,23 @@ UpgradeRowanV3Test >> testRepairMissingLoadedMethodNoLoadedClassError [
 				, ' class>>one (No loaded class or loaded extension class found for '
 				, className printString , ')' ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+UpgradeRowanV3Test >> testRepairMissingLoadedMethodSessionMethodEnv0Error [
+	"an unpackaged environment-0 session method is not adopted by the repair"
+
+	self _assertRepairMissingLoadedMethodSessionMethodRefusedInEnvironment: 0
+]
+
+{ #category : 'tests' }
+UpgradeRowanV3Test >> testRepairMissingLoadedMethodSessionMethodEnv1Error [
+	"an unpackaged environment-1 session method of a class of an environment-0 package is not
+		adopted by the repair, into the project's environment-1 package that extends the class"
+
+	(RwMethodEnvironmentTest new _sessionMethodsSupportEnvironments)
+		ifFalse: [ ^ self ].
+	self _assertRepairMissingLoadedMethodSessionMethodRefusedInEnvironment: 1
 ]
 
 { #category : 'tests' }
