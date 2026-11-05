@@ -1191,21 +1191,12 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className 
 					"If we are still unable to find a loaded method, then we assume that this is a 
 						newly added kernel method for this version of GemStone ... adopt the 
 						method into the loadedPackage (any package will do) and expect correction 
-						during post repair load. The adopt tool adopts a method only in environment 0."
-					envId = 0
-						ifFalse: [ 
-							self
-								error:
-									'  Could not repair missing loaded method: ' , loadedClass name
-										,
-											(isMeta
-												ifTrue: [ ' class' ]
-												ifFalse: [ '' ]) , '>>' , selector , ' (no loaded method found in environment '
-										, envId printString , ', and a method can be adopted only in environment 0)' ].
+						during post repair load. The method is adopted in its own environment."
 					Rowan packageTools adopt
 						adoptMethod: selector
 						inClassNamed: className
 						isMeta: isMeta
+						environmentId: envId
 						intoPackageNamed: packageName.
 					self
 						logMessage:

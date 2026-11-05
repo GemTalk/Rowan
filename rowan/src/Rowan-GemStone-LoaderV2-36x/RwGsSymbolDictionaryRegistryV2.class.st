@@ -10,7 +10,9 @@ Class {
 
 { #category : 'package adopt' }
 RwGsSymbolDictionaryRegistryV2 >> adoptCompiledMethod: compiledMethod classExtension: classExtension for: behavior protocol: protocolString toPackageNamed: packageName [
-	| methodDictionary selector protocolSymbol loadedMethod loadedPackage loadedClassOrExtension |
+	"adopt compiledMethod in its own method environment"
+
+	| envId methodDictionary selector protocolSymbol loadedMethod loadedPackage loadedClassOrExtension |
 	classExtension
 		ifTrue: [ 
 			"to adopt and extension method, it is much less complicated"
@@ -20,7 +22,8 @@ RwGsSymbolDictionaryRegistryV2 >> adoptCompiledMethod: compiledMethod classExten
 				protocol: protocolString
 				toPackageNamed: packageName ].
 
-	methodDictionary := (behavior persistentMethodDictForEnv: 0)
+	envId := compiledMethod environmentId.
+	methodDictionary := (behavior persistentMethodDictForEnv: envId)
 		ifNil: [ Dictionary new ].
 	selector := compiledMethod selector.
 	compiledMethod
@@ -34,9 +37,9 @@ RwGsSymbolDictionaryRegistryV2 >> adoptCompiledMethod: compiledMethod classExten
 					'The given compiled method ', compiledMethod printString, ' does not match the existing compiled method in the class: ', behavior printString, '.' ].
 
 	protocolSymbol := protocolString asSymbol.
-	(behavior includesCategory: protocolSymbol)
-		ifFalse: [ behavior addCategory: protocolSymbol ].
-	behavior _moveMethod: selector toCategory: protocolSymbol.
+	(behavior includesCategory: protocolSymbol environmentId: envId)
+		ifFalse: [ behavior addCategory: protocolSymbol environmentId: envId ].
+	behavior moveMethod: selector toCategory: protocolSymbol environmentId: envId.
 
 	compiledMethod isFromRowan
 		ifTrue: [ 

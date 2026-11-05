@@ -243,9 +243,9 @@ UpgradeRowanV3Test >> testRepairMissingLoadedMethodEnv1 [
 
 { #category : 'tests' }
 UpgradeRowanV3Test >> testRepairMissingLoadedMethodEnv1NotFound [
-	"an environment-1 method whose loaded method is gone is not given the loaded method of the
-		environment-0 method of the same selector, of another package: the repair stops, as the
-		adopt tool adopts a method only in environment 0"
+	"an environment-1 method whose loaded method is gone is adopted, in environment 1, into the
+		package of the audit detail, and is not given the loaded method of the environment-0 method
+		of the same selector, of another package"
 
 	| projectName theClass env0Method env1Method env0LoadedMethod |
 	projectName := 'UpgradeRepairMissingLoadedGone'.
@@ -258,11 +258,14 @@ UpgradeRowanV3Test >> testRepairMissingLoadedMethodEnv1NotFound [
 		classOrExtensionForClassNamed: theClass name asString
 		ifAbsent: [  ]) loadedInstanceMethods removeKey: 'one'.
 	env1Method _origin: nil.
-	self should: [ self _upgradeRepairAuditOf: projectName ] raise: Error.
+	self _upgradeRepairAuditOf: projectName.
 	self
-		deny: env1Method isFromRowan;
+		assert: env1Method rowanPackageName equals: projectName , '-Env1';
+		assert: env1Method origin handle identical: env1Method;
 		assert: env0Method origin identical: env0LoadedMethod;
-		assert: env0LoadedMethod handle identical: env0Method ]
+		assert: env0LoadedMethod handle identical: env0Method;
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
 

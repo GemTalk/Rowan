@@ -347,6 +347,80 @@ RwMethodEnvironmentTest >> _sessionMethodsSupportEnvironments [
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testAdoptEnv1ExtensionMethod [
+	"an unpackaged environment-1 method of a class of an environment-0 package is adopted, in its own
+		category, into the environment-1 package that extends the class; the environment-0 method of
+		the same selector, of another package, keeps its loaded method"
+
+	| projectName baseClass env0Method env1Method env0LoadedMethod category |
+	projectName := 'AdoptEnv1Extension'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	env0Method := baseClass compiledMethodAt: #'one' environmentId: 0.
+	env1Method := baseClass compiledMethodAt: #'one' environmentId: 1.
+	env0LoadedMethod := env0Method origin.
+	category := baseClass categoryOfSelector: #'one' environmentId: 1.
+	((Rowan image loadedPackageNamed: projectName , '-Env1')
+		classOrExtensionForClassNamed: baseClass name asString
+		ifAbsent: [  ]) loadedInstanceMethods removeKey: 'one'.
+	env1Method _origin: nil.
+	Rowan packageTools adopt
+		adoptMethod: #'one'
+		inClassNamed: baseClass name asString
+		isMeta: false
+		environmentId: 1
+		intoPackageNamed: projectName , '-Env1'.
+	self
+		assert: env1Method rowanPackageName equals: projectName , '-Env1';
+		assert: env1Method origin handle identical: env1Method;
+		assert: env1Method origin methodCategory equals: category asString;
+		assert: env0Method origin identical: env0LoadedMethod;
+		assert: env0LoadedMethod handle identical: env0Method;
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testAdoptEnv1Method [
+	"unpackaged environment-1 instance and class methods of a class of an environment-1 package are
+		adopted, in their own categories, into that package"
+
+	| projectName env1Class loadedClass |
+	projectName := 'AdoptEnv1Method'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	env1Class := Rowan globalNamed: projectName , 'One'.
+	loadedClass := Rowan image loadedClassForClass: env1Class ifAbsent: [  ].
+	loadedClass loadedInstanceMethods removeKey: 'one'.
+	loadedClass loadedClassMethods removeKey: 'one'.
+	{env1Class.
+	(env1Class class)}
+		do: [ :aBehavior | 
+			(aBehavior compiledMethodAt: #'one' environmentId: 1) _origin: nil.
+			Rowan packageTools adopt
+				adoptMethod: #'one'
+				inClassNamed: env1Class name asString
+				isMeta: aBehavior isMeta
+				environmentId: 1
+				intoPackageNamed: projectName , '-Env1' ].
+	{env1Class.
+	(env1Class class)}
+		do: [ :aBehavior | 
+			| env1Method |
+			env1Method := aBehavior compiledMethodAt: #'one' environmentId: 1.
+			self
+				assert: env1Method rowanPackageName equals: projectName , '-Env1';
+				assert: env1Method origin handle identical: env1Method;
+				assert: env1Method origin methodCategory equals: 'accessing' ].
+	self
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testAuditEnv0ExtensionCategoryMissing [
 	"an environment-0 extension whose extension category is gone is still reported as missing that
 		category, in the RowanHybrid and Monticello conventions"

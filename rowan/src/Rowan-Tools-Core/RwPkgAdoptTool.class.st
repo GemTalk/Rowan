@@ -201,29 +201,44 @@ RwPkgAdoptTool >> adoptClassNamed: className  intoPackageNamed: packageName [
 ]
 
 { #category : 'smalltalk api' }
-RwPkgAdoptTool >> adoptMethod: methodSelector inClassNamed: className  isMeta: isMeta intoPackageNamed: packageName [
+RwPkgAdoptTool >> adoptMethod: methodSelector inClassNamed: className isMeta: isMeta environmentId: envId intoPackageNamed: packageName [
+	"adopt the method <methodSelector> of method environment <envId> in class named <className> into
+		the package named <packageName>, in its own category"
 
-	"adopt the method <methodSelector> in class named <className> and it's methods into the package named <packageName>"
-
-	| theClass theBehavior protocolString  |
+	| theClass theBehavior protocolString |
 	theClass := Rowan globalNamed: className.
 	theBehavior := isMeta
 		ifTrue: [ theClass class ]
 		ifFalse: [ theClass ].
-	protocolString := (theBehavior categoryOfSelector: methodSelector asSymbol) asString. 
-	self 
-		adoptMethod: methodSelector 
-		protocol: protocolString 
-		inClassNamed: className  
-		isMeta: isMeta 
+	protocolString := (theBehavior
+		rwCategoryOfSelector: methodSelector asSymbol
+		environmentId: envId) asString.
+	self
+		adoptMethod: methodSelector
+		protocol: protocolString
+		inClassNamed: className
+		isMeta: isMeta
+		environmentId: envId
 		intoPackageNamed: packageName
-
 ]
 
 { #category : 'smalltalk api' }
-RwPkgAdoptTool >> adoptMethod: methodSelector protocol: protocolString inClassNamed: className isMeta: isMeta intoPackageNamed: packageName [
-	"adopt the method <methodSelector> in class named <className> and it's methods into the package named <packageName>.
-		move the method into protocol <protocolString> "
+RwPkgAdoptTool >> adoptMethod: methodSelector inClassNamed: className  isMeta: isMeta intoPackageNamed: packageName [
+
+	"adopt the method <methodSelector> in class named <className> and it's methods into the package named <packageName>"
+
+	self
+		adoptMethod: methodSelector
+		inClassNamed: className
+		isMeta: isMeta
+		environmentId: 0
+		intoPackageNamed: packageName
+]
+
+{ #category : 'smalltalk api' }
+RwPkgAdoptTool >> adoptMethod: methodSelector protocol: protocolString inClassNamed: className isMeta: isMeta environmentId: envId intoPackageNamed: packageName [
+	"adopt the method <methodSelector> of method environment <envId> in class named <className> into
+		the package named <packageName>. move the method into protocol <protocolString>"
 
 	| loadedPackage loadedProject packageSymDictName theClass theSymbolDictionary registry theBehavior theCompiledMethod |
 	loadedPackage := Rowan image loadedPackageNamed: packageName.
@@ -241,7 +256,7 @@ RwPkgAdoptTool >> adoptMethod: methodSelector protocol: protocolString inClassNa
 		ifFalse: [ theClass ].
 
 	"the method of the selector, not a transient alias (Unicode comparison mode)"
-	theCompiledMethod := theBehavior rwCompiledMethodAt: methodSelector environmentId: 0.
+	theCompiledMethod := theBehavior rwCompiledMethodAt: methodSelector environmentId: envId.
 
 	theCompiledMethod rowanProjectName = Rowan unpackagedName
 		ifFalse: [ 
@@ -271,6 +286,20 @@ RwPkgAdoptTool >> adoptMethod: methodSelector protocol: protocolString inClassNa
 				for: theBehavior
 				protocol: protocolString
 				toPackageNamed: packageName ]
+]
+
+{ #category : 'smalltalk api' }
+RwPkgAdoptTool >> adoptMethod: methodSelector protocol: protocolString inClassNamed: className isMeta: isMeta intoPackageNamed: packageName [
+	"adopt the method <methodSelector> in class named <className> and it's methods into the package named <packageName>.
+		move the method into protocol <protocolString> "
+
+	self
+		adoptMethod: methodSelector
+		protocol: protocolString
+		inClassNamed: className
+		isMeta: isMeta
+		environmentId: 0
+		intoPackageNamed: packageName
 ]
 
 { #category : 'smalltalk api' }
