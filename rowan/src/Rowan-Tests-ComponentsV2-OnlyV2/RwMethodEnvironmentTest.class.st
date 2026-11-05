@@ -563,6 +563,37 @@ RwMethodEnvironmentTest >> testAuditEnv1MethodsPresent [
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testAuditEnv1MethodUnpackaged [
+	"an environment-1 instance method and class method of a class of an environment-1 package, added
+		without telling Rowan, are reported as missing their loaded methods"
+
+	| projectName env1Class details |
+	projectName := 'AuditEnvUnpackaged'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	env1Class := Rowan globalNamed: projectName , 'One'.
+	env1Class
+		compileMethod: 'three ^3'
+		dictionaries: System myUserProfile symbolList
+		category: 'accessing'
+		environmentId: 1.
+	env1Class class
+		compileMethod: 'cthree ^3'
+		dictionaries: System myUserProfile symbolList
+		category: 'accessing'
+		environmentId: 1.
+	details := self _auditDetailsOf: projectName.
+	self
+		assert: (details collect: [ :each | each reason ]) asArray
+			equals: #(#'missingLoadedMethod' #'missingLoadedMethod');
+		assert: (details collect: [ :each | each method ]) asArray
+			equals:
+				{(env1Class compiledMethodAt: #'three' environmentId: 1).
+					(env1Class class compiledMethodAt: #'cthree' environmentId: 1)} ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testAuditEnv1SessionMethodPresent [
 	"an environment-1 session method audits clean: found in environment 1, with its category"
 

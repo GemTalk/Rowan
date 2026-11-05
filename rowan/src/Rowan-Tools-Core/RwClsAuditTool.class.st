@@ -28,8 +28,10 @@ RwClsAuditTool >> auditCategory: category forBehavior: aBehavior loadedClass: aL
 
 { #category : 'audit' }
 RwClsAuditTool >> auditCompiledMethods: aLoadedClass forClass: aClass [
-	"full audit of class methods. Every method should be packaged (have a loaded method)"
+	"full audit of class methods. Every method should be packaged (have a loaded method), in
+		environment 0 and in the environment of the class's package"
 
+	| envId |
 	aClass
 		categorysDo: [ :category :selectors | 
 			self auditCategory: category forBehavior: aClass loadedClass: aLoadedClass.
@@ -49,7 +51,23 @@ RwClsAuditTool >> auditCompiledMethods: aLoadedClass forClass: aClass [
 						auditSelector: aSelector
 						inCategory: category
 						forBehavior: aClass class
-						loadedClass: aLoadedClass ] ]
+						loadedClass: aLoadedClass ] ].
+	(envId := self _methodEnvironmentIdOf: aLoadedClass) = 0
+		ifTrue: [ ^ self ].
+	{aClass.
+	(aClass class)}
+		do: [ :aBehavior | 
+			(aBehavior rwMethodCategoriesEnvironmentId: envId)
+				keysAndValuesDo: [ :category :selectors | 
+					self auditCategory: category forBehavior: aBehavior loadedClass: aLoadedClass.
+					selectors
+						do: [ :aSelector | 
+							self
+								auditSelector: aSelector
+								inCategory: category
+								forBehavior: aBehavior
+								loadedClass: aLoadedClass
+								environmentId: envId ] ] ]
 ]
 
 { #category : 'audit' }
