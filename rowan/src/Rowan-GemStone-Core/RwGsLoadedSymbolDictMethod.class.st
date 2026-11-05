@@ -20,28 +20,11 @@ RwGsLoadedSymbolDictMethod class >> forMethod: aGsNMethod [
 
 { #category : 'private-updating' }
 RwGsLoadedSymbolDictMethod >> _categoryOfHandle [
-	"the category of my method in its own environment; the kernel only consults the session method
-		categories for environment 0, so look in the session method packages for other environments"
+	"the category of my method in its own environment, session-method categories included"
 
-	| theClass selector envId |
-	theClass := handle inClass.
-	selector := handle selector.
-	envId := handle environmentId.
-	(theClass categoryOfSelector: selector environmentId: envId)
-		ifNotNil: [ :category | ^ category ].
-	envId == 0
-		ifTrue: [ ^ nil ].
-	GsPackagePolicy currentOrNil
-		ifNotNil: [ :policy | 
-			policy
-				packages_Do: [ :package | 
-					(package sessionInfoFor: theClass environmentId: envId ifAbsent: [  ])
-						ifNotNil: [ :sessionInfo | 
-							(sessionInfo at: 2)
-								keysAndValuesDo: [ :category :selectors | 
-									(selectors includesIdentical: selector)
-										ifTrue: [ ^ category ] ] ] ] ].
-	^ nil
+	^ handle inClass
+		rwCategoryOfSelector: handle selector
+		environmentId: handle environmentId
 ]
 
 { #category : 'private-updating' }

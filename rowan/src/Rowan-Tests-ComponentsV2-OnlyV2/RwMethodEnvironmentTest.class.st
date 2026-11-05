@@ -685,6 +685,29 @@ RwMethodEnvironmentTest >> testEnv1ExtensionLeavesAnotherProjectsEnv0Method [
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testLoadedMethodCategoryInAnotherEnvironmentWithSessionMethodPackage [
+	"a loaded method of an environment-1 method that has no category in environment 1 reads no
+		category from it, though a session-method package exists; the session-method packages are
+		read for environment 1 only on a kernel that has session methods outside environment 0"
+
+	| projectName targetClass method loadedMethod |
+	projectName := 'LoadedCategoryOtherEnvSession'.
+	self _loadMoveProjectNamed: projectName methodEnv: 0 sessionMethods: true.
+	[
+	targetClass := Rowan globalNamed: projectName , 'Target'.
+	method := targetClass
+		compileMethod: 'notInstalled ^1'
+		dictionaries: System myUserProfile symbolList
+		category: #'other'
+		intoMethodDict: false
+		intoCategories: nil
+		environmentId: 1.
+	loadedMethod := RwGsLoadedSymbolDictMethod forMethod: method.
+	self assert: loadedMethod _categoryOfHandle isNil ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testLoadedMethodProtocol [
 	"Rowan records the protocol of env-1 methods, persistent and session, from their own environment"
 
