@@ -1210,6 +1210,121 @@ RwMethodEnvironmentTest >> testCategoryOfSelectorInAnotherEnvironmentWithSession
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testDisownEnv1ExtensionMethod [
+	"an environment-1 extension method of a class of an environment-0 package is disowned in its own
+		environment: it becomes unpackaged, the extension keeps its other method, and the
+		environment-0 method of the same selector, of another package, keeps its loaded method; the
+		selector without an environment still disowns the environment-0 method"
+
+	| projectName baseClass env0Method env1Method env0LoadedMethod env1LoadedMethod |
+	projectName := 'DisownEnv1Extension'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	env0Method := baseClass compiledMethodAt: #'one' environmentId: 0.
+	env1Method := baseClass compiledMethodAt: #'one' environmentId: 1.
+	env0LoadedMethod := env0Method origin.
+	env1LoadedMethod := env1Method origin.
+	Rowan packageTools disown
+		disownMethod: #'one'
+		inClassNamed: baseClass name asString
+		isMeta: false
+		environmentId: 1.
+	self
+		assert: env1Method rowanPackageName equals: Rowan unpackagedName;
+		assert: env1Method _origin isNil;
+		assert: env0Method origin identical: env0LoadedMethod;
+		assert: env0Method rowanPackageName equals: projectName , '-Core';
+		assert:
+				(self
+						_loadedSelectorsOf: projectName
+						package: projectName , '-Env1'
+						class: baseClass name asString
+						isMeta: false)
+			equals: #(#'two').
+	Rowan packageTools disown
+		disownMethod: #'one'
+		inClassNamed: baseClass name asString
+		isMeta: false.
+	self
+		assert: env0Method rowanPackageName equals: Rowan unpackagedName;
+		assert: env1Method rowanPackageName equals: Rowan unpackagedName.
+	Rowan packageTools adopt
+		adoptMethod: #'one'
+		inClassNamed: baseClass name asString
+		isMeta: false
+		environmentId: 1
+		intoPackageNamed: projectName , '-Env1'.
+	Rowan packageTools adopt
+		adoptMethod: #'one'
+		inClassNamed: baseClass name asString
+		isMeta: false
+		intoPackageNamed: projectName , '-Core'.
+	self
+		assert: env1Method rowanPackageName equals: projectName , '-Env1';
+		assert: env0Method rowanPackageName equals: projectName , '-Core';
+		deny: env1Method origin == env1LoadedMethod;
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testDisownEnv1Method [
+	"environment-1 instance and class methods of a class of an environment-1 package are disowned,
+		and become unpackaged, in their own environment; the class stays packaged"
+
+	| projectName env1Class |
+	projectName := 'DisownEnv1Method'.
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	env1Class := Rowan globalNamed: projectName , 'One'.
+	{env1Class.
+	(env1Class class)}
+		do: [ :aBehavior | 
+			Rowan packageTools disown
+				disownMethod: #'one'
+				inClassNamed: env1Class name asString
+				isMeta: aBehavior isMeta
+				environmentId: 1.
+			self
+				assert: (aBehavior compiledMethodAt: #'one' environmentId: 1) rowanPackageName
+				equals: Rowan unpackagedName ].
+	self
+		assert: env1Class rowanPackageName equals: projectName , '-Env1';
+		assert:
+				(self
+						_loadedSelectorsOf: projectName
+						package: projectName , '-Env1'
+						class: env1Class name asString
+						isMeta: false)
+			equals: #();
+		assert:
+				(self
+						_loadedSelectorsOf: projectName
+						package: projectName , '-Env1'
+						class: env1Class name asString
+						isMeta: true)
+			equals: #().
+	{env1Class.
+	(env1Class class)}
+		do: [ :aBehavior | 
+			Rowan packageTools adopt
+				adoptMethod: #'one'
+				inClassNamed: env1Class name asString
+				isMeta: aBehavior isMeta
+				environmentId: 1
+				intoPackageNamed: projectName , '-Env1'.
+			self
+				assert: (aBehavior compiledMethodAt: #'one' environmentId: 1) rowanPackageName
+				equals: projectName , '-Env1' ].
+	self
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testEnv1ExtensionLeavesAnotherProjectsEnv0Method [
 	"an environment-1 extension is a different method from an environment-0 method of the same
 		selector, so loading it does not take that method away from the project that owns it"

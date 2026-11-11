@@ -111,6 +111,24 @@ RwPkgDisownTool >> disownMethod: methodSelector inClassNamed: className isMeta: 
 			adoptMethod: methodSelector inClassNamed: className  isMeta: isMeta intoPackageNamed: <packageName>
 	to restore the specified method to the loaded things"
 
+	self
+		disownMethod: methodSelector
+		inClassNamed: className
+		isMeta: isMeta
+		environmentId: 0
+]
+
+{ #category : 'methods' }
+RwPkgDisownTool >> disownMethod: methodSelector inClassNamed: className isMeta: isMeta environmentId: envId [
+
+	"remove the method <methodSelector> of method environment <envId> from the loaded things. The method
+		becomes unpackaged, but is not removed from the system."
+
+	"use:
+		Rowan packageTools adopt
+			adoptMethod: methodSelector inClassNamed: className isMeta: isMeta environmentId: envId intoPackageNamed: <packageName>
+	to restore the specified method to the loaded things"
+
 	| packageName loadedPackage loadedProject packageSymDictName theClass theSymbolDictionary registry 
 		theBehavior theCompiledMethod |
 	theClass := Rowan globalNamed: className.
@@ -118,7 +136,7 @@ RwPkgDisownTool >> disownMethod: methodSelector inClassNamed: className isMeta: 
 		ifTrue: [ theClass class ]
 		ifFalse: [ theClass ].
 	"the method of the selector, not a transient alias (Unicode comparison mode)"
-	theCompiledMethod := theBehavior rwCompiledMethodAt: methodSelector environmentId: 0.
+	theCompiledMethod := theBehavior rwCompiledMethodAt: methodSelector environmentId: envId.
 
 	theCompiledMethod rowanProjectName = Rowan unpackagedName
 		ifTrue: [ self error: 'The method ', className printString, '>>', methodSelector asString, ' is not packaged ... no need to disown' ].
