@@ -1712,3 +1712,58 @@ RwAdoptToolApiTest >> testAdoptTrait_02 [
 	self assert: loadedTrait loadedInstanceMethods keys sort equals: #(Civ1 iv1).
 	self assert: loadedTrait loadedClassMethods keys sort equals: #(civ1).
 ]
+
+{ #category : 'tests' }
+RwAdoptToolApiTest >> testAdoptTrait_03 [
+	"an adopted trait with several instance and class methods, deleted from its package: every
+		loaded method of the trait is removed with it, instance side and class side"
+
+	| projectName packageName traitName theTrait symDict symDictName loadedTrait |
+	projectName := 'AdoptProject'.
+	packageName := 'Adopt-Core'.
+	symDictName := self _symbolDictionaryName2.
+	traitName := 'AdoptedTrait'.
+
+	self
+		_loadProjectDefinition: projectName
+		packageNames: {packageName}
+		defaultSymbolDictName: symDictName
+		comment: 'project for testing package adopt api'.
+
+	symDict := Rowan image symbolDictNamed: symDictName.	"
+		Use non-Rowan api to create trait and methods"
+	theTrait := (Trait
+		name: traitName
+		instVars: #()
+		classVars: #()
+		classInstVars: #()
+		inDictionary: symDict)
+		category: packageName;
+		yourself.
+	#('foo' 'bar' 'baz' 'qux')
+		do: [ :each | theTrait compile: each , ' ^''' , each , '''' category: 'accessing' ].
+	#('cfoo' 'cbar' 'cbaz')
+		do: [ :each | theTrait classTrait compile: each , ' ^''' , each , '''' category: 'accessing' ].
+
+	Rowan packageTools adopt
+		adoptTraitNamed: traitName
+		intoPackageNamed: packageName.
+	loadedTrait := (Rowan image loadedPackageNamed: packageName)
+		loadedTraitNamed: traitName
+		ifAbsent: [  ].
+	self
+		assert: loadedTrait loadedInstanceMethods size equals: 4;
+		assert: loadedTrait loadedClassMethods size equals: 3.
+
+	symDict rowanSymbolDictionaryRegistry
+		deleteTraitNamedFromPackage: traitName
+		implementationClass: RwGsSymbolDictionaryRegistry_ImplementationV2.
+
+	self
+		assert: loadedTrait loadedInstanceMethods isEmpty;
+		assert: loadedTrait loadedClassMethods isEmpty;
+		assert:
+				((Rowan image loadedPackageNamed: packageName) loadedTraitNamed: traitName ifAbsent: [  ])
+			equals: nil;
+		assert: (symDict includesKey: traitName asSymbol) not
+]

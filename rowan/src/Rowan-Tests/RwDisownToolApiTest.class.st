@@ -322,6 +322,70 @@ RwDisownToolApiTest >> testDisownExtensionMethods_A [
 ]
 
 { #category : 'tests' }
+RwDisownToolApiTest >> testDisownExtensionMethods_B [
+
+	"disown an extension with several instance and class methods: every loaded method of the
+		extension is removed with it, instance side and class side"
+
+	| packageTools projectName packageName1 packageName2 className theClass loadedClassExtension instanceMethods classMethods |
+	packageTools := Rowan packageTools.
+	projectName := 'Disown Browser'.
+	packageName1 := 'Disown-Core'.
+	packageName2 := 'Disown-Extensions1'.
+	className := 'DisownedClass'.
+
+	self
+		_loadProjectDefinition: projectName
+		packageNames: {packageName1. packageName2}
+		defaultSymbolDictName: self _symbolDictionaryName1
+		comment: 'project for testing package disown api'.
+
+	theClass := Object
+		rwSubclass: className
+		instVarNames: #()
+		classVars: #()
+		classInstVars: #()
+		poolDictionaries: #()
+		category: packageName1
+		options: #().
+	instanceMethods := #('foo' 'bar' 'baz' 'qux')
+		collect: [ :each | 
+			theClass
+				rwCompileMethod: each , ' ^''' , each , ''''
+				category: '*' , packageName2 asLowercase ].
+	classMethods := #('cfoo' 'cbar' 'cbaz')
+		collect: [ :each | 
+			theClass class
+				rwCompileMethod: each , ' ^''' , each , ''''
+				category: '*' , packageName2 asLowercase ].
+	loadedClassExtension := (Rowan image loadedClassExtensionsForClass: theClass) detect: [ :each | true ].
+	self
+		assert: loadedClassExtension loadedInstanceMethods size equals: 4;
+		assert: loadedClassExtension loadedClassMethods size equals: 3.
+
+	packageTools disown
+		disownClassExtensionMethodsInClassNamed: className
+		forPackageNamed: packageName2.
+
+	self
+		assert: loadedClassExtension loadedInstanceMethods isEmpty;
+		assert: loadedClassExtension loadedClassMethods isEmpty;
+		assert: (Rowan image loadedClassExtensionsForClass: theClass) isEmpty.
+	instanceMethods , classMethods
+		do: [ :each | self assert: each rowanPackageName equals: Rowan unpackagedName ].
+
+	packageTools adopt
+		adoptClassExtensionNamed: className
+		instanceSelectors: #(#'foo' #'bar' #'baz' #'qux')
+		classSelectors: #(#'cfoo' #'cbar' #'cbaz')
+		intoPackageNamed: packageName2.
+
+	instanceMethods , classMethods
+		do: [ :each | self assert: each rowanPackageName equals: packageName2 ].
+	self assert: (theClass perform: #'cbaz') equals: 'cbaz'
+]
+
+{ #category : 'tests' }
 RwDisownToolApiTest >> testDisownMethod [
 	| packageTools projectName packageNames className packageName theClass fooMethod package |
 	packageTools := Rowan packageTools.
