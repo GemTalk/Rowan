@@ -1130,9 +1130,11 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className 
 
 { #category : 'repair' }
 UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className isMeta: isMeta inPackageNamed: packageName environmentId: envId [
-	"repair the missing loaded method of the compiled method of method environment envId"
+	"repair the missing loaded method of the compiled method of method environment envId. When that
+		method is a session method that shadows the persistent method of the selector, the loaded
+		method found is given to the persistent method, unless it is the session method's own"
 
-	| loadedClass loadedPackage selector loadedMethod theCompiledMethod theBehavior thePackageName |
+	| loadedClass loadedPackage selector loadedMethod theCompiledMethod theBehavior thePackageName shadowingPackage persistentMethod |
 	thePackageName := packageName.
 	selector := self selectorFromMethodSpec: methodSpec.
 	loadedPackage := (self globalNamed: 'Rowan') image
@@ -1227,6 +1229,34 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className 
 								, thePackageName.
 					repairedCount := self repairedCount + 1.
 					^ self ] ].
+	shadowingPackage := theBehavior
+		rwSessionMethodPackageAt: selector
+		environmentId: envId.
+	(shadowingPackage notNil and: [ loadedMethod handle ~~ theCompiledMethod ])
+		ifTrue: [
+			"a session method shadows the persistent method of the selector, and the loaded method is not
+				the session method's: it is the persistent method's, when that method is not another
+				loaded method's; otherwise refuse, before anything is changed"
+			persistentMethod := (theBehavior persistentMethodDictForEnv: envId)
+				ifNotNil: [ :methodDict | methodDict at: theCompiledMethod selector otherwise: nil ].
+			(persistentMethod notNil
+				and: [
+					(Rowan image loadedMethodForMethod: persistentMethod ifAbsent: [  ])
+						ifNil: [ true ]
+						ifNotNil: [ :persistentLoadedMethod | persistentLoadedMethod == loadedMethod ] ])
+				ifFalse: [
+					self
+						error:
+							'  Could not repair missing loaded method: ' , loadedClass name
+								,
+									(isMeta
+										ifTrue: [ ' class' ]
+										ifFalse: [ '' ]) , '>>' , selector , ' (the method of method environment '
+								, envId printString , ' is a session method of the GsPackage '
+								, shadowingPackage name asString printString
+								, ', which shadows no persistent method of the loaded method of package '
+								, thePackageName , ')' ].
+			theCompiledMethod := persistentMethod ].
 	theCompiledMethod _origin: loadedMethod.
 	loadedMethod handle: theCompiledMethod.
 	self
@@ -1235,7 +1265,13 @@ UpgradeRowanV3 >> repairMissingLoadedMethod: methodSpec inClassNamed: className 
 				,
 					(isMeta
 						ifTrue: [ ' class' ]
-						ifFalse: [ '' ]) , '>>' , selector , ' for package ' , thePackageName.
+						ifFalse: [ '' ]) , '>>' , selector , ' for package ' , thePackageName
+				,
+					(theCompiledMethod == persistentMethod
+						ifTrue: [
+							' (the persistent method, which a session method of the GsPackage '
+								, shadowingPackage name asString printString , ' shadows)' ]
+						ifFalse: [ '' ]).
 	repairedCount := self repairedCount + 1.
 ]
 

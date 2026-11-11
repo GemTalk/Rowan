@@ -106,6 +106,104 @@ UpgradeRowanV3Test >> _assertRepairMissingLoadedMethodSessionMethodRefusedInEnvi
 ]
 
 { #category : 'private' }
+UpgradeRowanV3Test >> _assertRepairMissingLoadedMethodShadowedBySessionMethodInEnvironment: envId [
+	"a method #one of environment envId that lost the reference to its loaded method, shadowed by an
+		unpackaged session method #one of the same environment: the repair gives the loaded method
+		back to the persistent method, not to the session method"
+
+	| projectName packageName theClass persistentMethod loadedMethod sessMethod methodEnvironmentTest |
+	methodEnvironmentTest := RwMethodEnvironmentTest new.
+	projectName := 'UpgradeRepairShadowed' , envId printString.
+	packageName := projectName
+		,
+			(envId = 0
+				ifTrue: [ '-Core' ]
+				ifFalse: [ '-Env1' ]).
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	theClass := Rowan globalNamed: projectName , 'Base'.
+	persistentMethod := theClass compiledMethodAt: #'one' environmentId: envId.
+	loadedMethod := persistentMethod origin.
+	persistentMethod _origin: nil.
+	[ 
+	sessMethod := methodEnvironmentTest
+		_addSessionMethod: 'one ^11'
+		to: theClass
+		environmentId: envId.
+	UpgradeRowanV3 new
+		repairMissingLoadedMethod: theClass name asString , ' >> one'
+		inClassNamed: theClass name asString
+		isMeta: false
+		inPackageNamed: packageName
+		environmentId: envId.
+	self
+		assert: persistentMethod origin identical: loadedMethod;
+		assert: loadedMethod handle identical: persistentMethod;
+		assert: sessMethod rowanPackageName equals: Rowan unpackagedName ]
+		ensure: [ 
+			sessMethod
+				ifNotNil: [ methodEnvironmentTest _removeSessionMethod: #'one' from: theClass environmentId: envId ] ].
+	self
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+		equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'private' }
+UpgradeRowanV3Test >> _assertRepairMissingLoadedMethodShadowedNoPersistentMethodRefusedInEnvironment: envId [
+	"a method #one of environment envId removed without telling Rowan, so that its loaded method
+		refers to a method the class no longer has, and an unpackaged session method #one of the same
+		environment: the session method shadows no persistent method of the loaded method, so the
+		repair stops with an error that names the session method, and changes nothing"
+
+	| projectName packageName theClass oldMethod loadedMethod sessMethod methodEnvironmentTest |
+	methodEnvironmentTest := RwMethodEnvironmentTest new.
+	projectName := 'UpgradeRepairShadowedGone' , envId printString.
+	packageName := projectName
+		,
+			(envId = 0
+				ifTrue: [ '-Core' ]
+				ifFalse: [ '-Env1' ]).
+	self _loadAuditProjectNamed: projectName.
+	[ 
+	theClass := Rowan globalNamed: projectName , 'Base'.
+	oldMethod := theClass compiledMethodAt: #'one' environmentId: envId.
+	loadedMethod := oldMethod origin.
+	theClass _removeUnPackagedSelector: 'one' environmentId: envId.
+	[ 
+	sessMethod := methodEnvironmentTest
+		_addSessionMethod: 'one ^11'
+		to: theClass
+		environmentId: envId.
+	self
+		assert:
+			(self
+				_errorTextOf: [ 
+					UpgradeRowanV3 new
+						repairMissingLoadedMethod: theClass name asString , ' >> one'
+						inClassNamed: theClass name asString
+						isMeta: false
+						inPackageNamed: packageName
+						environmentId: envId ])
+		equals:
+			'  Could not repair missing loaded method: ' , theClass name asString
+				, '>>one (the method of method environment ' , envId printString
+				, ' is a session method of the GsPackage '
+				, (methodEnvironmentTest _sessionMethodPackageOf: theClass) name asString printString
+				, ', which shadows no persistent method of the loaded method of package '
+				, packageName , ')'.
+	self
+		assert: sessMethod rowanPackageName equals: Rowan unpackagedName;
+		assert: loadedMethod handle identical: oldMethod;
+		assert: oldMethod origin identical: loadedMethod;
+		assert: ((theClass persistentMethodDictForEnv: envId) includesKey: #'one') not ]
+		ensure: [ 
+			sessMethod
+				ifNotNil: [ methodEnvironmentTest _removeSessionMethod: #'one' from: theClass environmentId: envId ] ] ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'private' }
 UpgradeRowanV3Test >> _auditDetailsOf: projectName [
 	^ RwMethodEnvironmentTest new _auditDetailsOf: projectName
 ]
@@ -449,6 +547,42 @@ UpgradeRowanV3Test >> testRepairMissingLoadedMethodSessionMethodEnv1Error [
 	(RwMethodEnvironmentTest new _sessionMethodsSupportEnvironments)
 		ifFalse: [ ^ self ].
 	self _assertRepairMissingLoadedMethodSessionMethodRefusedInEnvironment: 1
+]
+
+{ #category : 'tests' }
+UpgradeRowanV3Test >> testRepairMissingLoadedMethodShadowedBySessionMethodEnv0 [
+	"an environment-0 method shadowed by a session method gets its loaded method back, and the
+		session method does not take it"
+
+	self _assertRepairMissingLoadedMethodShadowedBySessionMethodInEnvironment: 0
+]
+
+{ #category : 'tests' }
+UpgradeRowanV3Test >> testRepairMissingLoadedMethodShadowedBySessionMethodEnv1 [
+	"an environment-1 method shadowed by a session method gets its loaded method back, and the
+		session method does not take it"
+
+	(RwMethodEnvironmentTest new _sessionMethodsSupportEnvironments)
+		ifFalse: [ ^ self ].
+	self _assertRepairMissingLoadedMethodShadowedBySessionMethodInEnvironment: 1
+]
+
+{ #category : 'tests' }
+UpgradeRowanV3Test >> testRepairMissingLoadedMethodShadowedNoPersistentMethodEnv0Error [
+	"an environment-0 session method that shadows no persistent method of the loaded method is not
+		given the loaded method by the repair"
+
+	self _assertRepairMissingLoadedMethodShadowedNoPersistentMethodRefusedInEnvironment: 0
+]
+
+{ #category : 'tests' }
+UpgradeRowanV3Test >> testRepairMissingLoadedMethodShadowedNoPersistentMethodEnv1Error [
+	"an environment-1 session method that shadows no persistent method of the loaded method is not
+		given the loaded method by the repair"
+
+	(RwMethodEnvironmentTest new _sessionMethodsSupportEnvironments)
+		ifFalse: [ ^ self ].
+	self _assertRepairMissingLoadedMethodShadowedNoPersistentMethodRefusedInEnvironment: 1
 ]
 
 { #category : 'tests' }
