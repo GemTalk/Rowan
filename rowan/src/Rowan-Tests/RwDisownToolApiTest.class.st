@@ -126,6 +126,58 @@ RwDisownToolApiTest >> testDisownClass2 [
 ]
 
 { #category : 'tests' }
+RwDisownToolApiTest >> testDisownClass3 [
+
+	"disown a class with several instance and class methods: every loaded method of the class is
+		removed with it, instance side and class side"
+
+	| packageTools projectName packageName className theClass loadedClass instanceMethods classMethods |
+	packageTools := Rowan packageTools.
+	projectName := 'DisProject'.
+	packageName := 'Disown-Core'.
+	className := 'DisownedClass'.
+
+	self
+		_loadProjectDefinition: projectName
+		packageNames: {packageName}
+		defaultSymbolDictName: self _symbolDictionaryName1
+		comment: 'project for testing package disown api'.
+
+	theClass := Object
+		rwSubclass: className
+		instVarNames: #()
+		classVars: #()
+		classInstVars: #()
+		poolDictionaries: #()
+		category: packageName
+		options: #().
+	instanceMethods := #('foo' 'bar' 'baz' 'qux')
+		collect: [ :each | theClass rwCompileMethod: each , ' ^''' , each , '''' category: 'accessing' ].
+	classMethods := #('cfoo' 'cbar' 'cbaz')
+		collect: [ :each | theClass class rwCompileMethod: each , ' ^''' , each , '''' category: 'accessing' ].
+	loadedClass := Rowan image loadedClassForClass: theClass ifAbsent: [  ].
+	self
+		assert: loadedClass loadedInstanceMethods size equals: 4;
+		assert: loadedClass loadedClassMethods size equals: 3.
+
+	packageTools disown disownClassNamed: className.
+
+	self
+		assert: theClass rowanPackageName equals: Rowan unpackagedName;
+		assert: loadedClass loadedInstanceMethods isEmpty;
+		assert: loadedClass loadedClassMethods isEmpty.
+	instanceMethods , classMethods
+		do: [ :each | self assert: each rowanPackageName equals: Rowan unpackagedName ].
+
+	packageTools adopt adoptClassNamed: className intoPackageNamed: packageName.
+
+	self assert: theClass rowanPackageName equals: packageName.
+	instanceMethods , classMethods
+		do: [ :each | self assert: each rowanPackageName equals: packageName ].
+	self assert: (theClass perform: #'cbaz') equals: 'cbaz'
+]
+
+{ #category : 'tests' }
 RwDisownToolApiTest >> testDisownExtensionMethods [
 
 	"disown extension methods in a class"
