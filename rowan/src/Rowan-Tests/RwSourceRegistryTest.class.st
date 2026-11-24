@@ -135,6 +135,17 @@ RwSourceRegistryTest >> testAnEditedMethodIsTheOnlyChange [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testARegistryKeepsItsModulesInTheDictionaryItIsGiven [
+	| dictionary registry |
+	dictionary := RcKeyValueDictionary new.
+	registry := RwSourceRegistry on: dictionary.
+
+	registry recordLoad: (self _module: self _policies).
+
+	self assert: (dictionary includesKey: 'policies')
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testCommentsAndBlankLinesBelongToTheSegmentTheyPrecede [
 	| segments |
 	segments := (self _module: self _policies) segments.
@@ -193,4 +204,18 @@ RwSourceRegistryTest >> testStatementsAreKnownByTheirPositionAmongStatements [
 	self
 		assert: (self _qualifiedNamesOf: (registry changesToLoad: (self _module: edited)))
 		equals: #('changed statement 2')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testTextIsTheSameKindOfStringAsItsSource [
+	| narrow wide lambda |
+	narrow := self _policies asUnicodeString.
+	lambda := Unicode16 new.
+	lambda add: (Character codePoint: 955).
+	wide := narrow , lambda.
+
+	self assert: (self _module: narrow) fullText class equals: narrow class.
+	self assert: (self _module: narrow) segments first ownText class equals: narrow class.
+	self assert: (self _module: wide) fullText class equals: Unicode16.
+	self assert: (self _module: wide) fullText equals: wide
 ]

@@ -30,6 +30,23 @@ RwSourceSegment >> _kind: aSymbol name: aStringOrNil parts: anArray [
 	parts := anArray
 ]
 
+{ #category : 'private' }
+RwSourceSegment >> _textSpecies [
+	"The class of the first text I hold, so text built from me is the same kind of string as the source it came from (a Unicode7 source gives Unicode7, which widens itself as wider characters are added). String when I hold no text."
+
+	^ self _textSpeciesIfNone: [ String ]
+]
+
+{ #category : 'private' }
+RwSourceSegment >> _textSpeciesIfNone: aBlock [
+	parts
+		do: [ :part |
+			(part isKindOf: RwSourceSegment)
+				ifTrue: [ (part _textSpeciesIfNone: [ nil ]) ifNotNil: [ :species | ^ species ] ]
+				ifFalse: [ ^ part species ] ].
+	^ aBlock value
+]
+
 { #category : 'writing' }
 RwSourceSegment >> _writeOn: aStream [
 	parts
@@ -51,7 +68,7 @@ RwSourceSegment >> fullText [
 	"My text, with the text of the segments nested in me"
 
 	| stream |
-	stream := WriteStream on: String new.
+	stream := WriteStream on: self _textSpecies new.
 	self _writeOn: stream.
 	^ stream contents
 ]
@@ -76,7 +93,7 @@ RwSourceSegment >> ownText [
 	"My text without the segments nested in me: a class's header and body, but not its methods"
 
 	| stream |
-	stream := WriteStream on: String new.
+	stream := WriteStream on: self _textSpecies new.
 	parts
 		do: [ :part |
 			(part isKindOf: RwSourceSegment)
