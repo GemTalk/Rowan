@@ -1,0 +1,202 @@
+"
+I am a source file as a module: the segments it is made of, in file order, and where it came from.
+
+I know nothing about any language. A format reads a file into my segments; whoever loads the module decides what loading means. My segments written in order are the file exactly.
+
+Where I came from: the path I was read from, a fingerprint of that file's contents as the loader computes it, and the commit the file was at, when it is in a repository. The project I belong to is a name; projects are inferred by whoever reads me.
+"
+Class {
+	#name : 'RwSourceModule',
+	#superclass : 'Object',
+	#instVars : [
+		'name',
+		'projectName',
+		'formatName',
+		'path',
+		'fingerprint',
+		'commitId',
+		'segments'
+	],
+	#category : 'Rowan-SourceUnits'
+}
+
+{ #category : 'private' }
+RwSourceModule class >> _changesFrom: oldSegments to: newSegments prefix: prefix into: changes [
+	| oldKeyed oldByKey newKeyed newByKey |
+	oldKeyed := self _keyed: oldSegments.
+	oldByKey := Dictionary new.
+	oldKeyed do: [ :assoc | oldByKey at: assoc key put: assoc value ].
+	newKeyed := self _keyed: newSegments.
+	newByKey := Dictionary new.
+	newKeyed do: [ :assoc | newByKey at: assoc key put: assoc value ].
+	newKeyed
+		do: [ :assoc |
+			| qualifiedName newSegment oldSegment |
+			qualifiedName := self _qualify: assoc key under: prefix.
+			newSegment := assoc value.
+			oldSegment := oldByKey at: assoc key ifAbsent: [ nil ].
+			oldSegment
+				ifNil: [
+					changes
+						add:
+							(RwSourceChange
+								kind: #'added'
+								qualifiedName: qualifiedName
+								oldText: nil
+								newText: newSegment fullText) ]
+				ifNotNil: [
+					oldSegment ownText = newSegment ownText
+						ifFalse: [
+							changes
+								add:
+									(RwSourceChange
+										kind: #'changed'
+										qualifiedName: qualifiedName
+										oldText: oldSegment fullText
+										newText: newSegment fullText) ].
+					self
+						_changesFrom: oldSegment children
+						to: newSegment children
+						prefix: qualifiedName
+						into: changes ] ].
+	oldKeyed
+		do: [ :assoc |
+			(newByKey includesKey: assoc key)
+				ifFalse: [
+					changes
+						add:
+							(RwSourceChange
+								kind: #'removed'
+								qualifiedName: (self _qualify: assoc key under: prefix)
+								oldText: assoc value fullText
+								newText: nil) ] ].
+	^ changes
+]
+
+{ #category : 'private' }
+RwSourceModule class >> _keyed: segments [
+	"key -> segment for each segment, in order. A named segment's key is its name; an unnamed one is 'statement N', counting unnamed siblings only"
+
+	| statementCount |
+	statementCount := 0.
+	^ segments
+		collect: [ :segment |
+			segment isNamed
+				ifTrue: [ segment name -> segment ]
+				ifFalse: [
+					statementCount := statementCount + 1.
+					('statement ' , statementCount printString) -> segment ] ]
+]
+
+{ #category : 'private' }
+RwSourceModule class >> _qualify: key under: prefix [
+	^ prefix isEmpty
+		ifTrue: [ key ]
+		ifFalse: [ prefix , '.' , key ]
+]
+
+{ #category : 'instance creation' }
+RwSourceModule class >> named: aString segments: aCollection [
+	^ self basicNew
+		_name: aString segments: aCollection asArray;
+		yourself
+]
+
+{ #category : 'private' }
+RwSourceModule >> _name: aString segments: anArray [
+	name := aString.
+	segments := anArray
+]
+
+{ #category : 'comparing' }
+RwSourceModule >> changesFrom: anOlderModule [
+	"What differs between anOlderModule and me, segment by segment, in my order with removals last"
+
+	^ self class
+		_changesFrom:
+			(anOlderModule
+				ifNil: [ #() ]
+				ifNotNil: [ :older | older segments ])
+		to: segments
+		prefix: ''
+		into: OrderedCollection new
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> commitId [
+	^ commitId
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> commitId: aStringOrNil [
+	commitId := aStringOrNil
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> fingerprint [
+	^ fingerprint
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> fingerprint: aString [
+	fingerprint := aString
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> formatName [
+	^ formatName
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> formatName: aString [
+	formatName := aString
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> fullText [
+	"The file I was read from, exactly"
+
+	| stream |
+	stream := WriteStream on: String new.
+	segments do: [ :segment | segment _writeOn: stream ].
+	^ stream contents
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> name [
+	^ name
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> path [
+	^ path
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> path: aString [
+	path := aString
+]
+
+{ #category : 'printing' }
+RwSourceModule >> printOn: aStream [
+	aStream
+		nextPutAll: self class name;
+		nextPutAll: '(';
+		nextPutAll: name;
+		nextPutAll: ')'
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> projectName [
+	^ projectName
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> projectName: aString [
+	projectName := aString
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> segments [
+	^ segments
+]

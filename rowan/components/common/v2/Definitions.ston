@@ -9,7 +9,8 @@ RwSimpleNestedProjectLoadComponentV2 {
 	#packageNames : [
 		'Rowan-Core-DefinitionsV2',
 		'Rowan-Definitions-Common',
-		'Rowan-DefinitionsV2'
+		'Rowan-DefinitionsV2',
+		'Rowan-SourceUnits'
 	],
 	#conditionalPackageMapSpecs : {
 		'gemstone' : {
@@ -22,6 +23,9 @@ RwSimpleNestedProjectLoadComponentV2 {
 						'symbolDictName' : 'RowanTools'
 					},
 					'Rowan-DefinitionsV2' : {
+						'symbolDictName' : 'RowanTools'
+					},
+					'Rowan-SourceUnits' : {
 						'symbolDictName' : 'RowanTools'
 					}
 				}
