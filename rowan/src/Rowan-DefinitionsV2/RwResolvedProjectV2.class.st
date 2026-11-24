@@ -118,6 +118,15 @@ RwResolvedProjectV2 >> _checkProjectDirectoryStructure [
 	^ true
 ]
 
+{ #category : 'private' }
+RwResolvedProjectV2 >> _packageFormatNamed: formatName [
+	"Rowan has always read and written any format other than tonel and topaz as filetree"
+
+	^ RwPackageFormat
+		named: formatName
+		ifAbsent: [ RwPackageFormat named: 'filetree' ]
+]
+
 { #category : 'comparing' }
 RwResolvedProjectV2 >> _projectDefinitionForCompare [
 	^ self _projectDefinition
@@ -798,9 +807,10 @@ RwResolvedProjectV2 >> export [
 RwResolvedProjectV2 >> exportClassIfChanged: tonelClassPathOrRef className: className inPackageName: packageName isExtension: isExtension packagesRoot: packagesRoot packageFormat: packageFormat packageConvention: packageConvention [
 	"Return true if the class file is rewritten"
 	| tonelClassRef visitor writerVisitorClass package classDef classStream canonicalClassString fileString |
-	writerVisitorClass := packageFormat = 'tonel'
-		ifTrue: [ RwModificationTonelWriterVisitorV2 ]
-		ifFalse: [ 
+	writerVisitorClass := (RwPackageFormat named: packageFormat ifAbsent: [ nil ])
+		ifNotNil: [ :aFormat | aFormat classFileWriterVisitorClass ].
+	writerVisitorClass
+		ifNil: [ 
 			self
 				error: 'exportClassIfChanged... is only supported for tonel format packages' ].
 	visitor := writerVisitorClass new.
@@ -873,12 +883,7 @@ RwResolvedProjectV2 >> exportPackages: diskProjectSetDefinition packagesRoot: pa
 				lf;
 				nextPutAll: '}';
 				lf ].	"write out packages"
-	writerVisitorClass := packageFormat = 'tonel'
-		ifTrue: [ RwModificationTonelWriterVisitorV2 ]
-		ifFalse: [ 
-			packageFormat = 'topaz'
-				ifTrue: [ RwGsModificationTopazPackageWriterVisitorV2 ]
-				ifFalse: [ RwModificationFiletreeWriterVisitorV2 ] ].
+	writerVisitorClass := (self _packageFormatNamed: packageFormat) writerVisitorClass.
 	projectSetDefinition := RwProjectSetDefinition new.
 	projectSetDefinition addDefinition: self.
 	projectSetModification := projectSetDefinition
@@ -1329,12 +1334,7 @@ RwResolvedProjectV2 >> readPackageNames: packageNames [
 			self packageFormat: formatFromDisk.
 			formatFromDisk ].
 	self _projectDefinition packages: Dictionary new.
-	visitorClass := format = 'tonel'
-		ifTrue: [ RwRepositoryResolvedProjectStrictTonelReaderVisitorV2 ]
-		ifFalse: [ 
-			format = 'topaz'
-				ifTrue: [ RwRepositoryResolvedProjectTopazPackageReaderVisitorV2 ]
-				ifFalse: [ RwRepositoryResolvedProjectFiletreeReaderVisitorV2 ] ].
+	visitorClass := (self _packageFormatNamed: format) readerVisitorClass.
 	^ visitorClass new
 		compileWhileReading: self compileWhileReading;
 		packageNames: packageNames;
@@ -1354,12 +1354,7 @@ RwResolvedProjectV2 >> readPackageNamesBlock: packageNamesBlock [
 			self packageFormat: formatFromDisk.
 			formatFromDisk ].
 	self _projectDefinition packages: Dictionary new.
-	visitorClass := format = 'tonel'
-		ifTrue: [ RwRepositoryResolvedProjectStrictTonelReaderVisitorV2 ]
-		ifFalse: [ 
-			format = 'topaz'
-				ifTrue: [ RwRepositoryResolvedProjectTopazPackageReaderVisitorV2 ]
-				ifFalse: [ RwRepositoryResolvedProjectFiletreeReaderVisitorV2 ] ].
+	visitorClass := (self _packageFormatNamed: format) readerVisitorClass.
 	^ visitorClass new
 		compileWhileReading: self compileWhileReading;
 		packageNamesBlock: packageNamesBlock;

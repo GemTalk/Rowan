@@ -242,12 +242,8 @@ RwProjectSpecificationV2 >> packageFormat [
 
 { #category : 'accessing' }
 RwProjectSpecificationV2 >> packageFormat: aString [
-	(#('tonel' 'filetree' 'topaz') includes: aString)
-		ifFalse: [ 
-			self
-				error:
-					'Unknown package format ' , aString printString
-						, '. Should be one of: tonel, or filetree' ].
+	"answers the format, or signals an error naming the formats that are loaded"
+	RwPackageFormat named: aString.
 	packageFormat := aString
 ]
 
