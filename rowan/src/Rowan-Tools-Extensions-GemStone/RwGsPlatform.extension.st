@@ -29,3 +29,10 @@ RwGsPlatform >> projectTools [
 
 	^RwProjectTool
 ]
+
+{ #category : '*rowan-tools-extensions-gemstone' }
+RwGsPlatform >> sourceUnits [
+	"Answer the class that makes source modules, segments and source registries"
+
+	^ RwSourceUnits
+]

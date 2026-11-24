@@ -239,6 +239,13 @@ Rowan class >> serviceClass [
 ]
 
 { #category : 'public' }
+Rowan class >> sourceUnits [
+	"The class that makes source modules, their segments, and the registry that records which are loaded (RwSourceUnits). Reached through me so a loader running as a user whose symbol list does not include Rowan's tools can name them."
+
+	^ self platform sourceUnits
+]
+
+{ #category : 'public' }
 Rowan class >> unpackagedName [
 	"Answer the name used for projects and packages that are not in a package ... unpackaged projects and packages are where pacakge things go by default."
 

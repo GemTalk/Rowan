@@ -195,6 +195,20 @@ RwSourceRegistryTest >> testModulesAreFoundByProject [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testRowanMakesSourceUnitsForLoadersThatCannotNameThem [
+	| units registry module |
+	units := Rowan sourceUnits.
+
+	module := units
+		moduleNamed: 'policies'
+		segments: {(units segmentKind: #'statement' name: nil parts: #('x = 1'))}.
+	registry := units registryOn: Dictionary new.
+	registry recordLoad: module.
+
+	self assert: (registry loadedModuleNamed: 'policies' ifAbsent: [ nil ]) module fullText equals: 'x = 1'
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testStatementsAreKnownByTheirPositionAmongStatements [
 	| registry edited |
 	registry := RwSourceRegistry new.
