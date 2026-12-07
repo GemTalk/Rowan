@@ -95,6 +95,25 @@ RwSourceModule class >> _qualify: key under: prefix [
 		ifFalse: [ prefix , '.' , key ]
 ]
 
+{ #category : 'private' }
+RwSourceModule class >> _segmentNamed: aQualifiedName in: someSegments prefix: prefix ifAbsent: absentBlock [
+	(self _keyed: someSegments)
+		do: [ :assoc |
+			| qualifiedName |
+			qualifiedName := self _qualify: assoc key under: prefix.
+			qualifiedName = aQualifiedName
+				ifTrue: [ ^ assoc value ].
+			(aQualifiedName size > qualifiedName size
+				and: [ (aQualifiedName copyFrom: 1 to: qualifiedName size + 1) = (qualifiedName , '.') ])
+				ifTrue: [
+					^ self
+						_segmentNamed: aQualifiedName
+						in: assoc value children
+						prefix: qualifiedName
+						ifAbsent: absentBlock ] ].
+	^ absentBlock value
+]
+
 { #category : 'instance creation' }
 RwSourceModule class >> named: aString segments: aCollection [
 	^ self basicNew
@@ -198,6 +217,17 @@ RwSourceModule >> projectName [
 { #category : 'accessing' }
 RwSourceModule >> projectName: aString [
 	projectName := aString
+]
+
+{ #category : 'accessing' }
+RwSourceModule >> segmentNamed: aQualifiedName ifAbsent: absentBlock [
+	"The segment at aQualifiedName, its path from the top of the module as a change names it (Policy.renew, statement 3)"
+
+	^ self class
+		_segmentNamed: aQualifiedName asString
+		in: segments
+		prefix: ''
+		ifAbsent: absentBlock
 ]
 
 { #category : 'accessing' }
