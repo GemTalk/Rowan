@@ -59,6 +59,11 @@ RwSourceRegistryTest >> _replace: old with: new in: aString [
 		, (aString copyFrom: index + old size to: aString size)
 ]
 
+{ #category : 'private' }
+RwSourceRegistryTest >> _segmentText: aQualifiedName [
+	^ ((self _module: self _policies) segmentNamed: aQualifiedName ifAbsent: [ self error: 'no ' , aQualifiedName ]) fullText
+]
+
 { #category : 'tests' }
 RwSourceRegistryTest >> testAClassHeaderChangeIsAChangeToTheClassAlone [
 	| registry edited |
@@ -84,6 +89,57 @@ RwSourceRegistryTest >> testAddedAndRemovedSegmentsAreNamed [
 	self
 		assert: (self _qualifiedNamesOf: (registry changesToLoad: (self _module: edited)))
 		equals: #('added Policy.lapse' 'removed Policy.cancel')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testADefinitionEditedBackToItsLoadedTextIsNoLongerAnEdit [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: self _policies).
+
+	registry markEdited: 'price' in: 'policies' text: 'def price' , (String with: Character lf) , '  return RATE * 13'.
+	registry markEdited: 'price' in: 'policies' text: (self _segmentText: 'price').
+
+	self assert: (registry editsIn: 'policies') isEmpty.
+	self assert: registry dirtyModules isEmpty
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testADefinitionIsFoundByItsPath [
+	| module |
+	module := self _module: self _policies.
+
+	self assert: ((module segmentNamed: 'Policy.renew' ifAbsent: [ nil ]) fullText includesString: 'return price()').
+	self assert: ((module segmentNamed: 'statement 2' ifAbsent: [ nil ]) fullText includesString: 'RATE = 3').
+	self assert: (module segmentNamed: 'Policy' ifAbsent: [ nil ]) name equals: 'Policy'.
+	self assert: (module segmentNamed: 'Policy.lapse' ifAbsent: [ nil ]) isNil.
+	self assert: (module segmentNamed: 'Pol' ifAbsent: [ nil ]) isNil
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testADefinitionRemovedInTheImageIsARemoval [
+	| registry edits |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: self _policies).
+
+	registry markRemoved: 'Policy.cancel' in: 'policies'.
+
+	edits := registry editsIn: 'policies'.
+	self assert: (self _qualifiedNamesOf: edits) equals: #('removed Policy.cancel').
+	self assert: edits first oldText equals: (self _segmentText: 'Policy.cancel').
+	self assert: edits first newText isNil
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testADefinitionTheImageAddedAndThenRemovedLeavesNoEdit [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: self _policies).
+
+	registry markEdited: 'Policy.lapse' in: 'policies' text: '  def lapse'.
+	registry markRemoved: 'Policy.lapse' in: 'policies'.
+
+	self assert: (registry editsIn: 'policies') isEmpty
 ]
 
 { #category : 'tests' }
@@ -135,6 +191,43 @@ RwSourceRegistryTest >> testAnEditedMethodIsTheOnlyChange [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testAnEditIsComparedAsTextWhateverKindOfStringItIs [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: self _policies).
+
+	registry markEdited: 'price' in: 'policies' text: (self _segmentText: 'price') asUnicodeString.
+
+	self assert: (registry editsIn: 'policies') isEmpty
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAnEditOfADefinitionTheModuleDoesNotHaveIsAnAddition [
+	| registry edits |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: self _policies).
+
+	registry markEdited: 'Policy.lapse' in: 'policies' text: '  def lapse'.
+
+	edits := registry editsIn: 'policies'.
+	self assert: (self _qualifiedNamesOf: edits) equals: #('added Policy.lapse').
+	self assert: edits first oldText isNil
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAnEditWhoseTextIsUnknownIsStillAChange [
+	| registry edits |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: self _policies).
+
+	registry markEdited: 'price' in: 'policies' text: nil.
+
+	edits := registry editsIn: 'policies'.
+	self assert: (self _qualifiedNamesOf: edits) equals: #('changed price').
+	self assert: edits first newText isNil
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testARegistryKeepsItsModulesInTheDictionaryItIsGiven [
 	| dictionary registry |
 	dictionary := RcKeyValueDictionary new.
@@ -157,6 +250,34 @@ RwSourceRegistryTest >> testCommentsAndBlankLinesBelongToTheSegmentTheyPrecede [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testEditsInTheImageNameEachDefinitionOnce [
+	| registry edits renewed |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: self _policies).
+	renewed := self _replace: 'return price()' with: 'return price() + 1' in: (self _segmentText: 'Policy.renew').
+
+	registry markEdited: 'Policy.renew' in: 'policies' text: 'first try'.
+	registry markEdited: 'price' in: 'policies' text: nil.
+	registry markEdited: 'Policy.renew' in: 'policies' text: renewed.
+
+	edits := registry editsIn: 'policies'.
+	self assert: (self _qualifiedNamesOf: edits) equals: #('changed price' 'changed Policy.renew').
+	self assert: edits last oldText equals: (self _segmentText: 'Policy.renew').
+	self assert: edits last newText equals: renewed.
+	self assert: (registry dirtyModules collect: [ :loaded | loaded name ]) asArray equals: #('policies')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testEditsOfAModuleThatIsNotLoadedAreRefused [
+	| registry |
+	registry := RwSourceRegistry new.
+
+	self should: [ registry markEdited: 'price' in: 'policies' text: 'x' ] raise: Error.
+	self should: [ registry markRemoved: 'price' in: 'policies' ] raise: Error.
+	self should: [ registry editsIn: 'policies' ] raise: Error
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testForgettingAModuleLeavesItUnloaded [
 	| registry |
 	registry := RwSourceRegistry new.
@@ -166,6 +287,19 @@ RwSourceRegistryTest >> testForgettingAModuleLeavesItUnloaded [
 
 	self assert: registry loadedModules isEmpty.
 	self assert: (registry loadedModuleNamed: 'policies' ifAbsent: [ nil ]) isNil
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testLoadingAModuleAgainForgetsItsEdits [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: self _policies).
+	registry markEdited: 'price' in: 'policies' text: nil.
+
+	registry recordLoad: (self _module: self _policies).
+
+	self assert: (registry editsIn: 'policies') isEmpty.
+	self assert: registry dirtyModules isEmpty
 ]
 
 { #category : 'tests' }

@@ -3,7 +3,7 @@ I record which source modules are loaded, as they were loaded, and which have ch
 
 Whoever loads source modules keeps me where its own registries are, and reports every load to me, whatever path the load took. That is the whole contract: if a load is not reported, I describe an image that does not exist. I am persistent, so the loader commits me with the load.
 
-What I answer: what is loaded, what is dirty, and what loading a new version of a module would change. Module names are keys as Strings, whatever kind of string the loader passes, so names read from Unicode source compare in Unicode comparison mode.
+What I answer: what is loaded, what is dirty and which definitions were edited in the image, and what loading a new version of a module would change. Module names are keys as Strings, whatever kind of string the loader passes, so names read from Unicode source compare in Unicode comparison mode.
 "
 Class {
 	#name : 'RwSourceRegistry',
@@ -29,6 +29,13 @@ RwSourceRegistry class >> on: anEmptyDictionary [
 ]
 
 { #category : 'private' }
+RwSourceRegistry >> _loaded: aModuleName [
+	^ modules
+		at: aModuleName asString
+		ifAbsent: [ self error: 'No source module named ' , aModuleName printString , ' is loaded' ]
+]
+
+{ #category : 'private' }
 RwSourceRegistry >> _modules: aDictionary [
 	modules := aDictionary
 ]
@@ -46,6 +53,13 @@ RwSourceRegistry >> changesToLoad: aSourceModule [
 { #category : 'querying' }
 RwSourceRegistry >> dirtyModules [
 	^ self loadedModules select: [ :loaded | loaded isDirty ]
+]
+
+{ #category : 'querying' }
+RwSourceRegistry >> editsIn: aModuleName [
+	"How the image differs from the module as loaded, definition by definition (RwLoadedSourceModule >> edits)"
+
+	^ (self _loaded: aModuleName) edits
 ]
 
 { #category : 'loading' }
@@ -69,12 +83,23 @@ RwSourceRegistry >> loadedModules [
 
 { #category : 'loading' }
 RwSourceRegistry >> markDirty: aModuleName [
-	"The module has changed in the image other than by loading it"
+	"The module has changed in the image other than by loading it, in a way the loader cannot pin to a definition"
 
-	(modules
-		at: aModuleName asString
-		ifAbsent: [ ^ self error: 'No source module named ' , aModuleName printString , ' is loaded' ])
-		markDirty
+	(self _loaded: aModuleName) markDirty
+]
+
+{ #category : 'loading' }
+RwSourceRegistry >> markEdited: aQualifiedName in: aModuleName text: aStringOrNil [
+	"A definition of the module was changed or added in the image other than by loading it, and is now aStringOrNil (nil when the loader cannot say)"
+
+	(self _loaded: aModuleName) markEdited: aQualifiedName text: aStringOrNil
+]
+
+{ #category : 'loading' }
+RwSourceRegistry >> markRemoved: aQualifiedName in: aModuleName [
+	"A definition of the module was removed from the image other than by loading it"
+
+	(self _loaded: aModuleName) markRemoved: aQualifiedName
 ]
 
 { #category : 'querying' }
