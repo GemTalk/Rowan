@@ -208,6 +208,12 @@ RwRepositoryResolvedProjectTonelReaderVisitorV2 >> readClassesFor: packageName p
 	currentPackageDefinition := currentProjectDefinition
 		packageNamed: packageName
 		ifAbsent: [ currentProjectDefinition addRawPackageNamed: packageName ].
+	(packageRoot / 'package' , 'st') exists
+		ifTrue: [ 
+			(self _readObjectFrom: packageRoot / 'package' , 'st')
+				keysAndValuesDo: [ :key :value | 
+					key asSymbol == #'name'
+						ifFalse: [ currentPackageDefinition propertyAt: key put: value ] ] ].
 	classExtensionFileExtensions := self classExtensionFileExtensions.
 	classFileExtensions := self classFileExtensions.
 	traitFileExtensions := self traitFileExtensions.

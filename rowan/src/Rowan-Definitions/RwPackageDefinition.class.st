@@ -574,6 +574,22 @@ RwPackageDefinition >> renameTo: newPackageName packageConvention: thePackageCon
 ]
 
 { #category : 'accessing' }
+RwPackageDefinition >> requires [
+	"Answer the names of the packages of my project that I require; empty when I name none"
+
+	^ self propertyAt: #'requires' ifAbsent: [ #() ]
+]
+
+{ #category : 'accessing' }
+RwPackageDefinition >> requires: anArray [
+	"An empty array removes the property, so a package that requires nothing writes no requires"
+
+	anArray isEmpty
+		ifTrue: [ ^ self removeProperty: #'requires' ].
+	self propertyAt: #'requires' put: anArray
+]
+
+{ #category : 'accessing' }
 RwPackageDefinition >> traitDefinitionNamed: traitName [
 
 	^ self traitDefinitionNamed: traitName ifAbsent: [ self error: 'No trait definition found with the name ', traitName printString ]

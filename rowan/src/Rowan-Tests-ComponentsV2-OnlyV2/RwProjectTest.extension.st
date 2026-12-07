@@ -1,6 +1,31 @@
 Extension { #name : 'RwProjectTest' }
 
 { #category : '*rowan-tests-componentsv2-onlyv2' }
+RwProjectTest >> _packageFileNamed: packageName in: resolvedProject [
+	^ resolvedProject packagesRoot / packageName / 'package.st'
+]
+
+{ #category : '*rowan-tests-componentsv2-onlyv2' }
+RwProjectTest >> _packageRequiresProject [
+	"A written project whose Core package requires the Tests package"
+
+	| resolvedProject |
+	resolvedProject := self _simpleCreateResolvedProjectForRepoType: #'disk'.
+	(resolvedProject packageNamed: resolvedProject name , '-Core')
+		requires: {(resolvedProject name , '-Tests')}.
+	resolvedProject write.
+	^ resolvedProject
+]
+
+{ #category : '*rowan-tests-componentsv2-onlyv2' }
+RwProjectTest >> _readProjectFrom: resolvedProject [
+	^ (Rowan
+		projectFromUrl:
+			'file:' , (resolvedProject specsRoot / resolvedProject name , 'ston') pathString
+		projectsHome: resolvedProject projectsHome) _concreteProject
+]
+
+{ #category : '*rowan-tests-componentsv2-onlyv2' }
 RwProjectTest >> _simpleCreateDefinedProjectForRepoType: repoType [
 	| projectName componentName1 packageName1 className1 componentName2 packageName2 className2 definedProject projectsHome |
 	projectName := 'ExampleProject'.
@@ -168,6 +193,63 @@ RwProjectTest >> test_issue428_loaded_on_disk [
 "test existsOnDisk"
 
 	self assert: (RwProject newNamed: projectName) existsOnDisk.
+]
+
+{ #category : '*rowan-tests-componentsv2-onlyv2' }
+RwProjectTest >> testPackageRequiresRoundTrip [
+	| resolvedProject packageName otherName packageFile |
+	resolvedProject := self _packageRequiresProject.
+	packageName := resolvedProject name , '-Core'.
+	otherName := resolvedProject name , '-Tests'.
+	packageFile := self _packageFileNamed: packageName in: resolvedProject.
+	self assert: (packageFile contents includesString: '#requires').
+	self
+		assert:
+			((self _readProjectFrom: resolvedProject) packageNamed: packageName) requires
+		equals: {otherName}
+]
+
+{ #category : '*rowan-tests-componentsv2-onlyv2' }
+RwProjectTest >> testPackageRequiresSurvivesLoad [
+	| resolvedProject packageName readProject loadedDefinition modifiedKeys |
+	resolvedProject := self _packageRequiresProject.
+	packageName := resolvedProject name , '-Core'.
+	(Rowan image loadedProjectNamed: resolvedProject name ifAbsent: [  ])
+		ifNotNil: [ :lp | Rowan image _removeLoadedProject: lp ].
+	readProject := self _readProjectFrom: resolvedProject.
+	self handleConfirmationDuring: [ readProject load ].
+	loadedDefinition := (Rowan projectNamed: resolvedProject name) asDefinition.
+	self
+		assert: (loadedDefinition packageNamed: packageName) requires
+		equals: {(resolvedProject name , '-Tests')}.
+	"reading the project again finds no difference in requires. The symbol dictionary is the loaded
+		definitions' own, never written to disk, so it differs and is not what is checked here"
+	modifiedKeys := Set new.
+	((Rowan projectTools readV2 readProjectSetForProject: readProject)
+		compareAgainstBase:
+			(RwProjectSetDefinition new
+				addProject: loadedDefinition;
+				yourself))
+		classesModificationAndPackageModificationAndProjectModificationDo: [ :classesModification :packageModification | 
+			modifiedKeys
+				addAll: packageModification propertiesModification elementsModified keys ].
+	self deny: (modifiedKeys includes: #'requires')
+]
+
+{ #category : '*rowan-tests-componentsv2-onlyv2' }
+RwProjectTest >> testPackageWithoutRequiresWritesUnchanged [
+	| resolvedProject readProject |
+	resolvedProject := self _simpleCreateResolvedProjectForRepoType: #'disk'.
+	resolvedProject write.
+	resolvedProject packageNames
+		do: [ :packageName | 
+			self
+				deny:
+					((self _packageFileNamed: packageName in: resolvedProject) contents
+						includesString: 'requires') ].
+	readProject := self _readProjectFrom: resolvedProject.
+	readProject packageNames
+		do: [ :packageName | self assert: (readProject packageNamed: packageName) requires equals: #() ]
 ]
 
 { #category : '*rowan-tests-componentsv2-onlyv2' }
