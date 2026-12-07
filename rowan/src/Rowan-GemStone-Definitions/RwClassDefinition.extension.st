@@ -171,3 +171,23 @@ RwClassDefinition >> gs_symbolDictionary: aSymbolDictionaryName [
 		put: aSymbolDictionaryName asString
 
 ]
+
+{ #category : '*rowan-gemstone-definitions' }
+RwClassDefinition >> initializeAfter [
+	"The names of the classes whose class-side initializers must run before this class's; empty when
+		there are none."
+
+	^ self properties at: #'initializeafter' ifAbsent: [ #() ]
+]
+
+{ #category : '*rowan-gemstone-definitions' }
+RwClassDefinition >> initializeAfter: anArrayOfClassNames [
+	"An empty array removes the property."
+
+	anArrayOfClassNames isEmpty
+		ifTrue: [ self properties removeKey: #'initializeafter' ifAbsent: [  ] ]
+		ifFalse: [ 
+			self properties
+				at: #'initializeafter'
+				put: (anArrayOfClassNames collect: [ :each | each asString ]) asArray ]
+]

@@ -163,6 +163,9 @@ RwModificationTonelWriterVisitorV2 >> _typeClassDefinitionOf: aClassDefinition [
 
 	(aClassDefinition gs_superclassDictionary)
 		ifNotNil: [:dictName | definition at: #'gs_superclassDictionary' put: dictName asString ].
+
+	(aClassDefinition initializeAfter)
+		ifNotEmpty: [:initializeAfter | definition at: #'initializeAfter' put: initializeAfter ].
 		
 	definition 		
 		at: #category put: aClassDefinition category.
