@@ -21,6 +21,32 @@ RwGemStoneVersionNumberTestCase >> testAlphaNumericVersion1 [
 
 ]
 
+{ #category : 'test alpha/numeric version numbers' }
+RwGemStoneVersionNumberTestCase >> testAlphaNumericVersion2 [
+
+	"GemStone alpha releases report versions like '4.0.0.a4'"
+
+	| alpha |
+	alpha := self versionClass fromString: '4.0.0.a4'.
+	self assert: alpha printString equals: '4.0.0-a4'.
+	self assert: alpha = (self versionClass fromString: '4.0.0.a4').
+	self assert: alpha < (self versionClass fromString: '4.0.0').
+	self assert: (self versionClass fromString: '4.0.0.a3') < alpha.
+	self assert: (self versionClass fromString: '3.7.6') < alpha
+
+]
+
+{ #category : 'test alpha/numeric version numbers' }
+RwGemStoneVersionNumberTestCase >> testAlphaNumericVersion3 [
+
+	"A field must be all digits, or alphanumeric starting with a letter"
+
+	self should: [ self versionClass fromString: '3[2-6' ] raise: Error.
+	self should: [ self versionClass fromString: '4.0.0-a4' ] raise: Error.
+	self should: [ self versionClass fromString: '4.0.a-4' ] raise: Error
+
+]
+
 { #category : 'test approximately greater than' }
 RwGemStoneVersionNumberTestCase >> testApproxVersion01 [
 

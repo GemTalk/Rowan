@@ -12,16 +12,27 @@ Class {
 
 { #category : 'instance creation' }
 RwGemStoneVersionNumber class >> fromString: aString [
-  | inst components |
-  components := OrderedCollection new.
-  (aString substrings: '.')
-    do: [ :subString |  | part |
-      part := [ subString asInteger ] on: Error do:[:ex | ex return: subString ].
-      components add: part .
-  ].
-  inst := self new: components size.
-  1 to: components size do: [ :i | inst at: i put: (components at: i) ].
-  ^ inst
+	"A field is either all digits, or an alphanumeric tag starting with a letter (the 'a4' in '4.0.0.a4')"
+
+	| new components |
+	components := OrderedCollection new.
+	(aString substrings: '.')
+		do: [ :subString |
+			(subString first isLetter
+				and: [ (subString detect: [ :each | each isAlphaNumeric not ] ifNone: [ nil ]) isNil ])
+				ifTrue: [ components add: subString ]
+				ifFalse: [
+					subString
+						do: [ :each |
+							each isDigit
+								ifFalse: [
+									self
+										error:
+											'Encountered a non-digit character ', each printString, ' in a numeric version number field' ] ].
+					components add: subString asInteger ] ].
+	new := self new: components size.
+	1 to: components size do: [ :i | new at: i put: (components at: i) ].
+	^ new
 ]
 
 { #category : 'comparing' }
