@@ -64,14 +64,15 @@ RwToySourceFormat class >> _isTrivia: line [
 { #category : 'private' }
 RwToySourceFormat class >> _join: lines [
 	| stream |
-	stream := WriteStream on: String new.
+	stream := WriteStream on: (lines isEmpty ifTrue: [ String new ] ifFalse: [ lines first species new ]).
 	lines do: [ :line | stream nextPutAll: line ].
 	^ stream contents
 ]
 
 { #category : 'private' }
 RwToySourceFormat class >> _line: line begins: prefix [
-	^ line size >= prefix size and: [ (line copyFrom: 1 to: prefix size) = prefix ]
+	"compared as Strings: in Unicode comparison mode a Unicode7 line cannot be compared with a String prefix"
+	^ line size >= prefix size and: [ (line copyFrom: 1 to: prefix size) asString = prefix asString ]
 ]
 
 { #category : 'private' }
@@ -86,7 +87,7 @@ RwToySourceFormat class >> _linesOf: aString [
 			| line |
 			line := stream upTo: Character lf.
 			(stream atEnd and: [ aString last ~= Character lf ])
-				ifFalse: [ line := line , (String with: Character lf) ].
+				ifFalse: [ line := line copyWith: Character lf ].
 			lines add: line ].
 	^ lines
 ]

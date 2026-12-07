@@ -75,14 +75,14 @@ RwSourceModule class >> _changesFrom: oldSegments to: newSegments prefix: prefix
 
 { #category : 'private' }
 RwSourceModule class >> _keyed: segments [
-	"key -> segment for each segment, in order. A named segment's key is its name; an unnamed one is 'statement N', counting unnamed siblings only"
+	"key -> segment for each segment, in order. A named segment's key is its name; an unnamed one is 'statement N', counting unnamed siblings only. Keys are Strings, so a name read from Unicode source compares with them in Unicode comparison mode"
 
 	| statementCount |
 	statementCount := 0.
 	^ segments
 		collect: [ :segment |
 			segment isNamed
-				ifTrue: [ segment name -> segment ]
+				ifTrue: [ segment name asString -> segment ]
 				ifFalse: [
 					statementCount := statementCount + 1.
 					('statement ' , statementCount printString) -> segment ] ]
@@ -157,7 +157,11 @@ RwSourceModule >> fullText [
 	"The file I was read from, exactly"
 
 	| stream |
-	stream := WriteStream on: String new.
+	stream := WriteStream
+		on:
+			(segments isEmpty
+				ifTrue: [ String new ]
+				ifFalse: [ segments first _textSpecies new ]).
 	segments do: [ :segment | segment _writeOn: stream ].
 	^ stream contents
 ]
