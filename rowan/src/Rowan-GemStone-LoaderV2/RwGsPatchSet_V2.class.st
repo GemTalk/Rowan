@@ -54,6 +54,178 @@ RwGsPatchSet_V2 class >> _anyElementOf: aCollection ifEmpty: aBlock [
 ]
 
 { #category : 'private - method initialization order' }
+RwGsPatchSet_V2 class >> _classesReferredToByInitializer: aMethodPatch [
+	"Answer the classes referred to from aMethodPatch's method, or from any class-side method it sends
+		to self, transitively. GsNMethod>>literals answers the literals of the method and of its inner
+		blocks, selector pools included. A reference to a class is the class itself or an association
+		whose value is the class. A send to self is approximated as a selector in the pool that the
+		metaclass itself defines."
+
+	| metaclass environmentId toVisit visited classes |
+	metaclass := aMethodPatch behavior.
+	environmentId := aMethodPatch methodEnvironmentId.
+	classes := IdentitySet new.
+	visited := IdentitySet new.
+	toVisit := OrderedCollection with: aMethodPatch compiledMethod.
+	[ toVisit isEmpty ]
+		whileFalse: [ 
+			| method |
+			method := toVisit removeFirst.
+			(visited includes: method)
+				ifFalse: [ 
+					visited add: method.
+					method literals
+						do: [ :literal | 
+							literal isBehavior
+								ifTrue: [ classes add: literal ]
+								ifFalse: [ 
+									((literal isKindOf: Association) and: [ literal value isBehavior ])
+										ifTrue: [ classes add: literal value ].
+									literal isSymbol
+										ifTrue: [ 
+											(metaclass compiledMethodAt: literal environmentId: environmentId otherwise: nil)
+												ifNotNil: [ :sentMethod | toVisit add: sentMethod ] ] ] ] ] ].
+	^ classes
+]
+
+{ #category : 'private - method initialization order' }
+RwGsPatchSet_V2 class >> _cyclesIn: predecessors [
+	"Answer the strongly connected components of more than one node in the graph where node i has an
+		edge to each node in (predecessors at: i), each as an Array of node indices in ascending order
+		(Tarjan's algorithm)."
+
+	| count indices lowLinks stack onStack cycles visit |
+	count := 0.
+	indices := Array new: predecessors size.
+	lowLinks := Array new: predecessors size.
+	stack := OrderedCollection new.
+	onStack := IdentitySet new.
+	cycles := OrderedCollection new.
+	visit := nil.
+	visit := [ :v | 
+	count := count + 1.
+	indices at: v put: count.
+	lowLinks at: v put: count.
+	stack addLast: v.
+	onStack add: v.
+	(predecessors at: v) asSortedCollection
+		do: [ :w | 
+			(indices at: w) isNil
+				ifTrue: [ 
+					visit value: w.
+					lowLinks at: v put: ((lowLinks at: v) min: (lowLinks at: w)) ]
+				ifFalse: [ 
+					(onStack includes: w)
+						ifTrue: [ lowLinks at: v put: ((lowLinks at: v) min: (indices at: w)) ] ] ].
+	(lowLinks at: v) = (indices at: v)
+		ifTrue: [ 
+			| component w |
+			component := SortedCollection new.
+			[ 
+			w := stack removeLast.
+			onStack remove: w.
+			component add: w.
+			w = v ] whileFalse.
+			component size > 1
+				ifTrue: [ cycles add: component asArray ] ] ].
+	1 to: predecessors size do: [ :v | (indices at: v) isNil ifTrue: [ visit value: v ] ].
+	^ cycles asArray
+]
+
+{ #category : 'private - method initialization order' }
+RwGsPatchSet_V2 class >> _declaredInitializeAfterOf: aMethodPatch [
+	"Answer the names of the classes whose initializers aMethodPatch's class declares must run first."
+
+	| definition |
+	definition := aMethodPatch classDefinition.
+	(definition isNil or: [ definition isClassExtension ])
+		ifTrue: [ ^ #() ].
+	^ definition initializeAfter
+]
+
+{ #category : 'private - method initialization order' }
+RwGsPatchSet_V2 class >> _firmPredecessorsOf: patches [
+	"Answer, for each of patches, the indices of the patches whose initializers must run before its own
+		because their class is one of its class's superclasses or is named in its class's initializeAfter."
+
+	| indexOfClass indicesOfName |
+	indexOfClass := IdentityKeyValueDictionary new.
+	indicesOfName := Dictionary new.
+	1 to: patches size do: [ :i | 
+		| aClass |
+		aClass := (patches at: i) behavior thisClass.
+		indexOfClass at: aClass put: i.
+		(indicesOfName at: aClass name asString ifAbsentPut: [ OrderedCollection new ]) add: i ].
+	^ (1 to: patches size)
+		collect: [ :i | 
+			| predecessors superclass |
+			predecessors := IdentitySet new.
+			superclass := (patches at: i) behavior thisClass superclass.
+			[ superclass isNil ]
+				whileFalse: [ 
+					(indexOfClass at: superclass ifAbsent: [  ])
+						ifNotNil: [ :index | predecessors add: index ].
+					superclass := superclass superclass ].
+			(self _declaredInitializeAfterOf: (patches at: i))
+				do: [ :className | predecessors addAll: (indicesOfName at: className ifAbsent: [ #() ]) ].
+			predecessors remove: i ifAbsent: [  ].
+			predecessors ]
+]
+
+{ #category : 'private - method initialization order' }
+RwGsPatchSet_V2 class >> _inferredPredecessorsOf: patches [
+	"Answer, for each of patches, the indices of the patches whose class its initializer refers to (see
+		_classesReferredToByInitializer:)."
+
+	| indexOfClass |
+	indexOfClass := IdentityKeyValueDictionary new.
+	1 to: patches size do: [ :i | indexOfClass at: (patches at: i) behavior thisClass put: i ].
+	^ (1 to: patches size)
+		collect: [ :i | 
+			| predecessors |
+			predecessors := IdentitySet new.
+			(self _classesReferredToByInitializer: (patches at: i))
+				do: [ :aClass | 
+					(indexOfClass at: aClass ifAbsent: [  ])
+						ifNotNil: [ :index | predecessors add: index ] ].
+			predecessors remove: i ifAbsent: [  ].
+			predecessors ]
+]
+
+{ #category : 'private - method initialization order' }
+RwGsPatchSet_V2 class >> _methodPatchesAlphabetically: methodPatches [
+	"Answer one patch per class (the last of methodPatches for that class), ordered by class name and,
+		between classes of the same name, by position in methodPatches."
+
+	| patchMap |
+	patchMap := IdentityKeyValueDictionary new.
+	methodPatches
+		do: [ :methodPatch | patchMap at: methodPatch behavior thisClass put: methodPatch ].
+	^ (patchMap values
+		asSortedCollection: [ :a :b | 
+			| nameA nameB |
+			nameA := a behavior thisClass name asString.
+			nameB := b behavior thisClass name asString.
+			nameA < nameB
+				or: [ 
+					(nameB < nameA) not
+						and: [ (methodPatches indexOf: a) <= (methodPatches indexOf: b) ] ] ])
+		asArray
+]
+
+{ #category : 'private - method initialization order' }
+RwGsPatchSet_V2 class >> _namesOf: indices in: patches [
+	"Answer the names of the classes of the patches at indices, separated by commas."
+
+	| stream |
+	stream := WriteStream on: String new.
+	indices
+		do: [ :i | stream nextPutAll: (patches at: i) behavior thisClass name asString ]
+		separatedBy: [ stream nextPutAll: ', ' ].
+	^ stream contents
+]
+
+{ #category : 'private - method initialization order' }
 RwGsPatchSet_V2 class >> _orderBySuperclass: aClass from: toBeOrdered into: order ignoring: processed [
   "Private. Add to 'order', superclasses first, aClass and any of its superclasses 
 	that appear in 'toBeOrdered' but do not appear in 'processed'.
@@ -75,6 +247,31 @@ RwGsPatchSet_V2 class >> _orderBySuperclass: aClass from: toBeOrdered into: orde
       toBeOrdered remove: aClass.
       order add: aClass ]
 
+]
+
+{ #category : 'private - method initialization order' }
+RwGsPatchSet_V2 class >> _topologicalOrderOf: predecessors [
+	"Answer the node indices of an acyclic graph, each after all of its predecessors; of the nodes ready
+		at each step, the lowest index comes first."
+
+	| remaining successors ready order |
+	remaining := predecessors collect: [ :each | each size ].
+	successors := predecessors collect: [ :each | OrderedCollection new ].
+	1 to: predecessors size do: [ :i | (predecessors at: i) do: [ :j | (successors at: j) add: i ] ].
+	ready := SortedCollection new.
+	1 to: predecessors size do: [ :i | (remaining at: i) = 0 ifTrue: [ ready add: i ] ].
+	order := OrderedCollection new.
+	[ ready isEmpty ]
+		whileFalse: [ 
+			| i |
+			i := ready removeFirst.
+			order add: i.
+			(successors at: i)
+				do: [ :k | 
+					remaining at: k put: (remaining at: k) - 1.
+					(remaining at: k) = 0
+						ifTrue: [ ready add: k ] ] ].
+	^ order asArray
 ]
 
 { #category : 'private - method initialization order' }
@@ -124,25 +321,39 @@ RwGsPatchSet_V2 class >> lookupSymbolDictName: symDictName in: symbolList ifAbse
 
 { #category : 'private - method initialization order' }
 RwGsPatchSet_V2 class >> methodPatchesInInitializationOrder: methodPatches [
+	"Answer methodPatches in the order their class-side initializers are to run. A class's initializer
+		runs after those of its superclasses, of the classes named in its initializeAfter, and of the
+		classes its initializer refers to (see _classesReferredToByInitializer:); only classes whose
+		initializers are among methodPatches count. Superclass order alone is not sufficient: an
+		initializer may use another class that must be initialized first. Of the classes ready to run,
+		the alphabetically-first runs next. References among the classes of a cycle are ignored, and the
+		cycle traced; a cycle of superclasses and initializeAfter alone is an error, signalled before any
+		initializer runs."
 
-	"Returns acollection of the specified methodPatches ordered in superclass order, which is sufficient for initialization order."
-
-	| order toBeOrdered processed aClass patchMap |
-	patchMap := IdentityKeyValueDictionary new.
-	methodPatches do: [:methodPatch |
-		patchMap at: methodPatch behavior thisClass put: methodPatch ].
-	toBeOrdered := patchMap keys asIdentitySet.
-	order := OrderedCollection new.
-	processed := IdentitySet new.
-	[ (aClass := self _anyElementOf: toBeOrdered ifEmpty: [ nil ]) isNil ]
-		whileFalse: [ 
+	| patches firm inferred all |
+	patches := self _methodPatchesAlphabetically: methodPatches.
+	firm := self _firmPredecessorsOf: patches.
+	(self _cyclesIn: firm)
+		do: [ :cycle | 
 			self
-				_orderBySuperclass: aClass
-				from: toBeOrdered
-				into: order
-				ignoring: processed ].
-  ^ (order collect: [:orderedClass | patchMap at: orderedClass ifAbsent: []]) select: [:patch | patch notNil ]
-
+				error:
+					'The class initializers of ' , (self _namesOf: cycle in: patches)
+						, ' are each declared (initializeAfter) to run after another of them' ].
+	inferred := self _inferredPredecessorsOf: patches.
+	all := (1 to: patches size)
+		collect: [ :i | (firm at: i) copy addAll: (inferred at: i); yourself ].
+	(self _cyclesIn: all)
+		do: [ :cycle | 
+			Rowan projectTools trace
+				trace:
+					'--- ignoring the references among the class initializers of '
+						, (self _namesOf: cycle in: patches) , ', which form a cycle'.
+			cycle
+				do: [ :i | 
+					cycle
+						do: [ :j | 
+							((firm at: i) includes: j) ifFalse: [ (all at: i) remove: j ifAbsent: [  ] ] ] ] ].
+	^ (self _topologicalOrderOf: all) collect: [ :i | patches at: i ]
 ]
 
 { #category : 'instance creation' }
