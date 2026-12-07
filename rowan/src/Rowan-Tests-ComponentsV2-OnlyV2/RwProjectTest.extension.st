@@ -217,6 +217,9 @@ RwProjectTest >> testPackageRequiresSurvivesLoad [
 	(Rowan image loadedProjectNamed: resolvedProject name ifAbsent: [  ])
 		ifNotNil: [ :lp | Rowan image _removeLoadedProject: lp ].
 	readProject := self _readProjectFrom: resolvedProject.
+	"the required Tests package is in the tests component, so a load checks it is active"
+	readProject loadSpecification customConditionalAttributes: {'tests'}.
+	readProject read.
 	self handleConfirmationDuring: [ readProject load ].
 	loadedDefinition := (Rowan projectNamed: resolvedProject name) asDefinition.
 	self

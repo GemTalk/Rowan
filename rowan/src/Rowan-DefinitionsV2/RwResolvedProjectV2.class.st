@@ -83,6 +83,22 @@ RwResolvedProjectV2 class >> requiredLoadSpecs: anRwLoadSpecificationV2 platform
 ]
 
 { #category : 'private' }
+RwResolvedProjectV2 >> _activePackageNames [
+	"the names of the packages in the components that are active under the project's platform and custom conditional attributes"
+
+	| activeNames |
+	activeNames := Set new.
+	self _projectComponents
+		conditionalComponentsStartingWith: self componentNames
+		customConditionalAttributes: self customConditionalAttributes
+		platformConditionalAttributes:
+			(self _projectDefinitionPlatformConditionalAttributes
+				ifNil: [ self platformConditionalAttributes ])
+		do: [ :aComponent | activeNames addAll: aComponent packageNames ].
+	^ activeNames
+]
+
+{ #category : 'private' }
 RwResolvedProjectV2 >> _addPackageNames: somePackageNames for: aComponent [
 	self addPackages: somePackageNames forComponent: aComponent
 ]
@@ -125,6 +141,33 @@ RwResolvedProjectV2 >> _packageFormatNamed: formatName [
 	^ RwPackageFormat
 		named: formatName
 		ifAbsent: [ RwPackageFormat named: 'filetree' ]
+]
+
+{ #category : 'private' }
+RwResolvedProjectV2 >> _packageOrderAndWaitingNames [
+	"Answer an Array: the active package names, each after the active packages it requires, taking the alphabetically
+		first ready package at each step; and the names (alphabetically) of the packages left waiting on each other, or
+		on a cycle. A requirement on a package that is not active is ignored here (see #checkPackageRequirements)."
+
+	| remaining ordered placed thePackages next |
+	thePackages := self packages.
+	remaining := self _activePackageNames asArray sort.
+	ordered := OrderedCollection new.
+	placed := Set new.
+	[ 
+	next := remaining
+		detect: [ :packageName | 
+			(thePackages at: packageName) requires
+				allSatisfy: [ :required | 
+					(placed includes: required) or: [ (remaining includes: required) not ] ] ]
+		ifNone: [  ].
+	next notNil ]
+		whileTrue: [ 
+			ordered add: next.
+			placed add: next.
+			remaining remove: next ].
+	^ {(ordered asArray).
+	remaining}
 ]
 
 { #category : 'comparing' }
@@ -679,6 +722,60 @@ RwResolvedProjectV2 >> checkout: aCommittish [
 	^ self _projectRepository checkout: aCommittish
 ]
 
+{ #category : 'actions' }
+RwResolvedProjectV2 >> checkPackageRequirements [
+	"Signal an Error naming the packages involved when the active packages' requires (RwPackageDefinition>>requires)
+		name a package the project does not have, name a package that is not active under the project's conditional
+		attributes, or form a cycle. Answer the receiver otherwise. A load checks this before it changes the image."
+
+	| thePackages activeNames problems cycle notRequired |
+	thePackages := self packages.
+	(thePackages values anySatisfy: [ :package | package requires notEmpty ])
+		ifFalse: [ ^ self ].
+	activeNames := self _activePackageNames.
+	problems := OrderedCollection new.
+	activeNames asArray sort
+		do: [ :packageName | 
+			(thePackages at: packageName) requires
+				do: [ :required | 
+					(activeNames includes: required)
+						ifFalse: [ 
+							problems
+								add:
+									'the package ' , packageName printString , ' requires '
+										, required printString , ', which is '
+										,
+											((thePackages includesKey: required)
+												ifTrue: [ 'not active under the conditional attributes of the load' ]
+												ifFalse: [ 'not a package of the project' ]) ] ] ].
+	"the packages that could not be ordered wait on a cycle; keep those that another waiting package requires:
+		the packages of the cycles, and any between them"
+	cycle := (self _packageOrderAndWaitingNames at: 2) asOrderedCollection.
+	[ 
+	notRequired := cycle
+		reject: [ :packageName | 
+			cycle
+				anySatisfy: [ :other | (thePackages at: other) requires includes: packageName ] ].
+	notRequired isEmpty ] whileFalse: [ cycle removeAll: notRequired ].
+	cycle isEmpty
+		ifFalse: [ 
+			problems
+				add: 'the packages ' , cycle asArray printString , ' require each other in a cycle' ].
+	problems isEmpty
+		ifTrue: [ ^ self ].
+	Error
+		signal:
+			'The package requirements of the project ' , self projectName printString
+				, ' cannot be satisfied: '
+				,
+					(problems
+						inject: ''
+						into: [ :string :each | 
+							string isEmpty
+								ifTrue: [ each ]
+								ifFalse: [ string , '; ' , each ] ])
+]
+
 { #category : 'project definition' }
 RwResolvedProjectV2 >> comment [
 	^ self loadSpecification comment
@@ -1186,6 +1283,17 @@ RwResolvedProjectV2 >> packageNamed: aString ifAbsent: absentBlock [
 { #category : 'project definition' }
 RwResolvedProjectV2 >> packageNames [
 	^ self _projectDefinition packageNames
+]
+
+{ #category : 'project definition' }
+RwResolvedProjectV2 >> packageNamesInRequiredOrder [
+	"The names of the packages active under the project's conditional attributes, each after the packages it requires
+		(RwPackageDefinition>>requires); the alphabetically first of the packages that are ready comes first. Packages
+		that wait on a cycle (see #checkPackageRequirements) come last, alphabetically."
+
+	| orderAndWaiting |
+	orderAndWaiting := self _packageOrderAndWaitingNames.
+	^ (orderAndWaiting at: 1) , (orderAndWaiting at: 2)
 ]
 
 { #category : 'project definition' }

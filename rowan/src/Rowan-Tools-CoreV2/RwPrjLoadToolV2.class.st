@@ -238,6 +238,9 @@ RwPrjLoadToolV2 >> _loadProjectDefinition: projectDefinition customConditionalAt
 { #category : 'private' }
 RwPrjLoadToolV2 >> _loadProjectSetDefinition: projectSetDefinitionToLoad instanceMigrator: instanceMigrator symbolList: symbolList [
 	| loadedProjectDefinitionSet diff loadedProjects imagePlatformAttributesSet |
+	"every load comes through here, before the image is changed: refuse a project whose packages' requirements cannot be met"
+	projectSetDefinitionToLoad definitions
+		do: [ :projectDefinition | projectDefinition checkPackageRequirements ].
 	loadedProjectDefinitionSet := projectSetDefinitionToLoad deriveLoadedProjectSet.	"use loaded things to do the diff - convert to definition when a modification is created"
 	imagePlatformAttributesSet := Rowan platformConditionalAttributes asSet.
 	projectSetDefinitionToLoad definitions
