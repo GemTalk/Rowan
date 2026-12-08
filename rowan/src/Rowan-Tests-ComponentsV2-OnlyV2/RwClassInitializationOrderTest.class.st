@@ -354,8 +354,8 @@ RwClassInitializationOrderTest >> testInferredCycleIsBroken [
 				_loadAndLogProjectNamed: projectName
 				classes:
 					{{'RwIoB'. 'Object'. #(). 'RwIoA yourself.'. #()}.
-					{'RwIoA'. 'Object'. #(). 'RwIoB yourself.'. #()}})
-		equals: #('RwIoA' 'RwIoB') ]
+					{'RwIoA'. 'Object'. #('RwIoB'). 'RwIoB yourself.'. #()}})
+		equals: #('RwIoB' 'RwIoA') ]
 		ensure: [ self _unloadProjectNamed: projectName ]
 ]
 
