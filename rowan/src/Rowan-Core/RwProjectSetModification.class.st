@@ -9,6 +9,20 @@ Class {
 	#category : 'Rowan-Core'
 }
 
+{ #category : 'private - moves' }
+RwProjectSetModification >> _methodEnvironmentOfPackage: package inProject: project [
+	"Answer the method environment of the methods of package. A project that is only a plain
+		definition cannot say, for a package that it holds while the loader moves the package
+		between projects; the package is then the one loaded in the image, in whatever project,
+		or, if none is loaded, in environment 0."
+
+	(project respondsTo: #'gemstoneMethodEnvForPackageNamed:')
+		ifTrue: [ ^ project gemstoneMethodEnvForPackageNamed: package name ].
+	^ (Rowan image loadedPackageNamed: package name ifAbsent: [  ])
+		ifNil: [ 0 ]
+		ifNotNil: [ :loadedPackage | loadedPackage loadedProject gemstoneMethodEnvForPackageNamed: package name ]
+]
+
 { #category : 'visiting' }
 RwProjectSetModification >> acceptVisitor: aVisitor [
 
@@ -18,6 +32,8 @@ RwProjectSetModification >> acceptVisitor: aVisitor [
 { #category : 'private - moves' }
 RwProjectSetModification >> addMethodsAddedByClassesOrExtensionsModification: classesOrExtensionsModification inPackage: package inProject: project toDictionary: dictionary [
 
+	| environmentId |
+	environmentId := self _methodEnvironmentOfPackage: package inProject: project.
 	classesOrExtensionsModification elementsModified do: 
 			[:classModification |
 			| classMethodsModification instanceMethodsModification |
@@ -35,6 +51,7 @@ RwProjectSetModification >> addMethodsAddedByClassesOrExtensionsModification: cl
 									(RwMethodMoveKey
 										className: classModification key
 										isMeta: true
+										environmentId: environmentId
 										selector: newMethod key)
 								put: (RwMethodAdditionOrRemoval
 										projectDefinition: project
@@ -54,6 +71,7 @@ RwProjectSetModification >> addMethodsAddedByClassesOrExtensionsModification: cl
 									(RwMethodMoveKey
 										className: classModification key
 										isMeta: false
+										environmentId: environmentId
 										selector: newMethod key)
 								put: (RwMethodAdditionOrRemoval
 										projectDefinition: project
@@ -89,6 +107,8 @@ RwProjectSetModification >> addMethodsAddedByPackageModification: packageModific
 { #category : 'private - moves' }
 RwProjectSetModification >> addMethodsRemovedByClassesOrExtensionsModification: classesOrExtensionsModification inPackage: package inProject: project toDictionary: dictionary [
 
+	| environmentId |
+	environmentId := self _methodEnvironmentOfPackage: package inProject: project.
 	classesOrExtensionsModification elementsModified do: 
 			[:classModification |
 			| classMethodsModification instanceMethodsModification |
@@ -106,6 +126,7 @@ RwProjectSetModification >> addMethodsRemovedByClassesOrExtensionsModification: 
 									(RwMethodMoveKey
 										className: classModification key
 										isMeta: true
+										environmentId: environmentId
 										selector: oldMethod key)
 								put: (RwMethodAdditionOrRemoval
 										projectDefinition: project
@@ -125,6 +146,7 @@ RwProjectSetModification >> addMethodsRemovedByClassesOrExtensionsModification: 
 									(RwMethodMoveKey
 										className: classModification key
 										isMeta: false
+										environmentId: environmentId
 										selector: oldMethod key)
 								put: (RwMethodAdditionOrRemoval
 										projectDefinition: project
@@ -162,6 +184,10 @@ RwProjectSetModification >> addTraitMethodsAddedByPackageModification: packageMo
 
 	packageModification after key notNil
 	ifTrue: [ 
+	| environmentId |
+	environmentId := self
+		_methodEnvironmentOfPackage: packageModification after
+		inProject: projectModification after.
 	packageModification traitsModification elementsModified do: 
 			[:traitModification |
 			| classMethodsModification instanceMethodsModification |
@@ -179,6 +205,7 @@ RwProjectSetModification >> addTraitMethodsAddedByPackageModification: packageMo
 									(RwMethodMoveKey
 										className: traitModification key
 										isMeta: true
+										environmentId: environmentId
 										selector: newMethod key)
 								put: (RwTraitMethodAdditionOrRemoval
 										projectDefinition: projectModification after
@@ -198,6 +225,7 @@ RwProjectSetModification >> addTraitMethodsAddedByPackageModification: packageMo
 									(RwMethodMoveKey
 										className: traitModification key
 										isMeta: false
+										environmentId: environmentId
 										selector: newMethod key)
 								put: (RwTraitMethodAdditionOrRemoval
 										projectDefinition: projectModification after
@@ -226,6 +254,8 @@ RwProjectSetModification >> addTraitMethodsRemovedByPackageModification: package
 { #category : 'private - moves' }
 RwProjectSetModification >> addTraitMethodsRemovedByTraitsModification: traitsModification inPackage: package inProject: project toDictionary: dictionary [
 
+	| environmentId |
+	environmentId := self _methodEnvironmentOfPackage: package inProject: project.
 	traitsModification elementsModified do: 
 			[:traitModification |
 			| classMethodsModification instanceMethodsModification |
@@ -243,6 +273,7 @@ RwProjectSetModification >> addTraitMethodsRemovedByTraitsModification: traitsMo
 									(RwMethodMoveKey
 										className: traitModification key
 										isMeta: true
+										environmentId: environmentId
 										selector: oldMethod key)
 								put: (RwTraitMethodAdditionOrRemoval
 										projectDefinition: project
@@ -262,6 +293,7 @@ RwProjectSetModification >> addTraitMethodsRemovedByTraitsModification: traitsMo
 									(RwMethodMoveKey
 										className: traitModification key
 										isMeta: false
+										environmentId: environmentId
 										selector: oldMethod key)
 								put: (RwTraitMethodAdditionOrRemoval
 										projectDefinition: project

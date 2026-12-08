@@ -5,6 +5,20 @@ Class {
 }
 
 { #category : 'private' }
+RwMethodEnvironmentTest >> _addInstanceMethodSource: sourceString ofClassNamed: className to: packageName in: resolvedProject [
+	"add the instance method sourceString to the extension of the class named className in the
+		package named packageName of resolvedProject, making the extension if there is none"
+
+	| package |
+	package := resolvedProject packageNamed: packageName.
+	(package classExtensions includesKey: className)
+		ifFalse: [ package addClassExtensionDefinition: (RwClassExtensionDefinition newForClassNamed: className) ].
+	(package classExtensions at: className)
+		addInstanceMethodDefinition:
+			(RwMethodDefinition newForSource: sourceString protocol: '*' , packageName asLowercase)
+]
+
+{ #category : 'private' }
 RwMethodEnvironmentTest >> _addSessionMethod: sourceString to: aBehavior environmentId: envId [
 	"compile sourceString as a session method of aBehavior in environment envId, without telling
 		Rowan: into the GsPackage of the symbol dictionary of aBehavior, in category 'probing', and
@@ -416,6 +430,84 @@ RwMethodEnvironmentTest >> _loadProjectNamed: projectName configuredBy: aBlock [
 ]
 
 { #category : 'private' }
+RwMethodEnvironmentTest >> _loadSameSelectorProjectNamed: projectName [
+	"packages -Core and -Core2 in environment 0, and -Env1 and -Env1b in environment 1: a class
+		<projectName>Base in -Core with an instance method #foo, answering 0, in environment 0, and an
+		extension of it in -Env1 with an instance method #foo, answering 1, in environment 1"
+
+	^ self
+		_loadProjectNamed: projectName
+		configuredBy: [ :theResolvedProject :componentName |
+			| classDef |
+			theResolvedProject
+				packageConvention: 'Rowan';
+				addPackagesNamed:
+					{(projectName , '-Core').
+					(projectName , '-Core2').
+					(projectName , '-Env1').
+					(projectName , '-Env1b')}
+					toComponentNamed: componentName.
+			#('-Env1' '-Env1b')
+				do: [ :suffix | theResolvedProject gemstoneSetMethodEnv: 1 forPackageNamed: projectName , suffix ].
+			classDef := RwClassDefinition
+				newForClassNamed: projectName , 'Base'
+				super: 'Object'
+				instvars: #()
+				classinstvars: #()
+				classvars: #()
+				category: projectName , '-Core'
+				comment: ''
+				pools: #()
+				type: 'normal'.
+			classDef
+				addInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: 'foo ^0' protocol: 'accessing').
+			(theResolvedProject packageNamed: projectName , '-Core') addClassDefinition: classDef.
+			self
+				_addInstanceMethodSource: 'foo ^1'
+				ofClassNamed: projectName , 'Base'
+				to: projectName , '-Env1'
+				in: theResolvedProject ]
+]
+
+{ #category : 'private' }
+RwMethodEnvironmentTest >> _methodMovesLoading: resolvedProject [
+	"load resolvedProject over its loaded version; answer the method moves that the load finds,
+		each as '<package before>><package after> <selector>', sorted"
+
+	| moves |
+	moves := ((RwProjectSetDefinition new
+		addDefinition: resolvedProject;
+		yourself)
+		compareAgainstBaseForLoader:
+			(RwProjectSetDefinition new
+				addDefinition: (Rowan image loadedProjectNamed: resolvedProject projectName) asDefinition;
+				yourself)) movedMethods.
+	resolvedProject load.
+	^ (moves
+		collect: [ :each |
+			each packageBefore name , '>' , each packageAfter name , ' ' , each methodAfter selector ])
+		asSortedCollection asArray
+]
+
+{ #category : 'private' }
+RwMethodEnvironmentTest >> _moveInstanceMethod: selector ofClassNamed: className from: fromPackageName to: toPackageName in: resolvedProject [
+	"move the instance method selector of the class named className from the package named
+		fromPackageName of resolvedProject to an extension in the package named toPackageName"
+
+	self
+		_addInstanceMethodSource:
+			(self
+				_removeInstanceMethod: selector
+				ofClassNamed: className
+				from: fromPackageName
+				in: resolvedProject) source
+		ofClassNamed: className
+		to: toPackageName
+		in: resolvedProject
+]
+
+{ #category : 'private' }
 RwMethodEnvironmentTest >> _moveToNewVersion: resolvedProject named: projectName [
 	"in one load, move the class of _loadMoveProjectNamed:... from -A to -B with an added instance
 		variable, so that it gets a new version, and its extension from -E1 to -E2"
@@ -481,6 +573,23 @@ RwMethodEnvironmentTest >> _moveToNewVersionMethodEnv: envId sessionMethods: use
 		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
 		equals: #() ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'private' }
+RwMethodEnvironmentTest >> _removeInstanceMethod: selector ofClassNamed: className from: packageName in: resolvedProject [
+	"remove the instance method selector from the definition or the extension of the class named
+		className in the package named packageName of resolvedProject, and an extension it leaves
+		empty; answer the method definition"
+
+	| package classDef methodDef |
+	package := resolvedProject packageNamed: packageName.
+	classDef := package classDefinitions
+		at: className
+		ifAbsent: [ package classExtensions at: className ].
+	methodDef := classDef removeInstanceMethod: selector.
+	(classDef isClassExtension and: [ classDef isEmpty ])
+		ifTrue: [ package removeClassExtensionDefinition: classDef ].
+	^ methodDef
 ]
 
 { #category : 'private' }
@@ -1487,6 +1596,43 @@ RwMethodEnvironmentTest >> testMethodCategoriesOfAnotherEnvironmentWithSessionMe
 ]
 
 { #category : 'tests' }
+RwMethodEnvironmentTest >> testMoveDetectedAgainstAPlainProjectDefinition [
+	"while the loader moves packages between projects, the project it compares against can be a
+		plain definition, which cannot say the method environment of its packages; the environment
+		of each loaded package then counts, and a move within environment 1 is still detected"
+
+	| projectName resolvedProject plainDefinition moves |
+	projectName := 'MovePlainDefinition'.
+	resolvedProject := self _loadSameSelectorProjectNamed: projectName.
+	[
+	plainDefinition := RwProjectDefinition new
+		projectName: projectName;
+		packages: (Rowan image loadedProjectNamed: projectName) asDefinition packages;
+		yourself.
+	self
+		_moveInstanceMethod: #'foo'
+		ofClassNamed: projectName , 'Base'
+		from: projectName , '-Env1'
+		to: projectName , '-Env1b'
+		in: resolvedProject.
+	moves := ((RwProjectSetDefinition new
+		addDefinition: resolvedProject;
+		yourself)
+		compareAgainstBaseForLoader:
+			(RwProjectSetDefinition new
+				addDefinition: plainDefinition;
+				yourself)) movedMethods.
+	self
+		assert:
+			(moves
+				collect: [ :each |
+					each packageBefore name , '>' , each packageAfter name , ' ' , each methodAfter selector ])
+				asArray
+		equals: {(projectName , '-Env1>' , projectName , '-Env1b foo')} ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
 RwMethodEnvironmentTest >> testMoveNewClassVersionEnv0 [
 	"a class that moves to another package and gets a new version in the same load, and its
 		extension that moves too: the old version's environment-0 methods are no longer Rowan's"
@@ -1542,6 +1688,77 @@ RwMethodEnvironmentTest >> testMoveNewClassVersionSessionMethodStaysSessionMetho
 				assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
 					equals: #() ]
 				ensure: [ (Rowan projectNamed: projectName) unload ] ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testMoveSameSelectorOfBothEnvironments [
+	"of a selector with a method in environment 0 and another in environment 1, moving each to
+		another package of its environment, in one load, moves each within its environment"
+
+	| projectName resolvedProject baseClass |
+	projectName := 'MoveSameSelectorBoth'.
+	resolvedProject := self _loadSameSelectorProjectNamed: projectName.
+	[
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	self
+		_moveInstanceMethod: #'foo'
+			ofClassNamed: projectName , 'Base'
+			from: projectName , '-Core'
+			to: projectName , '-Core2'
+			in: resolvedProject;
+		_moveInstanceMethod: #'foo'
+			ofClassNamed: projectName , 'Base'
+			from: projectName , '-Env1'
+			to: projectName , '-Env1b'
+			in: resolvedProject.
+	self
+		assert: (self _methodMovesLoading: resolvedProject)
+			equals:
+				{(projectName , '-Core>' , projectName , '-Core2 foo').
+					(projectName , '-Env1>' , projectName , '-Env1b foo')};
+		assert: (baseClass compiledMethodAt: #'foo' environmentId: 0) sourceString
+			equals: 'foo ^0';
+		assert: (baseClass compiledMethodAt: #'foo' environmentId: 0) rowanPackageName
+			equals: projectName , '-Core2';
+		assert: (baseClass compiledMethodAt: #'foo' environmentId: 1) sourceString
+			equals: 'foo ^1';
+		assert: (baseClass compiledMethodAt: #'foo' environmentId: 1) rowanPackageName
+			equals: projectName , '-Env1b';
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testMoveSameSelectorOfOneEnvironment [
+	"of a selector with a method in environment 0 and another in environment 1, moving the one in
+		environment 1 to another package moves it, and only it; both methods stay"
+
+	| projectName resolvedProject baseClass |
+	projectName := 'MoveSameSelectorOne'.
+	resolvedProject := self _loadSameSelectorProjectNamed: projectName.
+	[
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	self
+		_moveInstanceMethod: #'foo'
+		ofClassNamed: projectName , 'Base'
+		from: projectName , '-Env1'
+		to: projectName , '-Env1b'
+		in: resolvedProject.
+	self
+		assert: (self _methodMovesLoading: resolvedProject)
+			equals: {(projectName , '-Env1>' , projectName , '-Env1b foo')};
+		assert: (baseClass compiledMethodAt: #'foo' environmentId: 0) sourceString
+			equals: 'foo ^0';
+		assert: (baseClass compiledMethodAt: #'foo' environmentId: 0) rowanPackageName
+			equals: projectName , '-Core';
+		assert: (baseClass compiledMethodAt: #'foo' environmentId: 1) sourceString
+			equals: 'foo ^1';
+		assert: (baseClass compiledMethodAt: #'foo' environmentId: 1) rowanPackageName
+			equals: projectName , '-Env1b';
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
 
 { #category : 'tests' }
@@ -1873,6 +2090,43 @@ RwMethodEnvironmentTest >> testPackageMethodEnvRemoveNewClassVersion [
 	self
 		assert: (env1Class compiledMethodAt: #'one' environmentId: 1 otherwise: nil) notNil;
 		assert: (baseClass compiledMethodAt: #'extensionOne' environmentId: 1 otherwise: nil) notNil ]
+		ensure: [ (Rowan projectNamed: projectName) unload ]
+]
+
+{ #category : 'tests' }
+RwMethodEnvironmentTest >> testRemoveAndAddSameSelectorInAnotherEnvironmentIsNotAMove [
+	"removing a method in environment 0 and adding one of the same selector in environment 1, in
+		one load, is a removal and an addition, not a move: the method of environment 0 goes"
+
+	| projectName resolvedProject baseClass |
+	projectName := 'RemoveAddSameSelector'.
+	resolvedProject := self _loadSameSelectorProjectNamed: projectName.
+	[
+	baseClass := Rowan globalNamed: projectName , 'Base'.
+	self
+		_removeInstanceMethod: #'foo'
+		ofClassNamed: projectName , 'Base'
+		from: projectName , '-Env1'
+		in: resolvedProject.
+	resolvedProject load.
+	self
+		_removeInstanceMethod: #'foo'
+			ofClassNamed: projectName , 'Base'
+			from: projectName , '-Core'
+			in: resolvedProject;
+		_addInstanceMethodSource: 'foo ^1'
+			ofClassNamed: projectName , 'Base'
+			to: projectName , '-Env1b'
+			in: resolvedProject.
+	self
+		assert: (self _methodMovesLoading: resolvedProject) equals: #();
+		assert: (baseClass compiledMethodAt: #'foo' environmentId: 0 otherwise: nil) isNil;
+		assert: (baseClass compiledMethodAt: #'foo' environmentId: 1) sourceString
+			equals: 'foo ^1';
+		assert: (baseClass compiledMethodAt: #'foo' environmentId: 1) rowanPackageName
+			equals: projectName , '-Env1b';
+		assert: ((self _auditDetailsOf: projectName) collect: [ :each | each message ]) asArray
+			equals: #() ]
 		ensure: [ (Rowan projectNamed: projectName) unload ]
 ]
 

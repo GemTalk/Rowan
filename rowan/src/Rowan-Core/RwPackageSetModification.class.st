@@ -17,6 +17,7 @@ RwPackageSetModification >> acceptVisitor: aVisitor [
 
 { #category : 'private - moves' }
 RwPackageSetModification >> addMethodsAddedByClassesOrExtensionsModification: classesOrExtensionsModification inPackage: package toDictionary: dictionary [
+	"A package set has no project to put a package in another method environment than 0."
 
 	classesOrExtensionsModification elementsModified do: 
 			[:classModification |
@@ -35,6 +36,7 @@ RwPackageSetModification >> addMethodsAddedByClassesOrExtensionsModification: cl
 									(RwMethodMoveKey
 										className: classModification key
 										isMeta: true
+										environmentId: 0
 										selector: newMethod key)
 								put: (RwMethodAdditionOrRemoval
 										packageDefinition: package
@@ -53,6 +55,7 @@ RwPackageSetModification >> addMethodsAddedByClassesOrExtensionsModification: cl
 									(RwMethodMoveKey
 										className: classModification key
 										isMeta: false
+										environmentId: 0
 										selector: newMethod key)
 								put: (RwMethodAdditionOrRemoval
 										packageDefinition: package
@@ -79,6 +82,7 @@ RwPackageSetModification >> addMethodsAddedByPackageModification: packageModific
 
 { #category : 'private - moves' }
 RwPackageSetModification >> addMethodsRemovedByClassesOrExtensionsModification: classesOrExtensionsModification inPackage: package toDictionary: dictionary [
+	"A package set has no project to put a package in another method environment than 0."
 
 	classesOrExtensionsModification elementsModified do: 
 			[:classModification |
@@ -97,6 +101,7 @@ RwPackageSetModification >> addMethodsRemovedByClassesOrExtensionsModification: 
 									(RwMethodMoveKey
 										className: classModification key
 										isMeta: true
+										environmentId: 0
 										selector: oldMethod key)
 								put: (RwMethodAdditionOrRemoval
 										packageDefinition: package
@@ -115,6 +120,7 @@ RwPackageSetModification >> addMethodsRemovedByClassesOrExtensionsModification: 
 									(RwMethodMoveKey
 										className: classModification key
 										isMeta: false
+										environmentId: 0
 										selector: oldMethod key)
 								put: (RwMethodAdditionOrRemoval
 										packageDefinition: package
