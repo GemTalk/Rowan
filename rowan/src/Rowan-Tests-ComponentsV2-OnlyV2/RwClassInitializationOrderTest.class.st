@@ -198,6 +198,42 @@ RwClassInitializationOrderTest >> testDeclaredInitializeAfter [
 ]
 
 { #category : 'tests' }
+RwClassInitializationOrderTest >> testDeclaredInitializeAfterOfExtendedClass [
+	| projectName extensionPackageName resolvedProject classDefinition extension |
+	projectName := 'RwIoDeclaredExtension'.
+	extensionPackageName := projectName , '-Extensions'.
+	resolvedProject := self
+		_projectNamed: projectName
+		classes: {{'RwIoC'. 'Object'. #(). ''. #()}}.
+	classDefinition := RwClassDefinition
+		newForClassNamed: 'RwIoB'
+		super: 'Object'
+		instvars: #()
+		classinstvars: #()
+		classvars: #()
+		category: projectName , '-Core'
+		comment: ''
+		pools: #()
+		type: 'normal'.
+	classDefinition initializeAfter: #('RwIoC').
+	(resolvedProject packageNamed: projectName , '-Core') addClassDefinition: classDefinition.
+	resolvedProject addPackagesNamed: {extensionPackageName} toComponentNamed: 'Core'.
+	extension := RwClassExtensionDefinition newForClassNamed: 'RwIoB'.
+	extension
+		addClassMethodDefinition:
+			(RwMethodDefinition
+				newForSource: (self _initializeSourceFor: 'RwIoB' doing: '')
+				protocol: 'initialization').
+	(resolvedProject packageNamed: extensionPackageName) addClassExtensionDefinition: extension.
+	[ 
+	resolvedProject
+		resolveProject;
+		load.
+	self assert: self _log equals: #('RwIoC' 'RwIoB') ]
+		ensure: [ self _unloadProjectNamed: projectName ]
+]
+
+{ #category : 'tests' }
 RwClassInitializationOrderTest >> testExtensionInitializerIsOrdered [
 	| projectName extensionPackageName resolvedProject extension |
 	projectName := 'RwIoExtension'.

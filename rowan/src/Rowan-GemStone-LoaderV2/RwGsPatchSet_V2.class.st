@@ -134,13 +134,17 @@ RwGsPatchSet_V2 class >> _cyclesIn: predecessors [
 
 { #category : 'private - method initialization order' }
 RwGsPatchSet_V2 class >> _declaredInitializeAfterOf: aMethodPatch [
-	"Answer the names of the classes whose initializers aMethodPatch's class declares must run first."
+	"Answer the names of the classes whose initializers aMethodPatch's class declares must run first.
+		The declaration belongs to the class, so when the initializer is an extension the names come from
+		the loaded class, which the apply has already brought up to date with this load."
 
 	| definition |
 	definition := aMethodPatch classDefinition.
-	(definition isNil or: [ definition isClassExtension ])
-		ifTrue: [ ^ #() ].
-	^ definition initializeAfter
+	(definition notNil and: [ definition isClassExtension not ])
+		ifTrue: [ ^ definition initializeAfter ].
+	^ (Rowan image loadedClassForClass: aMethodPatch behavior thisClass ifAbsent: [  ])
+		ifNil: [ #() ]
+		ifNotNil: [ :loadedClass | loadedClass asDefinition initializeAfter ]
 ]
 
 { #category : 'private - method initialization order' }
