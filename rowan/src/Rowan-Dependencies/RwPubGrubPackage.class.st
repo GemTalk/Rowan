@@ -1,7 +1,9 @@
 "
 A package the PubGrub solver (RwPubGrubSolver) reasons about: a dependency identity and its published versions, oldest first, each with the commit it names. The root package stands for the top-level project and has one version.
 
-A set of the package's versions is an Integer used as a bit set, so that set operations are exact: bit i is the i-th published version, the next bit stands for every version that is not published, and the last for the package not being selected at all (see RwPubGrubTerm). Unpublished versions can never be chosen; they keep a requirement that no published version meets from being an empty set.
+A set of the package's versions is an Integer used as a bit set, so that set operations are exact (see RwPubGrubTerm). With n published versions, bits 1 to n are the published versions; the next n + 1 bits are the gaps of unpublished versions below the first, between each two, and above the last; and the last bit is the package not being selected at all.
+
+Unpublished versions can never be chosen, so which gaps a set holds does not change which solutions there are. A requirement holds the gaps its range overlaps: so a requirement that no published version meets is not an empty set, which would make its negation always true, and two requirements that share no version do not overlap, which keeps explanations short.
 "
 Class {
 	#name : 'RwPubGrubPackage',
@@ -37,7 +39,7 @@ RwPubGrubPackage class >> root [
 RwPubGrubPackage >> allBits [
 	"Every version, published or not, and the package not being selected"
 
-	^ (1 bitShift: versions size + 2) - 1
+	^ (self noneBit bitShift: 1) - 1
 
 ]
 
@@ -45,7 +47,15 @@ RwPubGrubPackage >> allBits [
 RwPubGrubPackage >> anyBits [
 	"Every version, published or not"
 
-	^ (1 bitShift: versions size + 1) - 1
+	^ self noneBit - 1
+
+]
+
+{ #category : 'accessing' }
+RwPubGrubPackage >> bitForGap: aGapIndex [
+	"The unpublished versions below the first published version (0), between the published versions at aGapIndex and aGapIndex + 1, or above the last (the number of versions)"
+
+	^ 1 bitShift: versions size + aGapIndex
 
 ]
 
@@ -58,7 +68,7 @@ RwPubGrubPackage >> bitForVersionAt: anIndex [
 
 { #category : 'accessing' }
 RwPubGrubPackage >> bitsForRequirement: anRwVersionRequirement [
-	"The published versions anRwVersionRequirement allows, and the unpublished ones when it allows any"
+	"The published versions anRwVersionRequirement allows, and the gaps of unpublished versions its range overlaps"
 
 	| bits |
 	bits := 0.
@@ -66,9 +76,11 @@ RwPubGrubPackage >> bitsForRequirement: anRwVersionRequirement [
 		doWithIndex: [ :each :index | 
 			(anRwVersionRequirement allows: each first)
 				ifTrue: [ bits := bits bitOr: (self bitForVersionAt: index) ] ].
-	(anRwVersionRequirement isEmpty
-		or: [ anRwVersionRequirement isExact and: [ versions anySatisfy: [ :each | each first = anRwVersionRequirement lower ] ] ])
-		ifFalse: [ bits := bits bitOr: self unpublishedBit ].
+	anRwVersionRequirement isEmpty
+		ifTrue: [ ^ bits ].
+	0 to: versions size do: [ :gap | 
+		(self requirement: anRwVersionRequirement overlapsGap: gap)
+			ifTrue: [ bits := bits bitOr: (self bitForGap: gap) ] ].
 	^ bits
 
 ]
@@ -149,7 +161,7 @@ RwPubGrubPackage >> name [
 RwPubGrubPackage >> noneBit [
 	"The package not being selected"
 
-	^ 1 bitShift: versions size + 1
+	^ 1 bitShift: versions size * 2 + 1
 
 ]
 
@@ -161,19 +173,32 @@ RwPubGrubPackage >> printOn: aStream [
 ]
 
 { #category : 'private' }
+RwPubGrubPackage >> requirement: anRwVersionRequirement overlapsGap: aGapIndex [
+	"True when the range of anRwVersionRequirement (not empty) overlaps the versions strictly between the published versions around aGapIndex"
+
+	| below above lower upper |
+	below := aGapIndex = 0
+		ifTrue: [ nil ]
+		ifFalse: [ self versionAt: aGapIndex ].
+	above := aGapIndex = versions size
+		ifTrue: [ nil ]
+		ifFalse: [ self versionAt: aGapIndex + 1 ].
+	lower := anRwVersionRequirement lower.
+	upper := anRwVersionRequirement upper.
+	(lower isNil or: [ above isNil or: [ lower < above ] ])
+		ifFalse: [ ^ false ].
+	anRwVersionRequirement isExact
+		ifTrue: [ ^ below isNil or: [ below < lower ] ].
+	^ upper isNil or: [ below isNil or: [ below < upper ] ]
+
+]
+
+{ #category : 'private' }
 RwPubGrubPackage >> setName: aString versions: anArray isRoot: aBoolean [
 
 	name := aString.
 	versions := anArray.
 	isRoot := aBoolean
-
-]
-
-{ #category : 'accessing' }
-RwPubGrubPackage >> unpublishedBit [
-	"Every version that is not published"
-
-	^ 1 bitShift: versions size
 
 ]
 

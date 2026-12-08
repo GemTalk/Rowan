@@ -77,7 +77,7 @@ RwPubGrubTermTest >> testNegationAndSetOperations [
 
 { #category : 'tests' }
 RwPubGrubTermTest >> testRequirementTerms [
-	"A term allows the published versions its requirement allows, plus the unpublished ones when the requirement allows any: those can never be chosen, but they keep a requirement that no published version meets from being empty"
+	"A term allows the published versions its requirement allows, plus the unpublished ones between them when the requirement allows any: those can never be chosen, but they keep a requirement that no published version meets from being empty, and requirements that share no version from overlapping"
 
 	| package missing |
 	package := self package.
@@ -87,7 +87,10 @@ RwPubGrubTermTest >> testRequirementTerms [
 	self assert: (self allowedIn: missing) equals: #().
 	self deny: missing isEmpty.
 	self assert: (missing intersect: (self term: package key: #exact version: '1.1.0')) isEmpty.
-	self deny: (missing intersect: (self term: package key: #from version: '9.0.0')) isEmpty
+	self deny: (missing intersect: (self term: package key: #from version: '9.0.0')) isEmpty.
+	self assert: ((self term: package key: #from version: '1.0.0') intersect: (self term: package key: #from version: '2.0.0')) isEmpty.
+	self assert: ((self term: package key: #upToNextMinor version: '1.0.0') intersect: (self term: package key: #exact version: '1.1.5')) isEmpty.
+	self deny: ((self term: package key: #from version: '1.0.0') intersect: (self term: package key: #exact version: '1.5.0')) isEmpty
 
 ]
 

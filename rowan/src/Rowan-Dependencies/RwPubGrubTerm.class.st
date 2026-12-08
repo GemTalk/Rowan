@@ -51,15 +51,13 @@ RwPubGrubTerm >> bits [
 
 { #category : 'printing' }
 RwPubGrubTerm >> description [
-	"Describe the receiver's versions as a positive term, foo S"
+	"Describe the receiver's versions as a positive term, foo S: by its requirement while it has one"
 
-	| versionBits |
 	package isRoot
 		ifTrue: [ ^ package name ].
-	versionBits := self versionBits.
-	(versionBits bitAnd: package anyBits) = package anyBits
+	(label isNil and: [ self isAny ])
 		ifTrue: [ ^ 'every version of ' , package name ].
-	^ package name , ' ' , (label ifNil: [ package describeBits: versionBits ])
+	^ package name , ' ' , self versionsDescription
 
 ]
 
@@ -74,6 +72,14 @@ RwPubGrubTerm >> difference: anRwPubGrubTerm [
 RwPubGrubTerm >> intersect: anRwPubGrubTerm [
 
 	^ self withBits: (bits bitAnd: anRwPubGrubTerm bits) from: anRwPubGrubTerm
+
+]
+
+{ #category : 'testing' }
+RwPubGrubTerm >> isAny [
+	"True when the receiver names every version of its package, published or not"
+
+	^ (self versionBits bitAnd: package anyBits) = package anyBits
 
 ]
 
@@ -159,6 +165,14 @@ RwPubGrubTerm >> versionBits [
 	^ self isPositive
 		ifTrue: [ bits ]
 		ifFalse: [ bits bitXor: package allBits ]
+
+]
+
+{ #category : 'printing' }
+RwPubGrubTerm >> versionsDescription [
+	"Describe the versions the receiver names: by its requirement's printString while it has one, else by its published versions"
+
+	^ label ifNil: [ package describeBits: self versionBits ]
 
 ]
 
