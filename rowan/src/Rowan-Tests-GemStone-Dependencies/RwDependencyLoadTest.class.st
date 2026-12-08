@@ -283,6 +283,37 @@ RwDependencyLoadTest >> testLoadProjectSetLoadsDependencies [
 ]
 
 { #category : 'tests' }
+RwDependencyLoadTest >> testLoadResolvesAgainALockWithoutRequiredBy [
+	"A lock file written before #requiredBy, which marked transitive pins with #transitive, is out of date: the load resolves again and rewrites it"
+
+	| lock |
+	self
+		writeAppDependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
+		uses: #('lib')
+		projectNames: #().
+	self
+		write:
+			'RwResolvedDependencies {
+	#pins : [
+		{ #identity : ''base'', #url : ''' , (self remote: 'base') , ''', #version : ''1.0.0'', #commit : ''' , baseCommit
+				, ''', #transitive : true },
+		{ #identity : ''lib'', #url : ''' , (self remote: 'lib') , ''', #version : ''1.0.0'', #commit : ''' , libCommit100
+				,
+					''' }
+	]
+}'
+		to: self lockFile.
+	self loadApp.
+	self deny: (self lockFile contents includesString: 'transitive').
+	lock := RwResolvedDependencies readFrom: self lockFile.
+	self assert: (lock pinFor: 'lib') requiredBy equals: #('DepTestApp').
+	self assert: (lock pinFor: 'base') requiredBy equals: #('lib').
+	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.0.0'.
+	self assert: (self classNamed: 'DepTestBase') notNil
+
+]
+
+{ #category : 'tests' }
 RwDependencyLoadTest >> testLoadResolvesAndWritesLock [
 
 	| lock |
@@ -296,9 +327,7 @@ RwDependencyLoadTest >> testLoadResolvesAndWritesLock [
 	lock := RwResolvedDependencies readFrom: self lockFile.
 	self assert: (lock pins collect: [ :each | each identity ]) asArray equals: #('base' 'lib').
 	self assert: (lock pinFor: 'lib') commit equals: libCommit100.
-	self deny: (lock pinFor: 'lib') isTransitive.
 	self assert: (lock pinFor: 'base') commit equals: baseCommit.
-	self assert: (lock pinFor: 'base') isTransitive.
 	self assert: (lock pinFor: 'lib') requiredBy equals: #('DepTestApp').
 	self assert: (lock pinFor: 'base') requiredBy equals: #('lib').
 	self assert: (self classNamed: 'DepTestApp') notNil.
@@ -617,7 +646,7 @@ RwDependencyLoadTest >> writeLock [
 
 { #category : 'private' }
 RwDependencyLoadTest >> writeLockTo: aFileReference [
-	"Write a lock file that pins lib to 1.0.0 and base, which lib needs, to 1.0.0"
+	"Write a lock file that pins lib to 1.0.0 and base, which lib needs, to 1.0.0, for the project named by the directory that holds its rowan directory"
 
 	RwResolvedDependencies new
 		addPin:
@@ -628,6 +657,7 @@ RwDependencyLoadTest >> writeLockTo: aFileReference [
 								at: #url put: (self remote: 'lib');
 								at: #version put: '1.0.0';
 								at: #commit put: libCommit100;
+								at: #requiredBy put: {(aFileReference parent parent basename)};
 								yourself));
 		addPin:
 				(RwDependencyPin
@@ -637,7 +667,7 @@ RwDependencyLoadTest >> writeLockTo: aFileReference [
 								at: #url put: (self remote: 'base');
 								at: #version put: '1.0.0';
 								at: #commit put: baseCommit;
-								at: #transitive put: true;
+								at: #requiredBy put: #('lib');
 								yourself));
 		writeTo: aFileReference
 

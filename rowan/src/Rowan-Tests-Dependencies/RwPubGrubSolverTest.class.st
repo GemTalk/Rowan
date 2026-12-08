@@ -158,7 +158,7 @@ RwPubGrubSolverTest >> testNewestPreferred [
 	self assert: (self versionsIn: resolved) equals: #('Money' '1.2.0').
 	self assert: (resolved pinFor: 'Money') commit equals: 'Money-1.2.0'.
 	self assert: (resolved pinFor: 'Money') url equals: 'https://example.com/Money.git'.
-	self deny: (resolved pinFor: 'Money') isTransitive.
+	self assert: (resolved pinFor: 'Money') requiredBy equals: #('App').
 	self
 		assert: (self versionsIn: (self resolve: { (self dependencyOn: 'Money' key: #upToNextMinor version: '1.0.0') } in: source))
 		equals: #('Money' '1.0.0')
@@ -174,8 +174,8 @@ RwPubGrubSolverTest >> testNoConflicts [
 	resolved := self resolve: { (self from: 'foo') } in: source.
 	self assert: (self versionsIn: resolved) equals: #('bar' '1.0.0' 'foo' '1.0.0').
 	self assert: (resolved pinFor: 'bar') commit equals: 'bar-1.0.0'.
-	self assert: (resolved pinFor: 'bar') isTransitive.
-	self deny: (resolved pinFor: 'foo') isTransitive
+	self assert: (resolved pinFor: 'bar') requiredBy equals: #('foo').
+	self assert: (resolved pinFor: 'foo') requiredBy equals: #('App')
 
 ]
 
@@ -222,7 +222,7 @@ RwPubGrubSolverTest >> testPreviousPinKeptWhenStillAllowed [
 								at: #url put: 'https://example.com/Money.git';
 								at: #version put: '1.1.0';
 								at: #commit put: 'Money-1.1.0';
-								at: #transitive put: true;
+								at: #requiredBy put: #('Invoices');
 								yourself));
 		yourself.
 	self

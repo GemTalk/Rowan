@@ -613,7 +613,7 @@ RwSharedStoneDependencyTest >> writeApp: appName dependencies: dependenciesStrin
 
 { #category : 'private' }
 RwSharedStoneDependencyTest >> writeLockTo: aFileReference libVersion: aString commit: aCommit [
-	"Write a lock file that pins lib to aString at aCommit, and base, which lib needs, to 1.0.0"
+	"Write a lock file that pins lib to aString at aCommit, and base, which lib needs, to 1.0.0, for the project named by the directory that holds its rowan directory"
 
 	RwResolvedDependencies new
 		addPin:
@@ -624,6 +624,7 @@ RwSharedStoneDependencyTest >> writeLockTo: aFileReference libVersion: aString c
 								at: #url put: (self remote: 'lib');
 								at: #version put: aString;
 								at: #commit put: aCommit;
+								at: #requiredBy put: {(aFileReference parent parent basename)};
 								yourself));
 		addPin:
 				(RwDependencyPin
@@ -633,7 +634,7 @@ RwSharedStoneDependencyTest >> writeLockTo: aFileReference libVersion: aString c
 								at: #url put: (self remote: 'base');
 								at: #version put: '1.0.0';
 								at: #commit put: baseCommit;
-								at: #transitive put: true;
+								at: #requiredBy put: #('lib');
 								yourself));
 		writeTo: aFileReference
 

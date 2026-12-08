@@ -3,9 +3,7 @@ One entry of the #pins of rowan/resolved.ston: where a dependency was resolved t
 
 A pin names the dependency by its identity (see RwProjectDependency) and its #url, with the #version (a semantic version, when picked by a requirement), the #branch (for a branch dependency) and the #commit it was resolved at. A pin for a #localPath dependency has the #localPath and no url, version, branch or commit.
 
-A pin for a project that only another dependency needs is transitive and is written with #transitive : true; a pin without it is for a dependency of the top-level project.
-
-#requiredBy, written last, lists who requires the pinned project: the top-level project's name if it depends on it directly, and the #identity of each pinned dependency that requires it, sorted without regard to case and without duplicates.
+#requiredBy, written last, lists who requires the pinned project: the top-level project's name if it depends on it directly, and the #identity of each pinned dependency that requires it, sorted without regard to case and without duplicates. A pin is for a dependency of the top-level project when its #requiredBy names that project; otherwise it is transitive.
 "
 Class {
 	#name : 'RwDependencyPin',
@@ -17,7 +15,6 @@ Class {
 		'version',
 		'branch',
 		'commit',
-		'transitive',
 		'requiredBy'
 	],
 	#category : 'Rowan-Dependencies'
@@ -52,8 +49,6 @@ RwDependencyPin >> asSpec [
 	version ifNotNil: [ map at: #version put: version ].
 	branch ifNotNil: [ map at: #branch put: branch ].
 	commit ifNotNil: [ map at: #commit put: commit ].
-	transitive
-		ifTrue: [ map at: #transitive put: true ].
 	requiredBy isEmpty
 		ifFalse: [ map at: #requiredBy put: requiredBy ].
 	^ map
@@ -85,7 +80,6 @@ RwDependencyPin >> identity [
 { #category : 'initialization' }
 RwDependencyPin >> initialize [
 
-	transitive := false.
 	requiredBy := #()
 
 ]
@@ -98,9 +92,12 @@ RwDependencyPin >> isLocal [
 ]
 
 { #category : 'testing' }
-RwDependencyPin >> isTransitive [
+RwDependencyPin >> isRequiredBy: aName [
+	"True when #requiredBy lists aName (compared without regard to case)"
 
-	^ transitive
+	| lowercase |
+	lowercase := aName asLowercase.
+	^ requiredBy anySatisfy: [ :each | each asLowercase = lowercase ]
 
 ]
 
@@ -154,7 +151,6 @@ RwDependencyPin >> setSpec: aDictionary [
 	version := spec at: #version ifAbsent: [ nil ].
 	branch := spec at: #branch ifAbsent: [ nil ].
 	commit := spec at: #commit ifAbsent: [ nil ].
-	transitive := (spec at: #transitive ifAbsent: [ false ]) == true.
 	requiredBy := self sortedNames: (spec at: #requiredBy ifAbsent: [ #() ]).
 	(identity isString and: [ identity notEmpty ])
 		ifFalse: [ self error: 'A pin needs an #identity' ].

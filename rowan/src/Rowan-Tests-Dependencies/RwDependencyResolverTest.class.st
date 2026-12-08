@@ -115,7 +115,7 @@ RwDependencyResolverTest >> testBranchOnlyAtTopLevel [
 	self assert: money branch equals: 'main'.
 	self assert: money commit equals: 'mon1'.
 	self assert: money version isNil.
-	self deny: money isTransitive.
+	self assert: money requiredBy equals: #('App').
 	decimal := self pinIn: resolved for: 'Decimal'.
 	self assert: decimal branch isNil.
 	self assert: decimal commit equals: 'dec1'.
@@ -146,8 +146,8 @@ RwDependencyResolverTest >> testCyclicDependenciesTerminate [
 		resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '1.0.0')) }
 		previous: nil.
 	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('Decimal' 'Money').
-	self deny: (self pinIn: resolved for: 'Money') isTransitive.
-	self assert: (self pinIn: resolved for: 'Decimal') isTransitive
+	self assert: (self pinIn: resolved for: 'Money') requiredBy equals: #('App' 'Decimal').
+	self assert: (self pinIn: resolved for: 'Decimal') requiredBy equals: #('Money')
 
 ]
 
@@ -192,7 +192,7 @@ RwDependencyResolverTest >> testExactTransitive [
 	self
 		assert: (pins collect: [ :each | each url ])
 		equals: #('https://example.com/Decimal.git' 'https://example.com/Invoices.git' 'https://example.com/Money.git').
-	self assert: (pins collect: [ :each | each isTransitive ]) equals: #(true false true).
+	self assert: (pins collect: [ :each | each requiredBy ]) equals: #(#('Money') #('App') #('Invoices')).
 	self assert: (pins collect: [ :each | each branch ]) equals: #(nil nil nil)
 
 ]
@@ -257,9 +257,9 @@ RwDependencyResolverTest >> testLocalPinHasNoVersion [
 	self assert: pin version isNil.
 	self assert: pin commit isNil.
 	self assert: pin url isNil.
-	self deny: pin isTransitive.
+	self assert: pin requiredBy equals: #('App').
 	self assert: (self pinIn: resolved for: 'Decimal') commit equals: 'dec200'.
-	self assert: (self pinIn: resolved for: 'Decimal') isTransitive
+	self assert: (self pinIn: resolved for: 'Decimal') requiredBy equals: #('Money')
 
 ]
 
@@ -273,7 +273,7 @@ RwDependencyResolverTest >> testPreviousPinKept [
 		addIdentity: 'Ledger' ref: 'led200' commit: 'led200' dependencies: #().
 	previous := RwResolvedDependencies new
 		addPin: (self pinFrom: #(#identity 'Money' #url 'https://example.com/Money.git' #branch 'main' #commit 'mon1'));
-		addPin: (self pinFrom: #(#identity 'Ledger' #url 'https://example.com/Ledger.git' #version '2.0.0' #commit 'led200' #transitive true));
+		addPin: (self pinFrom: #(#identity 'Ledger' #url 'https://example.com/Ledger.git' #version '2.0.0' #commit 'led200' #requiredBy #('Money')));
 		yourself.
 	resolved := (self resolverOn: source)
 		resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #branch 'main')). (self dependencyFrom: #(#url 'https://example.com/Ledger.git' #exact '2.0.0')) }
@@ -283,7 +283,7 @@ RwDependencyResolverTest >> testPreviousPinKept [
 	ledger := self pinIn: resolved for: 'Ledger'.
 	self assert: ledger commit equals: 'led200'.
 	self assert: ledger version equals: '2.0.0'.
-	self deny: ledger isTransitive
+	self assert: ledger requiredBy equals: #('App')
 
 ]
 
@@ -457,7 +457,7 @@ RwDependencyResolverTest >> testTopLevelBranchOverridesTransitive [
 	self assert: money branch equals: 'main'.
 	self assert: money commit equals: 'mon2'.
 	self assert: money version isNil.
-	self deny: money isTransitive.
+	self assert: money requiredBy equals: #('App' 'Invoices').
 	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('Invoices' 'Money')
 
 ]
@@ -473,7 +473,7 @@ RwDependencyResolverTest >> testTopLevelCommitOverridesTransitive [
 	money := self pinIn: resolved for: 'Money'.
 	self assert: money commit equals: 'mon2'.
 	self assert: money version isNil.
-	self deny: money isTransitive.
+	self assert: money requiredBy equals: #('App' 'Invoices').
 	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('Invoices' 'Money')
 
 ]
@@ -504,7 +504,7 @@ RwDependencyResolverTest >> testTopLevelLocalPathOverridesTransitive [
 	money := self pinIn: resolved for: 'Money'.
 	self assert: money isLocal.
 	self assert: money localPath equals: '../Money'.
-	self deny: money isTransitive.
+	self assert: money requiredBy equals: #('App' 'Invoices').
 	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('Invoices' 'Money')
 
 ]

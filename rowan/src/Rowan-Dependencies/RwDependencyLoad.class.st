@@ -591,7 +591,7 @@ RwDependencyLoad >> setProject: aResolvedProject source: anRwDependencySource [
 	| previous |
 	self setUnresolvedProject: aResolvedProject source: anRwDependencySource.
 	previous := RwResolvedDependencies readFrom: self lockFile.
-	lockFileIsStale := (previous isSatisfiedBy: self topLevelDependencies) not.
+	lockFileIsStale := (previous isSatisfiedBy: self topLevelDependencies of: project projectName) not.
 	pins := lockFileIsStale
 		ifTrue: [ self resolveFrom: previous update: #() ]
 		ifFalse: [ previous ]

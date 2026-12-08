@@ -39,8 +39,8 @@ RwResolvedDependenciesTest >> pinFrom: pairs [
 RwResolvedDependenciesTest >> resolvedWithMoneyAndHttpClient [
 
 	^ RwResolvedDependencies new
-		addPin: (self pinFrom: #(#identity 'Money' #url 'https://github.com/acme/Money.git' #version '1.5.0' #commit 'aaa111'));
-		addPin: (self pinFrom: #(#identity 'HttpClient' #localPath '../HttpClient'));
+		addPin: (self pinFrom: #(#identity 'Money' #url 'https://github.com/acme/Money.git' #version '1.5.0' #commit 'aaa111' #requiredBy #('App')));
+		addPin: (self pinFrom: #(#identity 'HttpClient' #localPath '../HttpClient' #requiredBy #('App')));
 		yourself
 
 ]
@@ -284,14 +284,14 @@ RwResolvedDependenciesTest >> testSatisfiedBy [
 	resolved := self resolvedWithMoneyAndHttpClient.
 	money := self dependencyFrom: #(#url 'https://github.com/acme/Money.git' #from '1.2.0').
 	local := self dependencyFrom: #(#localPath '../HttpClient').
-	self assert: (resolved isSatisfiedBy: {money. local}).
+	self assert: (resolved isSatisfiedBy: {money. local} of: 'App').
 	"a dependency was added"
-	self deny: (resolved isSatisfiedBy: {money. local. (self dependencyFrom: #(#url 'u/Other.git' #from '1.0.0'))}).
+	self deny: (resolved isSatisfiedBy: {money. local. (self dependencyFrom: #(#url 'u/Other.git' #from '1.0.0'))} of: 'App').
 	"the requirement no longer allows the pinned version"
-	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'https://github.com/acme/Money.git' #from '2.0.0')). local}).
+	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'https://github.com/acme/Money.git' #from '2.0.0')). local} of: 'App').
 	"a top-level dependency was removed"
-	self deny: (resolved isSatisfiedBy: {money}).
-	self deny: (resolved isSatisfiedBy: #())
+	self deny: (resolved isSatisfiedBy: {money} of: 'App').
+	self deny: (resolved isSatisfiedBy: #() of: 'App')
 
 ]
 
@@ -300,10 +300,10 @@ RwResolvedDependenciesTest >> testSatisfiedByBranchChange [
 
 	| resolved |
 	resolved := RwResolvedDependencies new
-		addPin: (self pinFrom: #(#identity 'Branchy' #url 'u/Branchy.git' #branch 'main' #commit 'ccc333'));
+		addPin: (self pinFrom: #(#identity 'Branchy' #url 'u/Branchy.git' #branch 'main' #commit 'ccc333' #requiredBy #('App')));
 		yourself.
-	self assert: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'u/Branchy.git' #branch 'main'))}).
-	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'u/Branchy.git' #branch 'develop'))}).
+	self assert: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'u/Branchy.git' #branch 'main'))} of: 'App').
+	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'u/Branchy.git' #branch 'develop'))} of: 'App').
 	self assert: ((resolved pinFor: 'Branchy') branch) equals: 'main'
 
 ]
@@ -313,18 +313,43 @@ RwResolvedDependenciesTest >> testSatisfiedByBranchCommitAndTransitivePins [
 
 	| resolved branch commit |
 	resolved := RwResolvedDependencies new
-		addPin: (self pinFrom: #(#identity 'Branchy' #url 'u/Branchy.git' #branch 'main' #commit 'ccc333'));
-		addPin: (self pinFrom: #(#identity 'Pinned' #url 'u/Pinned.git' #commit 'ddd444'));
-		addPin: (self pinFrom: #(#identity 'Deep' #url 'u/Deep.git' #version '1.0.0' #commit 'eee555' #transitive true));
+		addPin: (self pinFrom: #(#identity 'Branchy' #url 'u/Branchy.git' #branch 'main' #commit 'ccc333' #requiredBy #('App')));
+		addPin: (self pinFrom: #(#identity 'Pinned' #url 'u/Pinned.git' #commit 'ddd444' #requiredBy #('App')));
+		addPin: (self pinFrom: #(#identity 'Deep' #url 'u/Deep.git' #version '1.0.0' #commit 'eee555' #requiredBy #('Branchy')));
 		yourself.
 	branch := self dependencyFrom: #(#url 'u/Branchy.git' #branch 'main').
 	commit := self dependencyFrom: #(#url 'u/Pinned.git' #commit 'ddd444').
-	self assert: (resolved isSatisfiedBy: {branch. commit}).
-	self deny: (resolved isSatisfiedBy: {branch. (self dependencyFrom: #(#url 'u/Pinned.git' #commit 'fff666'))}).
-	self deny: (resolved isSatisfiedBy: {commit. (self dependencyFrom: #(#url 'u/Branchy.git' #from '1.0.0'))}).
+	self assert: (resolved isSatisfiedBy: {branch. commit} of: 'App').
+	self deny: (resolved isSatisfiedBy: {branch. (self dependencyFrom: #(#url 'u/Pinned.git' #commit 'fff666'))} of: 'App').
+	self deny: (resolved isSatisfiedBy: {commit. (self dependencyFrom: #(#url 'u/Branchy.git' #from '1.0.0'))} of: 'App').
 	"Deep is a transitive pin, so no top-level dependency has to name it"
-	self assert: (resolved isSatisfiedBy: {branch. commit}).
-	self assert: (resolved pinFor: 'Deep') isTransitive
+	self assert: (resolved isSatisfiedBy: {branch. commit} of: 'App').
+	self assert: (resolved pinFor: 'Deep') requiredBy equals: #('Branchy')
+
+]
+
+{ #category : 'tests' }
+RwResolvedDependenciesTest >> testSatisfiedByChecksRequiredBy [
+	"A top-level dependency's pin must list the top-level project, and a lock written before #requiredBy (with #transitive) no longer holds, so it is resolved again"
+
+	| resolved invoices money old |
+	resolved := RwResolvedDependencies new
+		addPin: (self pinFrom: #(#identity 'Invoices' #url 'u/Invoices.git' #version '1.0.0' #commit 'aaa111' #requiredBy #('App')));
+		addPin: (self pinFrom: #(#identity 'Money' #url 'u/Money.git' #version '1.5.0' #commit 'bbb222' #requiredBy #('Invoices')));
+		yourself.
+	invoices := self dependencyFrom: #(#url 'u/Invoices.git' #from '1.0.0').
+	money := self dependencyFrom: #(#url 'u/Money.git' #from '1.0.0').
+	self assert: (resolved isSatisfiedBy: {invoices} of: 'App').
+	self assert: (resolved isSatisfiedBy: {invoices} of: 'app').
+	"Money is now a top-level dependency too, which the lock does not say"
+	self deny: (resolved isSatisfiedBy: {invoices. money} of: 'App').
+	"another project's lock"
+	self deny: (resolved isSatisfiedBy: {invoices} of: 'Other').
+	old := RwResolvedDependencies new
+		addPin: (self pinFrom: #(#identity 'Invoices' #url 'u/Invoices.git' #version '1.0.0' #commit 'aaa111'));
+		addPin: (self pinFrom: #(#identity 'Money' #url 'u/Money.git' #version '1.5.0' #commit 'bbb222' #transitive true));
+		yourself.
+	self deny: (old isSatisfiedBy: {invoices} of: 'App')
 
 ]
 
@@ -333,10 +358,10 @@ RwResolvedDependenciesTest >> testSatisfiedByLocalPathChange [
 
 	| resolved |
 	resolved := RwResolvedDependencies new
-		addPin: (self pinFrom: #(#identity 'HttpClient' #localPath '../HttpClient'));
+		addPin: (self pinFrom: #(#identity 'HttpClient' #localPath '../HttpClient' #requiredBy #('App')));
 		yourself.
-	self assert: (resolved isSatisfiedBy: {(self dependencyFrom: #(#localPath '../HttpClient'))}).
-	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#localPath '../other/HttpClient'))})
+	self assert: (resolved isSatisfiedBy: {(self dependencyFrom: #(#localPath '../HttpClient'))} of: 'App').
+	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#localPath '../other/HttpClient'))} of: 'App')
 
 ]
 
@@ -345,13 +370,13 @@ RwResolvedDependenciesTest >> testSatisfiedByLocalVersusRemote [
 
 	| local remote |
 	local := RwResolvedDependencies new
-		addPin: (self pinFrom: #(#identity 'Money' #localPath '../Money'));
+		addPin: (self pinFrom: #(#identity 'Money' #localPath '../Money' #requiredBy #('App')));
 		yourself.
 	remote := RwResolvedDependencies new
-		addPin: (self pinFrom: #(#identity 'Money' #url 'u/Money.git' #version '1.5.0' #commit 'a'));
+		addPin: (self pinFrom: #(#identity 'Money' #url 'u/Money.git' #version '1.5.0' #commit 'a' #requiredBy #('App')));
 		yourself.
-	self deny: (local isSatisfiedBy: {(self dependencyFrom: #(#url 'u/Money.git' #from '1.0.0'))}).
-	self deny: (remote isSatisfiedBy: {(self dependencyFrom: #(#localPath '../Money'))})
+	self deny: (local isSatisfiedBy: {(self dependencyFrom: #(#url 'u/Money.git' #from '1.0.0'))} of: 'App').
+	self deny: (remote isSatisfiedBy: {(self dependencyFrom: #(#localPath '../Money'))} of: 'App')
 
 ]
 
@@ -360,9 +385,9 @@ RwResolvedDependenciesTest >> testSatisfiedByUrlChange [
 
 	| resolved |
 	resolved := RwResolvedDependencies new
-		addPin: (self pinFrom: #(#identity 'Money' #url 'u/Money.git' #version '1.5.0' #commit 'a'));
-		addPin: (self pinFrom: #(#identity 'Pinned' #url 'u/Pinned.git' #commit 'ddd'));
-		addPin: (self pinFrom: #(#identity 'Branchy' #url 'u/Branchy.git' #branch 'main' #commit 'ccc'));
+		addPin: (self pinFrom: #(#identity 'Money' #url 'u/Money.git' #version '1.5.0' #commit 'a' #requiredBy #('App')));
+		addPin: (self pinFrom: #(#identity 'Pinned' #url 'u/Pinned.git' #commit 'ddd' #requiredBy #('App')));
+		addPin: (self pinFrom: #(#identity 'Branchy' #url 'u/Branchy.git' #branch 'main' #commit 'ccc' #requiredBy #('App')));
 		yourself.
 	self
 		assert:
@@ -370,10 +395,10 @@ RwResolvedDependenciesTest >> testSatisfiedByUrlChange [
 				isSatisfiedBy:
 					{(self dependencyFrom: #(#url 'u/Money.git' #from '1.0.0')).
 					(self dependencyFrom: #(#url 'u/Pinned.git' #commit 'ddd')).
-					(self dependencyFrom: #(#url 'u/Branchy.git' #branch 'main'))}).
-	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'v/Money.git' #from '1.0.0')). (self dependencyFrom: #(#url 'u/Pinned.git' #commit 'ddd')). (self dependencyFrom: #(#url 'u/Branchy.git' #branch 'main'))}).
-	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'u/Money.git' #from '1.0.0')). (self dependencyFrom: #(#url 'v/Pinned.git' #commit 'ddd')). (self dependencyFrom: #(#url 'u/Branchy.git' #branch 'main'))}).
-	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'u/Money.git' #from '1.0.0')). (self dependencyFrom: #(#url 'u/Pinned.git' #commit 'ddd')). (self dependencyFrom: #(#url 'v/Branchy.git' #branch 'main'))}).
-	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'U/Money.git' #from '1.0.0')). (self dependencyFrom: #(#url 'u/Pinned.git' #commit 'ddd')). (self dependencyFrom: #(#url 'u/Branchy.git' #branch 'main'))})
+					(self dependencyFrom: #(#url 'u/Branchy.git' #branch 'main'))} of: 'App').
+	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'v/Money.git' #from '1.0.0')). (self dependencyFrom: #(#url 'u/Pinned.git' #commit 'ddd')). (self dependencyFrom: #(#url 'u/Branchy.git' #branch 'main'))} of: 'App').
+	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'u/Money.git' #from '1.0.0')). (self dependencyFrom: #(#url 'v/Pinned.git' #commit 'ddd')). (self dependencyFrom: #(#url 'u/Branchy.git' #branch 'main'))} of: 'App').
+	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'u/Money.git' #from '1.0.0')). (self dependencyFrom: #(#url 'u/Pinned.git' #commit 'ddd')). (self dependencyFrom: #(#url 'v/Branchy.git' #branch 'main'))} of: 'App').
+	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'U/Money.git' #from '1.0.0')). (self dependencyFrom: #(#url 'u/Pinned.git' #commit 'ddd')). (self dependencyFrom: #(#url 'u/Branchy.git' #branch 'main'))} of: 'App')
 
 ]

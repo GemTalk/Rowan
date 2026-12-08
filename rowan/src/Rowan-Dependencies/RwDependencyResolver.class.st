@@ -3,7 +3,7 @@ Resolves the dependencies of a project to pins: an RwResolvedDependencies, the l
 
 Every declared dependency is resolved, whatever the conditions of the components that use it, and there is one pin per identity. Version requirements (#exact and ranges) are resolved by PubGrub (RwPubGrubSolver): the newest versions that satisfy every requirement of the top-level project and of each dependency chosen, asked of the source at the commit chosen. If there are none, the resolve signals an RwDependencyConflict whose explanation is PubGrub's derivation, naming the requirements and who declared them.
 
-A top-level #branch, #commit or #localPath is pinned as it says, and overrides what other dependencies need for that identity, as the root project may in SwiftPM; the dependencies it declares are requirements of the top-level project's, declared by it. #branch, #commit and #localPath are allowed only in the top-level project. Pins for dependencies that only other dependencies need are transitive.
+A top-level #branch, #commit or #localPath is pinned as it says, and overrides what other dependencies need for that identity, as the root project may in SwiftPM; the dependencies it declares are requirements of the top-level project's, declared by it. #branch, #commit and #localPath are allowed only in the top-level project.
 
 Each pin lists who requires it (RwDependencyPin>>requiredBy): the top-level project, by the name given with projectName:, and each pinned dependency that declares it, by identity. What a dependency declares is asked of the source once per commit.
 
@@ -202,7 +202,6 @@ RwDependencyResolver >> overridePinFor: aDependency [
 		ifNotNil: [ :kept | kept asSpec keysAndValuesDo: [ :key :value | spec at: key put: value ] ]
 		ifNil: [ spec := self newPinFor: aDependency ].
 	spec at: #identity put: aDependency identity.
-	spec removeKey: #transitive ifAbsent: [  ].
 	^ RwDependencyPin fromSpec: spec
 
 ]
@@ -263,7 +262,7 @@ RwDependencyResolver >> requiredByIn: resolvedDependencies topLevel: topLevelDep
 RwDependencyResolver >> resolve: topLevelDependencies previous: anRwResolvedDependenciesOrNil [
 	"Answer an RwResolvedDependencies with a pin for each of topLevelDependencies and for each dependency they need. Signal an RwDependencyConflict if no set of pins satisfies them all."
 
-	| resolved queue requirements topLevelIdentities |
+	| resolved queue requirements |
 	projectName
 		ifNil: [ self error: 'Cannot resolve without the name of the top-level project (projectName:), which the pins of its dependencies list as requiring them' ].
 	previous := anRwResolvedDependenciesOrNil ifNil: [ RwResolvedDependencies new ].
@@ -274,7 +273,6 @@ RwDependencyResolver >> resolve: topLevelDependencies previous: anRwResolvedDepe
 			each requirement
 				ifNil: [ overriddenIdentities add: each identity asLowercase ] ].
 	requirements := OrderedCollection new.
-	topLevelIdentities := Set new.
 	queue := OrderedCollection new.
 	topLevelDependencies do: [ :each | queue add: { each. nil } ].
 	[ queue isEmpty ]
@@ -293,9 +291,7 @@ RwDependencyResolver >> resolve: topLevelDependencies previous: anRwResolvedDepe
 									pin := resolved addPin: (self overridePinFor: dependency).
 									(self dependenciesOf: dependency commit: pin commit)
 										do: [ :each | queue add: { each. dependency identity } ] ] ]
-						ifNotNil: [ 
-							requirements add: { dependency. declarer }.
-							declarer ifNil: [ topLevelIdentities add: dependency identity asLowercase ] ] ] ].
+						ifNotNil: [ requirements add: { dependency. declarer } ] ] ].
 	requirements notEmpty
 		ifTrue: [ 
 			((RwPubGrubSolver provider: self) solve: requirements asArray)
@@ -312,7 +308,6 @@ RwDependencyResolver >> resolve: topLevelDependencies previous: anRwResolvedDepe
 										at: #url put: package dependency url;
 										at: #version put: (package versionAt: index) printString;
 										at: #commit put: (package commitAt: index);
-										at: #transitive put: (topLevelIdentities includes: package dependency identity asLowercase) not;
 										yourself)) ] ].
 	self checkUpdatedIdentitiesIn: resolved previous: previous.
 	^ self requiredByIn: resolved topLevel: topLevelDependencies

@@ -77,8 +77,8 @@ RwResolvedDependencies >> initialize [
 ]
 
 { #category : 'testing' }
-RwResolvedDependencies >> isSatisfiedBy: aCollectionOfRwProjectDependency [
-	"True when the lock file still holds for the top-level dependencies: each has a pin that its requirement allows, that is at its url and branch or commit, or that is local at its path, and no pin for a top-level dependency has been left behind. Pins of transitive dependencies are not looked at."
+RwResolvedDependencies >> isSatisfiedBy: aCollectionOfRwProjectDependency of: aProjectName [
+	"True when the lock file still holds for the top-level dependencies of the project named aProjectName: each has a pin that its requirement allows, that is at its url and branch or commit, or that is local at its path, and that lists aProjectName in its #requiredBy; no pin lists aProjectName for a dependency it no longer has; and every pin lists who requires it (a lock file written before #requiredBy does not). Pins of transitive dependencies are not otherwise looked at."
 
 	| identities |
 	identities := Set new.
@@ -87,11 +87,13 @@ RwResolvedDependencies >> isSatisfiedBy: aCollectionOfRwProjectDependency [
 			identities add: dependency identity asLowercase.
 			(self pinFor: dependency identity)
 				ifNotNil: [ :pin | 
-					(pin satisfies: dependency)
+					((pin satisfies: dependency) and: [ pin isRequiredBy: aProjectName ])
 						ifFalse: [ ^ false ] ]
 				ifNil: [ ^ false ] ].
 	^ (self pins
-		anySatisfy: [ :pin | pin isTransitive not and: [ (identities includes: pin identity asLowercase) not ] ]) not
+		anySatisfy: [ :pin | 
+			pin requiredBy isEmpty
+				or: [ (pin isRequiredBy: aProjectName) and: [ (identities includes: pin identity asLowercase) not ] ] ]) not
 
 ]
 
