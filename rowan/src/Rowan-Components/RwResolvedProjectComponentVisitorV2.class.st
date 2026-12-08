@@ -21,16 +21,23 @@ Class {
 
 { #category : 'read load specs' }
 RwResolvedProjectComponentVisitorV2 class >> _readProjectsForProject: resolvedProject platformConditionalAttributes: platformConditionalAttributes intoProjectSet: intoProjectSet [
-	| entitySetDefinition visitor projectVisitorQueue projectVisitedQueue processedProjects |
+	| entitySetDefinition visitor projectVisitorQueue projectVisitedQueue processedProjects dependencyLoad |
 	entitySetDefinition := intoProjectSet
 		ifTrue: [ RwProjectSetDefinition new ]
 		ifFalse: [ RwLoadSpecSet new ].
 	projectVisitedQueue := {}.
 	projectVisitorQueue := {resolvedProject}.
 	processedProjects := Dictionary new.
+	dependencyLoad := resolvedProject dependencies isEmpty
+		ifTrue: [ 
+			"loads exactly as before"
+			nil ]
+		ifFalse: [ 
+			"resolves first, and writes the lock file, if the lock file does not satisfy the dependencies"
+			RwDependencyLoad forProject: resolvedProject ].
 	[ projectVisitorQueue isEmpty ]
 		whileFalse: [ 
-			| pp |
+			| pp dependencyLoadSpecs |
 			pp := projectVisitorQueue removeFirst.
 
 			visitor := self
@@ -44,10 +51,27 @@ RwResolvedProjectComponentVisitorV2 class >> _readProjectsForProject: resolvedPr
 					{visitor.
 					pp}.
 
+			dependencyLoadSpecs := visitor dependencyReferences isEmpty
+				ifTrue: [ #() ]
+				ifFalse: [ 
+					"only the top-level project's lock file counts"
+					dependencyLoad ifNil: [ dependencyLoad := RwDependencyLoad forProject: resolvedProject ].
+					dependencyLoad loadSpecsFor: visitor dependencyReferences declaredBy: pp ].
+
+			dependencyLoadSpecs
+				do: [ :loadSpec | 
+					| theResolvedProject |
+					"a dependency, loaded from its checkout as its own load spec says"
+					theResolvedProject := loadSpec resolveProject.
+					processedProjects
+						at: theResolvedProject projectName
+						ifAbsent: [ projectVisitorQueue addLast: theResolvedProject ] ].
+
 			visitor projectLoadSpecs
 				do: [ :loadSpec | 
 					| theResolvedProject projectsHome |
 					"derive resolved project from the load spec ... project load specs are read from the rowan/projects directory"
+					dependencyLoad ifNotNil: [ :load | load noteProjectNamesRoute: loadSpec projectName ].
 					projectsHome := (System gemEnvironmentVariable: 'ROWAN_PROJECTS_HOME')
 						ifNil: [ pp projectsHome ].
 

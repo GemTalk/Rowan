@@ -56,7 +56,15 @@ RwDependencyLoadTest >> git: argsString in: aDirectory [
 
 { #category : 'private' }
 RwDependencyLoadTest >> loadApp [
-	"Load DepTestApp, answering its dependency source from the sandbox"
+	"Load DepTestApp with RwResolvedProjectV2>>load"
+
+	^ self loadAppBy: [ :loadSpec | loadSpec resolveProject load ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoadTest >> loadAppBy: aBlock [
+	"Load DepTestApp by evaluating aBlock with its load spec, answering its dependency source from the sandbox"
 
 	| loadSpec |
 	loadSpec := RwLoadSpecificationV2 new
@@ -66,7 +74,7 @@ RwDependencyLoadTest >> loadApp [
 		componentNames: #('Core');
 		yourself.
 	loadSpec gemstoneSetDefaultSymbolDictNameTo: self _symbolDictionaryName.
-	^ [ loadSpec resolveProject load ]
+	^ [ aBlock value: loadSpec ]
 		on: RwDependencySourceNotification
 		do: [ :notification | 
 			sourceAsked := true.
@@ -189,6 +197,22 @@ RwDependencyLoadTest >> testComponentReferenceLoadsOneComponent [
 ]
 
 { #category : 'tests' }
+RwDependencyLoadTest >> testLoadProjectSetLoadsDependencies [
+	"RwResolvedProjectV2>>loadProjectSet reads the project set another way than #load"
+
+	self
+		writeAppDependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
+		uses: #('lib')
+		projectNames: #().
+	self loadAppBy: [ :loadSpec | loadSpec resolveProject loadProjectSet ].
+	self assert: self lockFile exists.
+	self assert: (self classNamed: 'DepTestApp') notNil.
+	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.0.0'.
+	self assert: (self classNamed: 'DepTestBase') notNil
+
+]
+
+{ #category : 'tests' }
 RwDependencyLoadTest >> testLoadResolvesAndWritesLock [
 
 	| lock |
@@ -280,6 +304,36 @@ RwDependencyLoadTest >> testOldAndNewSameIdentityIsAnError [
 ]
 
 { #category : 'tests' }
+RwDependencyLoadTest >> testOldAndNewSameIdentityIsAnErrorInProjectSet [
+	"As testOldAndNewSameIdentityIsAnError, through RwResolvedProjectV2>>loadProjectSet"
+
+	| description |
+	self
+		writeAppDependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
+		uses: #('lib')
+		projectNames: #('Lib').
+	self
+		write:
+			'RwLoadSpecificationV2 {
+	#specName : ''Lib'',
+	#projectName : ''Lib'',
+	#gitUrl : ''file:' , (sandbox / 'work' / 'lib') pathString
+				,
+					''',
+	#projectSpecFile : ''rowan/project.ston'',
+	#componentNames : [ ''Core'' ]
+}'
+		to: self appDirectory / 'rowan' / 'projects' / 'Lib.ston'.
+	description := self errorDescriptionOf: [ self loadAppBy: [ :loadSpec | loadSpec resolveProject loadProjectSet ] ].
+	self assert: (description includesString: 'Lib').
+	self assert: (description includesString: 'projectNames').
+	self assert: (description includesString: 'dependencies').
+	self assert: (self classNamed: 'DepTestApp') isNil.
+	self assert: (self classNamed: 'DepTestLibCore') isNil
+
+]
+
+{ #category : 'tests' }
 RwDependencyLoadTest >> testProjectNameDiffersFromIdentity [
 	"mcp_server holds the project Mcp: it loads as Mcp, and the lock file records the identity mcp_server"
 
@@ -307,6 +361,23 @@ RwDependencyLoadTest >> testProjectWithoutDependenciesLoadsAsBefore [
 	self deny: self lockFile exists.
 	self deny: sourceAsked.
 	self deny: (sandbox / 'cache') exists
+
+]
+
+{ #category : 'tests' }
+RwDependencyLoadTest >> testResolvedLoadSpecSetLoadsDependencies [
+	"RwLoadSpecificationV2>>resolve answers a load spec set, which then loads"
+
+	self
+		writeAppDependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
+		uses: #('lib/Core')
+		projectNames: #().
+	self loadAppBy: [ :loadSpec | loadSpec resolve load ].
+	self assert: self lockFile exists.
+	self assert: (self classNamed: 'DepTestApp') notNil.
+	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.0.0'.
+	self assert: (self classNamed: 'DepTestLibExtra') isNil.
+	self assert: (self classNamed: 'DepTestBase') notNil
 
 ]
 
