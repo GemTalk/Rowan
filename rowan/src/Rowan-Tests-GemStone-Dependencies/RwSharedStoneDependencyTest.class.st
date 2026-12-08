@@ -173,6 +173,25 @@ RwSharedStoneDependencyTest >> testProductProjectChecked [
 ]
 
 { #category : 'tests' }
+RwSharedStoneDependencyTest >> testProductProjectLeftUnchanged [
+	"Nothing is written into a project loaded outside dependency management: Rowan's loaded project belongs to SystemUser, and other users may load applications that require it"
+
+	| rowan keysBefore loaded within |
+	rowan := Rowan image loadedProjectNamed: 'Rowan'.
+	keysBefore := (rowan propertiesForDefinition keys collect: [ :each | each asString ]) asSortedCollection asArray.
+	loaded := Rowan version normalVersion.
+	within := loaded first printString , '.' , (loaded at: 2) printString , '.0'.
+	self writeApp: 'DepTestApp' dependencies: (self rowanRequirement: within) uses: #('Rowan').
+	self load: 'DepTestApp'.
+	self assert: (self classNamed: 'DepTestApp') notNil.
+	self assert: (rowan requirementOf: 'DepTestApp') isNil.
+	self
+		assert: (rowan propertiesForDefinition keys collect: [ :each | each asString ]) asSortedCollection asArray
+		equals: keysBefore
+
+]
+
+{ #category : 'tests' }
 RwSharedStoneDependencyTest >> testRemovedDependencyStaysAndIsReported [
 
 	| reports |

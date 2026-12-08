@@ -5,7 +5,7 @@ The pins come from the top-level project's lock file, rowan/resolved.ston beside
 
 A stone holds one version of each dependency. A dependency already loaded (as a dependency) at the pinned commit is used as it is, and so is one at another version that the new load allows when another loaded top-level project requires it. When another loaded top-level project requires it and the new load does not allow the version it is loaded at, the load is refused (RwDependencyConflict) before the image changes, naming both projects, both requirements and the loaded version.
 
-A project the GemStone product ships (Rowan itself, say) is fixed: a dependency on it is checked against the version loaded, and never resolved, fetched, pinned or replaced. Rowan takes a loaded project to be one the product ships when it was not loaded as a dependency (it has no dependencyPinSpec) and was not loaded from a checkout the dependency source made, and it has the name of the dependency's identity.
+A project loaded outside dependency management (shipped with the GemStone product, as Rowan is, or loaded by hand) is fixed: a dependency on it is checked against the version loaded, and it is never resolved, fetched, pinned or replaced, nor written to (it may belong to another user). Such a project has no dependencyPinSpec, was not loaded from a checkout the dependency source made, and has the name of the dependency's identity, or, once the dependency's load spec is known, of its project. Only Rowan is refused as the GemStone product having the wrong version.
 
 Each pinned commit is checked out by the dependency source (asked for once per load with RwDependencySourceNotification), into its cache, and RwDependencyLoadSpecBuilder makes the load spec that loads the dependency from that checkout. A pinned version whose tag now names another commit is refused.
 
@@ -78,7 +78,10 @@ RwDependencyLoad class >> recordLoadOf: aProjectSetDefinition [
 RwDependencyLoad class >> reportNoLongerRequiredBy: aProjectName except: projectNames in: loadedProjects [
 	"The top-level project aProjectName has just loaded, and requires none of loadedProjects but those named projectNames: the others it required before no longer list it in their requiredBy, stay loaded, and are reported"
 
-	((loadedProjects select: [ :each | (each requirementOf: aProjectName) notNil and: [ (projectNames includes: each name) not ] ])
+	((loadedProjects
+		select: [ :each | 
+			each dependencyPinSpec notNil
+				and: [ (each requirementOf: aProjectName) notNil and: [ (projectNames includes: each name) not ] ] ])
 		asSortedCollection: [ :a :b | a name <= b name ])
 		do: [ :loadedProject | 
 			loadedProject removeRequiredBy: aProjectName.
@@ -100,12 +103,6 @@ RwDependencyLoad >> addLoadSpecFor: pin reference: reference dependency: depende
 	(self fixedProjectNamed: loadSpec projectName)
 		ifNotNil: [ :loadedProject | 
 			self checkFixedProject: loadedProject for: dependency declaredBy: aResolvedProject projectName.
-			handled
-				at: key
-				ifAbsentPut: [ 
-					{(loadedProject name).
-					nil.
-					(self describe: dependency declaredBy: aResolvedProject projectName)} ].
 			^ self ].
 	(byIdentity at: key ifAbsent: [ nil ])
 		ifNil: [ 
@@ -135,18 +132,13 @@ RwDependencyLoad >> attachTo: aProjectSetDefinition [
 RwDependencyLoad >> checkFixed: aDependency declaredBy: aProjectNameOrNil [
 	"Answer the loaded project aDependency is on if it was loaded outside dependency management (shipped with the GemStone product, or loaded by hand), else nil. Such a project is fixed: signal an RwDependencyConflict if aDependency (declared by the project named aProjectNameOrNil, the top-level project when nil) does not allow the version loaded."
 
-	| declarerName |
-	declarerName := aProjectNameOrNil ifNil: [ project projectName ].
 	^ (self fixedProjectFor: aDependency)
 		ifNotNil: [ :loadedProject | 
-			self checkFixedProject: loadedProject for: aDependency declaredBy: declarerName.
-			handled
-				at: aDependency identity asLowercase
-				ifAbsentPut: [ 
-					{(loadedProject name).
-					nil.
-					(self describe: aDependency declaredBy: declarerName)} ].
-			loadedProject ]
+			"nothing is recorded in it: it may belong to another user (Rowan belongs to SystemUser)"
+			self
+				checkFixedProject: loadedProject
+				for: aDependency
+				declaredBy: (aProjectNameOrNil ifNil: [ project projectName ]) ]
 
 ]
 
@@ -450,7 +442,7 @@ RwDependencyLoad >> project [
 
 { #category : 'loading' }
 RwDependencyLoad >> recordLoad [
-	"The project set read for this load has changed the image: record in the loaded project of each dependency that the top-level project requires it, and the pin it was loaded at. A loaded project the top-level project required before, but no longer does, stays loaded and is reported (RwDependencyNoLongerRequiredNotification)."
+	"The project set read for this load has changed the image: record in the loaded project of each dependency that the top-level project requires it, and the pin it was loaded at. Only projects loaded as dependencies are written to; a project loaded outside dependency management is left as it is. A loaded project the top-level project required before, but no longer does, stays loaded and is reported (RwDependencyNoLongerRequiredNotification)."
 
 	| projectName loadedProjects loaded required |
 	projectName := project projectName.
