@@ -156,6 +156,60 @@ RwUrl >> fragment [
 
 ]
 
+{ #category : 'private' }
+RwUrl >> isPercentEscapeIn: aString at: pos [
+	"Answer whether aString has a %XX escape, a % followed by two hex digits, at pos."
+
+	^ pos + 2 <= aString size
+		and: [ 
+			(aString at: pos) = $%
+				and: [ 
+					((aString at: pos + 1) asUppercase digitValueInRadix: 16) notNil
+						and: [ ((aString at: pos + 2) asUppercase digitValueInRadix: 16) notNil ] ] ]
+]
+
+{ #category : 'private' }
+RwUrl >> nextPutPercentEscapes: escapes on: aStream [
+	"escapes is a run of %XX escapes. Put on aStream the characters whose UTF-8
+	encoding the escaped bytes are. Put each escape that is not part of a
+	well-formed UTF-8 sequence on aStream as it is."
+
+	| bytes i |
+	bytes := ByteArray new: escapes size // 3.
+	1 to: bytes size do: [ :k | 
+		bytes
+			at: k
+			put:
+				((escapes at: k * 3 - 1) asUppercase digitValueInRadix: 16) * 16
+					+ ((escapes at: k * 3) asUppercase digitValueInRadix: 16) ].
+	i := 1.
+	[ i <= bytes size ]
+		whileTrue: [ 
+			| lead n decoded |
+			lead := bytes at: i.
+			n := lead < 16rC0
+				ifTrue: [ 1 ]
+				ifFalse: [ 
+					lead < 16rE0
+						ifTrue: [ 2 ]
+						ifFalse: [ 
+							lead < 16rF0
+								ifTrue: [ 3 ]
+								ifFalse: [ 4 ] ] ].
+			decoded := i + n - 1 <= bytes size
+				ifTrue: [ 
+					[ (bytes copyFrom: i to: i + n - 1) decodeFromUTF8ToString ]
+						on: ArgumentError
+						do: [ :ex | nil ] ].
+			decoded
+				ifNil: [ 
+					aStream nextPutAll: (escapes copyFrom: i * 3 - 2 to: i * 3).
+					i := i + 1 ]
+				ifNotNil: [ 
+					aStream nextPutAll: decoded.
+					i := i + n ] ]
+]
+
 { #category : 'printing' }
 RwUrl >> printOn: aStream [
 
@@ -195,28 +249,23 @@ RwUrl >> scheme [
 
 { #category : 'private' }
 RwUrl >> unescapePathSegment: aString [
-	"Answer the path segment aString with each %XX escape decoded. Unlike
-	#unescapePercents, which decodes form data, a + is left as it is: in a path it
-	is a literal character."
+	"Answer the path segment aString with each %XX escape decoded. A run of
+	escapes is decoded as UTF-8, so %C3%A9 is one character. An escape that is
+	not part of a well-formed UTF-8 sequence is kept as it is, as is a % not
+	followed by two hex digits. Unlike #unescapePercents, which decodes form
+	data, a + is left as it is: in a path it is a literal character."
 
-	| ans pos |
+	| ans pos runStart |
 	ans := WriteStream on: String new.
 	pos := 1.
 	[ pos <= aString size ]
 		whileTrue: [ 
-			| c hi lo |
-			c := aString at: pos.
-			(c = $%
-				and: [ 
-					pos + 2 <= aString size
-						and: [ 
-							(hi := (aString at: pos + 1) asUppercase digitValueInRadix: 16) notNil
-								and: [ (lo := (aString at: pos + 2) asUppercase digitValueInRadix: 16) notNil ] ] ])
-				ifTrue: [ 
-					ans nextPut: (Character withValue: hi * 16 + lo).
-					pos := pos + 3 ]
+			runStart := pos.
+			[ self isPercentEscapeIn: aString at: pos ] whileTrue: [ pos := pos + 3 ].
+			pos > runStart
+				ifTrue: [ self nextPutPercentEscapes: (aString copyFrom: runStart to: pos - 1) on: ans ]
 				ifFalse: [ 
-					ans nextPut: c.
+					ans nextPut: (aString at: pos).
 					pos := pos + 1 ] ].
 	^ ans contents
 ]

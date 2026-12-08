@@ -174,3 +174,31 @@ RwUrlTest >> testUnescapePercentsDecodesFormData [
 
 	self assert: 'a%20b+c%2Bd%2b' unescapePercents equals: 'a b c+d+'
 ]
+
+{ #category : 'tests' }
+RwUrlTest >> testUrlPathDecodesUtf8Escapes [
+
+	| eAcute euro |
+	eAcute := String with: (Character withValue: 16rE9).
+	euro := String with: (Character withValue: 16r20AC).
+	self
+		assert: 'file:/a/caf%C3%A9/%e2%82%ac' asRwUrl segments asArray
+		equals: { 'a' . 'caf' , eAcute . euro }.
+	self
+		assert: 'https://example.com/caf%C3%A9/x' asRwUrl segments asArray
+		equals: { 'caf' , eAcute . 'x' }.
+	self
+		assert: ('file:/' , eAcute , '%C3%A9') asRwUrl segments asArray
+		equals: { eAcute , eAcute }
+]
+
+{ #category : 'tests' }
+RwUrlTest >> testUrlPathKeepsInvalidUtf8Escapes [
+
+	self
+		assert: 'file:/a%FFb/c%C3/%C3%28/d%20%FF' asRwUrl segments asArray
+		equals: { 'a%FFb' . 'c%C3' . '%C3(' . 'd %FF' }.
+	self
+		assert: 'https://example.com/a%FFb/x' asRwUrl segments asArray
+		equals: { 'a%FFb' . 'x' }
+]
