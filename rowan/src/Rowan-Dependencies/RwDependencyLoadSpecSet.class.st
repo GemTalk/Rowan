@@ -1,5 +1,5 @@
 "
-The load spec set read for a top-level project that has #dependencies (see RwResolvedProjectComponentVisitorV2): an RwLoadSpecSet that attaches its RwDependencyLoad to the project set it reads, so that the load is recorded once that project set has changed the image.
+The load spec set read for a top-level project that has #dependencies (see RwResolvedProjectComponentVisitorV2): an RwLoadSpecSet that attaches its RwDependencyLoad to the project set it reads, so that the load is recorded once that project set has changed the image, and notes the top-level project it was read for, so that loading it is refused if that project was loaded as a dependency.
 "
 Class {
 	#name : 'RwDependencyLoadSpecSet',
@@ -29,14 +29,18 @@ RwDependencyLoadSpecSet >> dependencyLoad [
 { #category : 'actions' }
 RwDependencyLoadSpecSet >> read [
 
-	^ dependencyLoad attachTo: super read
+	^ RwDependencyLoad
+		noteTopLevelProjectNamed: dependencyLoad project projectName
+		in: (dependencyLoad attachTo: super read)
 
 ]
 
 { #category : 'actions' }
 RwDependencyLoadSpecSet >> read: platformConditionalAttributes [
 
-	^ dependencyLoad attachTo: (super read: platformConditionalAttributes)
+	^ RwDependencyLoad
+		noteTopLevelProjectNamed: dependencyLoad project projectName
+		in: (dependencyLoad attachTo: (super read: platformConditionalAttributes))
 
 ]
 

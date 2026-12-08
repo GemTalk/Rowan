@@ -37,7 +37,7 @@ RwResolvedProjectComponentVisitorV2 class >> _checkDependenciesOf: aProject visi
 
 { #category : 'private' }
 RwResolvedProjectComponentVisitorV2 class >> _dependencyLoadForProject: resolvedProject [
-	"Answer nil for a top-level project without #dependencies, which reads exactly as before; else its RwDependencyLoad, which resolves first if the lock file does not satisfy the dependencies. A project loaded as a dependency may be read this way (to compare it with the image), but not loaded: see RwDependencyLoad class>>checkTopLevelLoadsIn:."
+	"Answer nil for a top-level project without #dependencies, which reads exactly as before; else its RwDependencyLoad, which resolves first if the lock file does not satisfy the dependencies. A project loaded as a dependency may be read this way (to compare it with the image), but not loaded: the project set read is noted as read for it (see RwDependencyLoad class>>checkTopLevelLoadsIn:)."
 
 	^ resolvedProject dependencies isEmpty
 		ifTrue: [ nil ]
@@ -49,7 +49,7 @@ RwResolvedProjectComponentVisitorV2 class >> _readProjectsForProject: resolvedPr
 	| entitySetDefinition visitor projectVisitorQueue projectVisitedQueue processedProjects dependencyLoad |
 	dependencyLoad := self _dependencyLoadForProject: resolvedProject.
 	entitySetDefinition := intoProjectSet
-		ifTrue: [ RwProjectSetDefinition new ]
+		ifTrue: [ RwDependencyLoad noteTopLevelProjectNamed: resolvedProject projectName in: RwProjectSetDefinition new ]
 		ifFalse: [ 
 			dependencyLoad
 				ifNil: [ RwLoadSpecSet new ]
@@ -210,7 +210,9 @@ RwResolvedProjectComponentVisitorV2 class >> readProjectSetForProject: resolvedP
 { #category : 'reading' }
 RwResolvedProjectComponentVisitorV2 class >> readProjectSetForProject: resolvedProject withComponentNames: componentNamesToRead customConditionalAttributes: customConditionalAttributes platformConditionalAttributes: platformConditionalAttributes [
 	| projectSetDefinition visitor projectVisitorQueue projectVisitedQueue processedProjects dependencyLoad |
-	projectSetDefinition := RwProjectSetDefinition new.
+	projectSetDefinition := RwDependencyLoad
+		noteTopLevelProjectNamed: resolvedProject projectName
+		in: RwProjectSetDefinition new.
 	projectVisitedQueue := {}.
 	projectVisitorQueue := {{resolvedProject.
 	componentNamesToRead.

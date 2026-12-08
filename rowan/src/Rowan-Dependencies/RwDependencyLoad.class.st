@@ -57,18 +57,10 @@ RwDependencyLoad class >> checkTopLevelLoadOf: aProjectName [
 
 { #category : 'loading' }
 RwDependencyLoad class >> checkTopLevelLoadsIn: aProjectSetDefinition [
-	"Signal an Error (see checkTopLevelLoadOf:) if aProjectSetDefinition, about to be loaded, loads from disk, as a top-level project, a project that was loaded as a dependency. A project one of its dependency loads (attachTo:) loads as a dependency is not loaded as a top-level project. One whose definition was not read from disk (a loaded project's, changed in the image) is not checked. Reading such a project, to compare it with the image, is not refused: only loading it."
+	"Signal an Error (see checkTopLevelLoadOf:) if aProjectSetDefinition, about to be loaded, was read for a top-level project (noteTopLevelProjectNamed:in:) that was loaded as a dependency. Only the projects the load was asked for are checked: those reached from them, through #dependencies or #projectNames, load as they did before, and so does a project set not read for a top-level project (a loaded project's definition, changed in the image)."
 
-	| loads |
-	loads := aProjectSetDefinition _attributes at: #'dependencyLoads' ifAbsent: [ #() ].
-	aProjectSetDefinition definitions
-		do: [ :projectDefinition | 
-			((projectDefinition projectDefinitionSourceProperty = RwLoadedProject _projectDiskDefinitionSourceValue
-				or: [ 
-					projectDefinition projectDefinitionSourceProperty
-						= RwLoadedProject _projectLoadedDefinitionSourceWithDependentProjectsValue ])
-				and: [ (loads detect: [ :load | load includesDependencyNamed: projectDefinition projectName ] ifNone: [ nil ]) isNil ])
-				ifTrue: [ self checkTopLevelLoadOf: projectDefinition projectName ] ]
+	(aProjectSetDefinition _attributes at: #'topLevelProjectNames' ifAbsent: [ #() ])
+		do: [ :projectName | self checkTopLevelLoadOf: projectName ]
 
 ]
 
@@ -105,6 +97,15 @@ RwDependencyLoad class >> lockFileOf: aResolvedProject [
 	"rowan/resolved.ston, beside the project.ston of aResolvedProject, a top-level project"
 
 	^ (aResolvedProject repositoryRoot resolveString: aResolvedProject projectSpecFile) parent / 'resolved.ston'
+
+]
+
+{ #category : 'loading' }
+RwDependencyLoad class >> noteTopLevelProjectNamed: aProjectName in: aProjectSetDefinition [
+	"aProjectSetDefinition was read for the top-level project named aProjectName: if it is loaded, checkTopLevelLoadsIn: refuses it when that project was loaded as a dependency. Reading it is not refused. Answer aProjectSetDefinition."
+
+	(aProjectSetDefinition _attributes at: #'topLevelProjectNames' ifAbsentPut: [ Set new ]) add: aProjectName.
+	^ aProjectSetDefinition
 
 ]
 

@@ -209,9 +209,67 @@ RwSharedStoneDependencyTest >> testDependencyIsNotReloadedAsTopLevelProject [
 		errorDescriptionOf: [ self withSourceDo: [ (Rowan projectNamed: 'Base') loadSpecification resolveProject load ] ].
 	#('''Base''' 'dependency' '''DepTestApp''')
 		do: [ :each | self assert: (description includesString: each) description: each , ' in ' , description ].
+	description := self errorDescriptionOf: [ self withSourceDo: [ (Rowan projectNamed: 'Lib') loadProjectSet ] ].
+	#('''Lib''' 'dependency' '''DepTestApp''')
+		do: [ :each | self assert: (description includesString: each) description: each , ' in ' , description ].
+	description := self
+		errorDescriptionOf: [ self withSourceDo: [ (Rowan projectNamed: 'Lib') loadSpecification resolveProject loadProjectSet ] ].
+	#('''Lib''' 'dependency' '''DepTestApp''')
+		do: [ :each | self assert: (description includesString: each) description: each , ' in ' , description ].
+	self deny: (checkout / 'rowan' / 'resolved.ston') exists.
 	self assert: (Rowan image loadedProjectNamed: 'Lib') dependencyPinSpec equals: pinSpec.
 	self assert: (self requiredByOf: 'Lib') asArray equals: #('DepTestApp').
 	self assert: (self requiredByOf: 'Base') asArray equals: #('DepTestApp')
+
+]
+
+{ #category : 'tests' }
+RwSharedStoneDependencyTest >> testDependencyReachedThroughProjectNamesLoadsAsBefore [
+	"Base was loaded as a dependency of DepTestApp. DepTestApp2 declares no #dependencies, and reaches Base and Mcp the old way, through #projectNames: it loads as it did before dependencies, whether by RwResolvedProjectV2>>load (Mcp is absent, so the whole project set is read and loaded), by loadProjectNamed: or by loadProjectSet. Only the project a load is asked for is refused when it was loaded as a dependency."
+
+	| directory |
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'base') , ''', #from : ''1.0.0'' }'
+		uses: #('base').
+	self load: 'DepTestApp'.
+	self assert: (Rowan image loadedProjectNamed: 'Base') dependencyPinSpec notNil.
+	directory := self appDirectoryNamed: 'DepTestApp2'.
+	self
+		writeProject: 'DepTestApp2'
+		in: directory
+		dependencies: nil
+		componentNames: #('Core').
+	self
+		writeComponent: 'Core'
+		in: directory
+		dependencies: #()
+		projectNames: #('Base' 'Mcp')
+		packageNames: #('DepTestApp2-Core').
+	self writePackage: 'DepTestApp2-Core' className: 'DepTestApp2' version: '1.0.0' in: directory.
+	#('Base' 'Mcp')
+		with: #('base' 'mcp_server')
+		do: [ :projectName :workName |
+			self
+				write:
+					'RwLoadSpecificationV2 {
+	#specName : ''' , projectName , ''',
+	#projectName : ''' , projectName , ''',
+	#diskUrl : ''file:' , (sandbox / 'work' / workName) pathString
+						,
+							''',
+	#projectSpecFile : ''rowan/project.ston'',
+	#componentNames : [ ''Core'' ]
+}'
+				to: directory / 'rowan' / 'projects' / (projectName , '.ston') ].
+	self load: 'DepTestApp2'.
+	self assert: (self classNamed: 'DepTestApp2') notNil.
+	self assert: (self classNamed: 'DepTestMcp') notNil.
+	self assert: (self classNamed: 'DepTestBase') notNil.
+	self withSourceDo: [ Rowan projectTools load loadProjectNamed: 'DepTestApp2' ].
+	self withSourceDo: [ (Rowan projectNamed: 'DepTestApp2') loadProjectSet ].
+	self assert: (self classNamed: 'DepTestApp2') notNil.
+	self assert: (self classNamed: 'DepTestBase') notNil
 
 ]
 
