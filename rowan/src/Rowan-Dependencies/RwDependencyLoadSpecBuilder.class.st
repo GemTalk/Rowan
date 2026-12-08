@@ -12,8 +12,8 @@ Class {
 }
 
 { #category : 'private' }
-RwDependencyLoadSpecBuilder >> defaultLoadSpecIn: aDirectory for: aPin [
-	"The load spec in aDirectory whose #specName equals its #projectName; signal an Error naming the dependency if there is not exactly one"
+RwDependencyLoadSpecBuilder >> defaultLoadSpecIn: aDirectory of: aDescription [
+	"The load spec in aDirectory whose #specName equals its #projectName; signal an Error naming aDescription (the dependency or project) if there is not exactly one"
 
 	| candidates |
 	candidates := aDirectory exists
@@ -27,7 +27,7 @@ RwDependencyLoadSpecBuilder >> defaultLoadSpecIn: aDirectory for: aPin [
 		ifTrue: [ ^ candidates first ].
 	^ self
 		error:
-			'The dependency ' , aPin identity printString , ' has '
+			aDescription , ' has '
 				, (candidates isEmpty
 						ifTrue: [ 'no default load spec' ]
 						ifFalse: [ 'more than one default load spec' ]) , ' (one whose #specName is its #projectName) in '
@@ -51,26 +51,10 @@ RwDependencyLoadSpecBuilder >> loadSpecFor: aPin reference: aReference checkout:
 RwDependencyLoadSpecBuilder >> loadSpecFor: aPin reference: aReference checkout: aDirectory loadSpecName: aLoadSpecNameOrNil [
 	"As loadSpecFor:reference:checkout:, starting from the load spec named aLoadSpecNameOrNil (the #loadSpec of the dependency's #dependencies entry) instead of the default one when it is not nil"
 
-	| checkout specFileName specsDirectory loadSpec |
+	| checkout loadSpec |
 	checkout := aDirectory asFileReference.
-	specFileName := #('rowan/project.ston' 'project.ston')
-		detect: [ :each | (checkout resolveString: each) exists ]
-		ifNone: [ 
-			^ self
-				error:
-					'The dependency ' , aPin identity printString , ' has no rowan/project.ston or project.ston in '
-						, checkout pathString ].
-	specsDirectory := checkout
-		resolveString: (RwSpecification fromFile: (checkout resolveString: specFileName) pathString) specsPath.
-	loadSpec := aLoadSpecNameOrNil
-		ifNil: [ self defaultLoadSpecIn: specsDirectory for: aPin ]
-		ifNotNil: [ :name | self loadSpecNamed: name in: specsDirectory for: aPin ].
+	loadSpec := self loadSpecIn: checkout named: aLoadSpecNameOrNil of: 'The dependency ' , aPin identity printString.
 	aReference componentName ifNotNil: [ :name | loadSpec componentNames: {name} ].
-	loadSpec
-		projectSpecFile: specFileName;
-		projectsHome: checkout parent;
-		projectAlias: checkout basename;
-		repositoryResolutionPolicy: nil.
 	aPin isLocal
 		ifTrue: [ 
 			"a working checkout, used as it is"
@@ -83,8 +67,42 @@ RwDependencyLoadSpecBuilder >> loadSpecFor: aPin reference: aReference checkout:
 
 ]
 
+{ #category : 'building' }
+RwDependencyLoadSpecBuilder >> loadSpecForProjectIn: aDirectory [
+	"Answer the default load spec of the top-level project in aDirectory, which loads it from aDirectory as it is"
+
+	| directory |
+	directory := aDirectory asFileReference.
+	^ (self loadSpecIn: directory named: nil of: 'The project in ' , directory pathString)
+		diskUrl: 'file:' , directory pathString;
+		yourself
+
+]
+
 { #category : 'private' }
-RwDependencyLoadSpecBuilder >> loadSpecNamed: aString in: aDirectory for: aPin [
+RwDependencyLoadSpecBuilder >> loadSpecIn: aDirectory named: aLoadSpecNameOrNil of: aDescription [
+	"The load spec named aLoadSpecNameOrNil, else the default one, of the project in aDirectory (aDescription: a dependency, or the top-level project), placed to load from aDirectory"
+
+	| specFileName specsDirectory loadSpec |
+	specFileName := #('rowan/project.ston' 'project.ston')
+		detect: [ :each | (aDirectory resolveString: each) exists ]
+		ifNone: [ ^ self error: aDescription , ' has no rowan/project.ston or project.ston in ' , aDirectory pathString ].
+	specsDirectory := aDirectory
+		resolveString: (RwSpecification fromFile: (aDirectory resolveString: specFileName) pathString) specsPath.
+	loadSpec := aLoadSpecNameOrNil
+		ifNil: [ self defaultLoadSpecIn: specsDirectory of: aDescription ]
+		ifNotNil: [ :name | self loadSpecNamed: name in: specsDirectory of: aDescription ].
+	loadSpec
+		projectSpecFile: specFileName;
+		projectsHome: aDirectory parent;
+		projectAlias: aDirectory basename;
+		repositoryResolutionPolicy: nil.
+	^ loadSpec
+
+]
+
+{ #category : 'private' }
+RwDependencyLoadSpecBuilder >> loadSpecNamed: aString in: aDirectory of: aDescription [
 
 	| file loadSpec |
 	file := aDirectory / (aString , '.ston').
@@ -92,11 +110,11 @@ RwDependencyLoadSpecBuilder >> loadSpecNamed: aString in: aDirectory for: aPin [
 		ifFalse: [ 
 			^ self
 				error:
-					'The dependency ' , aPin identity printString , ' has no load spec named ' , aString printString , ' in '
+					aDescription , ' has no load spec named ' , aString printString , ' in '
 						, aDirectory pathString ].
 	loadSpec := RwSpecification fromFile: file pathString.
 	(loadSpec isKindOf: RwLoadSpecificationV2)
-		ifFalse: [ ^ self error: 'The load spec ' , file pathString , ' of the dependency ' , aPin identity printString , ' is not a load spec' ].
+		ifFalse: [ ^ self error: aDescription , '''s load spec file ' , file pathString , ' is not a load spec' ].
 	^ loadSpec
 
 ]

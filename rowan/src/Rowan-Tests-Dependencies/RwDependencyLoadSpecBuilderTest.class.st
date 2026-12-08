@@ -163,6 +163,36 @@ RwDependencyLoadSpecBuilderTest >> testNoDefaultLoadSpecIsAnError [
 ]
 
 { #category : 'tests' }
+RwDependencyLoadSpecBuilderTest >> testProjectLoadSpecLoadsTheDirectoryAsItIs [
+	"A top-level project, given by its directory, is loaded from it as it is, by its default load spec"
+
+	| loadSpec |
+	loadSpec := RwDependencyLoadSpecBuilder new loadSpecForProjectIn: checkout.
+	self assert: loadSpec specName equals: 'Lib'.
+	self assert: loadSpec componentNames asArray equals: #('Core' 'Extra').
+	self assert: loadSpec projectSpecFile equals: 'rowan/project.ston'.
+	self assert: loadSpec gitUrl isNil.
+	self assert: loadSpec revision isNil.
+	self assert: loadSpec diskUrl equals: 'file:' , checkout pathString.
+	self assert: loadSpec repositoryRoot pathString equals: checkout pathString.
+	self assert: (loadSpec gemstoneDefaultSymbolDictNameForUser: 'allusers') equals: 'LibGlobals'
+
+]
+
+{ #category : 'tests' }
+RwDependencyLoadSpecBuilderTest >> testProjectWithoutDefaultLoadSpecIsAnError [
+	"The error names the project's directory, not a dependency"
+
+	| description |
+	(checkout / 'rowan' / 'specs' / 'Lib.ston') ensureDelete.
+	description := self errorDescriptionOf: [ RwDependencyLoadSpecBuilder new loadSpecForProjectIn: checkout ].
+	self assert: (description includesString: checkout pathString).
+	self assert: (description includesString: 'load spec').
+	self deny: (description includesString: 'The dependency')
+
+]
+
+{ #category : 'tests' }
 RwDependencyLoadSpecBuilderTest >> testStartsFromDefaultLoadSpec [
 
 	| loadSpec |
