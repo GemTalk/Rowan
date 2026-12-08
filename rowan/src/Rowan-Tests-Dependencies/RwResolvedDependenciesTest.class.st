@@ -152,6 +152,25 @@ RwResolvedDependenciesTest >> testPinSatisfies [
 ]
 
 { #category : 'tests' }
+RwResolvedDependenciesTest >> testReadByAnyUser [
+	"A user whose symbol list does not hold Rowan's own classes (DataCurator, say) reads a lock file too: run this test as such a user as well"
+
+	| file copy description |
+	file := self lockFileDirectory / 'resolved.ston'.
+	self lockFileDirectory ensureDeleteAll.
+	[ 
+	self lockFileDirectory ensureCreateDirectory.
+	self resolvedWithMoneyAndHttpClient writeTo: file.
+	[ copy := RwResolvedDependencies readFrom: file ]
+		on: Error
+		do: [ :ex | description := ex description ] ]
+		ensure: [ self lockFileDirectory ensureDeleteAll ].
+	self assert: description equals: nil.
+	self assert: (copy pinFor: 'Money') commit equals: 'aaa111'
+
+]
+
+{ #category : 'tests' }
 RwResolvedDependenciesTest >> testReadStringKeys [
 
 	| resolved file |

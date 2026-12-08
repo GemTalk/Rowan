@@ -30,7 +30,7 @@ RwResolvedDependencies class >> new [
 
 { #category : 'instance creation' }
 RwResolvedDependencies class >> readFrom: aFileReference [
-	"Answer the resolved dependencies in the file, or an empty instance if there is no file. Signal an Error if the file is not valid."
+	"Answer the resolved dependencies in the file, or an empty instance if there is no file. Signal an Error if the file is not valid. The reader is told the class, so a user whose symbol list does not hold Rowan's own classes reads the file too."
 
 	| file |
 	file := aFileReference asFileReference.
@@ -38,9 +38,10 @@ RwResolvedDependencies class >> readFrom: aFileReference [
 		ifFalse: [ ^ self new ].
 	file
 		readStreamDo: [ :fileStream | 
-			| stream |
-			stream := ZnBufferedReadStream on: fileStream.	"wrap with buffered stream to bypass https://github.com/GemTalk/FileSystemGs/issues/9"
-			^ (STON fromStream: stream) ]
+			| reader |
+			reader := STON reader on: (ZnBufferedReadStream on: fileStream).	"wrap with buffered stream to bypass https://github.com/GemTalk/FileSystemGs/issues/9"
+			reader classes at: #'RwResolvedDependencies' put: RwResolvedDependencies.
+			^ reader next ]
 
 ]
 
