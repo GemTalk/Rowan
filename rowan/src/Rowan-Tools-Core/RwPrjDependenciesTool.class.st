@@ -136,12 +136,15 @@ RwPrjDependenciesTool >> newestVersionFor: aPin in: aResolvedProject source: anR
 
 { #category : 'smalltalk api' }
 RwPrjDependenciesTool >> outdatedIn: projectRoot [
-	"Answer the dependencies the lock file of the project in projectRoot pins at a version older than the newest their requirements allow, or than the newest overall (see newestVersionFor:in:source:), as an Array of { identity. pinned. newestAllowed. newestOverall } sorted by identity. Signal an Error if there is no lock file. Neither the lock file nor project.ston is written."
+	"Answer the dependencies the lock file of the project in projectRoot pins at a version older than the newest their requirements allow, or than the newest overall (see newestVersionFor:in:source:), as an Array of { identity. pinned. newestAllowed. newestOverall } sorted by identity. Signal an Error if there is no lock file, unless there is nothing to lock (no dependencies, or only on projects the GemStone product ships), when nothing is outdated. Neither the lock file nor project.ston is written."
 
 	| project load locked newest outdated |
 	project := (RwDependencyLoadSpecBuilder new loadSpecForProjectIn: projectRoot) resolveProject.
 	(RwDependencyLoad lockFileOf: project) exists
-		ifFalse: [ ^ self error: project projectName printString , ' has no rowan/resolved.ston; run rowan resolve first' ].
+		ifFalse: [
+			(RwDependencyLoad dependenciesToLockOf: project) isEmpty
+				ifTrue: [ ^ #() ].
+			^ self error: project projectName printString , ' has no rowan/resolved.ston; run rowan resolve first' ].
 	load := RwDependencyLoad forProject: project.
 	locked := RwResolvedDependencies readFrom: load lockFile.
 	load update: nil.

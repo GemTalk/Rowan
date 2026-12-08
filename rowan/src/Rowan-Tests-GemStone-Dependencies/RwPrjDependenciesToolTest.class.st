@@ -170,6 +170,37 @@ RwPrjDependenciesToolTest >> testOutdatedCountsPreReleasesOnlyWhenOptedIn [
 ]
 
 { #category : 'tests' }
+RwPrjDependenciesToolTest >> testOutdatedNeedsNoLockForAProductDependency [
+	"DepTestApp's only dependency is on Rowan, which the product ships and the lock file never pins: resolving writes no lock file, nothing is outdated, and listing writes nothing"
+
+	| loaded within |
+	loaded := Rowan version normalVersion.
+	within := loaded first printString , '.' , (loaded at: 2) printString , '.0'.
+	self
+		writeAppDependencies:
+			'{ #url : ''' , (sandbox / 'remotes' / 'Rowan.git') pathString , ''', #from : ''' , within , ''' }'
+		uses: #()
+		projectNames: #().
+	self withTool: [ :tool | tool resolveIn: self appDirectory ].
+	self deny: self lockFile exists.
+	self assert: (self withTool: [ :tool | tool outdatedIn: self appDirectory ]) equals: #().
+	self deny: self lockFile exists
+
+]
+
+{ #category : 'tests' }
+RwPrjDependenciesToolTest >> testOutdatedNeedsNoLockWithoutDependencies [
+	"DepTestApp declares no dependencies: resolving writes no lock file, nothing is outdated, and listing writes nothing"
+
+	self writeAppDependencies: nil uses: #() projectNames: #().
+	self withTool: [ :tool | tool resolveIn: self appDirectory ].
+	self deny: self lockFile exists.
+	self assert: (self withTool: [ :tool | tool outdatedIn: self appDirectory ]) equals: #().
+	self deny: self lockFile exists
+
+]
+
+{ #category : 'tests' }
 RwPrjDependenciesToolTest >> testOutdatedReportsBoth [
 	"lib is pinned at 1.0.0: its requirement allows 1.2.0, and 2.0.0 is the newest. base is at its newest, so is not listed. Listing changes neither the lock file nor project.ston."
 

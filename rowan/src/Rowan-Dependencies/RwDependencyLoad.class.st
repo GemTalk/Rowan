@@ -55,17 +55,21 @@ RwDependencyLoad class >> checkTopLevelLoadOf: aProjectName [
 
 ]
 
+{ #category : 'accessing' }
+RwDependencyLoad class >> dependenciesToLockOf: aResolvedProject [
+	"The dependencies of aResolvedProject, the top-level project, that its lock file pins (see topLevelDependencies). Nothing is resolved or fetched: when there are none, there is no lock file to write."
+
+	^ self basicNew
+		setUnresolvedProject: aResolvedProject source: (self sourceFor: aResolvedProject);
+		topLevelDependencies
+
+]
+
 { #category : 'instance creation' }
 RwDependencyLoad class >> forProject: aResolvedProject [
 	"Answer the dependency load of aResolvedProject, the top-level project, with the source that RwDependencySourceNotification answers, or its default source if a handler answers nil"
 
-	| notification |
-	notification := RwDependencySourceNotification new
-		projectRoot: aResolvedProject repositoryRoot;
-		yourself.
-	^ self
-		forProject: aResolvedProject
-		source: (notification signal ifNil: [ notification defaultAction ])
+	^ self forProject: aResolvedProject source: (self sourceFor: aResolvedProject)
 
 ]
 
@@ -117,6 +121,18 @@ RwDependencyLoad class >> reportNoLongerRequiredBy: aProjectName except: project
 		do: [ :loadedProject | 
 			loadedProject removeRequiredBy: aProjectName.
 			RwDependencyNoLongerRequiredNotification signalFor: loadedProject name requiredBy: aProjectName ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad class >> sourceFor: aResolvedProject [
+	"The source that RwDependencySourceNotification answers for aResolvedProject, the top-level project, or its default source if a handler answers nil"
+
+	| notification |
+	notification := RwDependencySourceNotification new
+		projectRoot: aResolvedProject repositoryRoot;
+		yourself.
+	^ notification signal ifNil: [ notification defaultAction ]
 
 ]
 
@@ -554,18 +570,25 @@ RwDependencyLoad >> resolveFrom: previousPins update: identitiesOrNil [
 RwDependencyLoad >> setProject: aResolvedProject source: anRwDependencySource [
 
 	| previous |
+	self setUnresolvedProject: aResolvedProject source: anRwDependencySource.
+	previous := RwResolvedDependencies readFrom: self lockFile.
+	lockFileIsStale := (previous isSatisfiedBy: self topLevelDependencies) not.
+	pins := lockFileIsStale
+		ifTrue: [ self resolveFrom: previous update: #() ]
+		ifFalse: [ previous ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> setUnresolvedProject: aResolvedProject source: anRwDependencySource [
+
 	project := aResolvedProject.
 	source := anRwDependencySource.
 	checkouts := Dictionary new.
 	handled := Dictionary new.
 	projectNamesRoute := Set new.
 	dependencyRoute := Dictionary new.
-	builder := RwDependencyLoadSpecBuilder new.
-	previous := RwResolvedDependencies readFrom: self lockFile.
-	lockFileIsStale := (previous isSatisfiedBy: self topLevelDependencies) not.
-	pins := lockFileIsStale
-		ifTrue: [ self resolveFrom: previous update: #() ]
-		ifFalse: [ previous ]
+	builder := RwDependencyLoadSpecBuilder new
 
 ]
 
