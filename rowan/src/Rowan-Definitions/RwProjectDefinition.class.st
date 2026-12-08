@@ -28,6 +28,25 @@ RwProjectDefinition >> _projectDefinition [
 	^ self
 ]
 
+{ #category : 'properties' }
+RwProjectDefinition >> _projectDefinitionActiveComponentNames [
+	^ properties
+		at: RwLoadedProject _projectDefinitionActiveComponentNamesKey
+		ifAbsent: [  ]
+]
+
+{ #category : 'properties' }
+RwProjectDefinition >> _projectDefinitionActiveComponentNames: componentNamesOrNil [
+	componentNamesOrNil
+		ifNil: [ 
+			^ properties
+				removeKey: RwLoadedProject _projectDefinitionActiveComponentNamesKey
+				ifAbsent: [  ] ].
+	^ properties
+		at: RwLoadedProject _projectDefinitionActiveComponentNamesKey
+		put: componentNamesOrNil
+]
+
 { #category : 'comparing' }
 RwProjectDefinition >> _projectDefinitionForCompare [
 	^ self _projectDefinition

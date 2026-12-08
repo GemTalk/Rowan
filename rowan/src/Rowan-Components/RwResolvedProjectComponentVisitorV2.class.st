@@ -142,6 +142,7 @@ RwResolvedProjectComponentVisitorV2 class >> readLoadSpecForProject: resolvedPro
 				RwLoadedProject _projectDiskDefinitionSourceValue;
 		_projectDefinitionPlatformConditionalAttributes:
 				resolvedProject platformConditionalAttributes copy;
+		_projectDefinitionActiveComponentNames: visitor activeComponentNames;
 		yourself.
 	visitor visitedComponents
 		keysAndValuesDo: [ :cName :cmp | resolvedProject _projectComponents _addComponent: cmp ].
@@ -159,6 +160,7 @@ RwResolvedProjectComponentVisitorV2 class >> readLoadSpecForProject: resolvedPro
 				RwLoadedProject _projectDiskDefinitionSourceValue;
 		_projectDefinitionPlatformConditionalAttributes:
 				platformConditionalAttributes copy;
+		_projectDefinitionActiveComponentNames: visitor activeComponentNames;
 		yourself.
 	visitor visitedComponents
 		keysAndValuesDo: [ :cName :cmp | resolvedProject _projectComponents _addComponent: cmp ].
@@ -193,6 +195,7 @@ RwResolvedProjectComponentVisitorV2 class >> readProjectForProject: aResolvedPro
 				RwLoadedProject _projectDiskDefinitionSourceValue;
 		_projectDefinitionPlatformConditionalAttributes:
 				platformConditionalAttributes copy;
+		_projectDefinitionActiveComponentNames: visitor activeComponentNames;
 		yourself.
 	visitor visitedComponents
 		keysAndValuesDo: [ :cName :cmp | aResolvedProject _projectComponents _addComponent: cmp ].
@@ -514,6 +517,21 @@ RwResolvedProjectComponentVisitorV2 >> _visited: aComponent [
 
 	visitedComponentNames add:  aComponent name.
 	visitedComponents at: aComponent name put: aComponent.
+]
+
+{ #category : 'accessing' }
+RwResolvedProjectComponentVisitorV2 >> activeComponentNames [
+	"Answer the names of the visited components whose conditions the conditional attributes match: the components whose packages were read"
+
+	| activeComponentNames |
+	activeComponentNames := Set new.
+	visitedComponents
+		keysAndValuesDo: [ :componentName :aComponent | 
+			aComponent conditionalPropertyMatchers
+				keysAndValuesDo: [ :platformMatchers :ignored | 
+					(self _platformAttributeMatchIn: platformMatchers)
+						ifTrue: [ activeComponentNames add: componentName ] ] ].
+	^ activeComponentNames asArray sort
 ]
 
 { #category : 'accessing' }

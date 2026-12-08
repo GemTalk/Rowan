@@ -9,6 +9,13 @@ Class {
 }
 
 { #category : 'accessing' }
+RwLoadedProject class >> _projectDefinitionActiveComponentNamesKey [
+	"The value of the property key preserves the names of the components that the conditional attributes used to read the project from disk made active"
+
+	^ #'_Project_Definition_ActiveComponentNames'
+]
+
+{ #category : 'accessing' }
 RwLoadedProject class >> _projectDefinitionPlatformConditionalAttributesKey [
 	"The value of the property key preserves the platform conditional attributes used to read the project from disk"
 

@@ -164,6 +164,16 @@ RwResolvedProjectV2 >> _packageOrderAndWaitingNames [
 	remaining}
 ]
 
+{ #category : 'project definition' }
+RwResolvedProjectV2 >> _projectDefinitionActiveComponentNames [
+	^ self _projectDefinition _projectDefinitionActiveComponentNames
+]
+
+{ #category : 'project definition' }
+RwResolvedProjectV2 >> _projectDefinitionActiveComponentNames: componentNames [
+	self _projectDefinition _projectDefinitionActiveComponentNames: componentNames
+]
+
 { #category : 'comparing' }
 RwResolvedProjectV2 >> _projectDefinitionForCompare [
 	^ self _projectDefinition
@@ -847,7 +857,12 @@ RwResolvedProjectV2 >> componentOrPackageGroupNamed: aComponentName ifAbsent: ab
 
 { #category : 'accessing' }
 RwResolvedProjectV2 >> componentsWithDoits [
-	^ self _projectComponents componentsWithDoits
+	"Answer the components with doits that are active: for a project read from disk, those that the conditional attributes it was read with made active, the components whose packages it read"
+
+	^ self _projectDefinitionActiveComponentNames
+		ifNil: [ self _projectComponents componentsWithDoits ]
+		ifNotNil: [ :activeComponentNames | 
+			self _projectComponents componentsWithDoitsNamed: activeComponentNames ]
 ]
 
 { #category : 'copying' }

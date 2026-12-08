@@ -416,6 +416,15 @@ RwResolvedProjectComponentsV2 >> componentsWithDoits [
 	^ self components select: [ :each | each hasDoits ]
 ]
 
+{ #category : 'accessing' }
+RwResolvedProjectComponentsV2 >> componentsWithDoitsNamed: componentNames [
+	"Answer the components named in componentNames that have doits"
+
+	^ (componentNames
+		collect: [ :componentName | self components at: componentName ifAbsent: [  ] ])
+		select: [ :each | each notNil and: [ each hasDoits ] ]
+]
+
 { #category : 'enumerating' }
 RwResolvedProjectComponentsV2 >> conditionalComponentsStartingWith: componentNames customConditionalAttributes: customConditionalAttributes platformConditionalAttributes: platformConditionalAttributes do: aBlock [
 	| visited |

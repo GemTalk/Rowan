@@ -6,12 +6,14 @@ RwProjectDefinition >> _compareProperty: propertyKey propertyVaue: propertyValue
 	#'spec'.
 	(RwLoadedProject _projectDefinitionSourceKey).
 	(RwLoadedProject _projectDefinitionPlatformConditionalAttributesKey).
+	(RwLoadedProject _projectDefinitionActiveComponentNamesKey).
 	#'projectRef' } includesIdentical: propertyKey)
 		ifTrue: [ 
 			"projectRef entries are considered to be equal for comparison purposes"
 			"spec entries are considered to be equal for comparison purposes"
 			"_projectDefinitionSourceKey entries are considered equal for comparison purpposes"
 			"_projectDefinitionPlatformConditionalAttributesKey entries are considered equal for comparison purpposes"
+			"_projectDefinitionActiveComponentNamesKey entries are considered equal for comparison purpposes"
 			"projectOwnerId entries are considered equal for comparison purpposes"
 			^ true ].
 	^ super
