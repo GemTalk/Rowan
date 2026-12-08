@@ -1,26 +1,13 @@
 "
 Tests for the rowan command (bin/rowan), run with /bin/sh through GsHostProcess, against the git fixtures of RwPrjDependenciesToolTest. Each command runs with ROWAN_PROJECTS_HOME set to the sandbox, so the dependency cache is in the sandbox, and removed with it.
 
-All but rowan load run solo, with superdoit_rowan3_solo, against the solo extent of the GemStone it finds ($GEMSTONE/bin/extent0.rowan3.dbf). A test that needs it does nothing (logging why) when superdoit_rowan3_solo is not on the PATH, or when the Rowan of that extent has no project dependencies.
+All but rowan load run solo, with superdoit_rowan3_solo, against the solo extent of the GemStone it finds ($GEMSTONE/bin/extent0.rowan3.dbf). Those tests need superdoit_rowan3_solo on the PATH, and a Rowan with project dependencies in that extent; without them, they fail.
 "
 Class {
 	#name : 'RwDependenciesCommandTest',
 	#superclass : 'RwPrjDependenciesToolTest',
 	#category : 'Rowan-Tests-GemStone-Dependencies'
 }
-
-{ #category : 'private' }
-RwDependenciesCommandTest >> commandUnavailableReason [
-	"Why the solo rowan commands cannot run here, or nil when they can"
-
-	(self shell: 'command -v superdoit_rowan3_solo' in: sandbox) first = 0
-		ifFalse: [ ^ 'superdoit_rowan3_solo is not on the PATH' ].
-	((self rowan: 'resolve --project=' , (self quoted: (sandbox / 'no-project') pathString) in: sandbox) last
-		includesString: 'has no project dependencies')
-		ifTrue: [ ^ 'the Rowan in the solo extent of superdoit_rowan3_solo ($GEMSTONE/bin/extent0.rowan3.dbf) has no project dependencies' ].
-	^ nil
-
-]
 
 { #category : 'private' }
 RwDependenciesCommandTest >> quoted: aString [
@@ -63,20 +50,11 @@ RwDependenciesCommandTest >> shell: aCommandString in: aDirectory [
 
 ]
 
-{ #category : 'private' }
-RwDependenciesCommandTest >> skipBecause: aString [
-	"Rowan's tests return early when what they test is unavailable; log why"
-
-	GsFile gciLogServer: 'SKIPPED ' , self class name , '>>' , testSelector , ': ' , aString
-
-]
-
 { #category : 'tests' }
 RwDependenciesCommandTest >> testAddThenResolve [
 	"rowan add writes project.ston and the lock file, and prints what it pinned; rowan resolve, in the project's directory, writes the same lock file again"
 
 	| result lockContents |
-	self commandUnavailableReason ifNotNil: [ :reason | ^ self skipBecause: reason ].
 	self writeAppDependencies: nil uses: #() projectNames: #().
 	result := self
 		rowan:
@@ -113,7 +91,6 @@ RwDependenciesCommandTest >> testCamelCaseOptionsWithEquals [
 	"The option names superDoit declares, with =, as Rowan's other scripts take them"
 
 	| mcp result |
-	self commandUnavailableReason ifNotNil: [ :reason | ^ self skipBecause: reason ].
 	self writeAppDependencies: nil uses: #() projectNames: #().
 	mcp := (sandbox / 'work' / 'mcp_server') pathString.
 	result := self
@@ -136,7 +113,6 @@ RwDependenciesCommandTest >> testConflictExitsNonZeroWithExplanation [
 	"lib needs base #exact 1.0.0, so adding base #from 2.0.0 conflicts: the exit status is not 0, the explanation names both on stderr, and project.ston and the lock file are left as they were"
 
 	| work projectContents lockContents result |
-	self commandUnavailableReason ifNotNil: [ :reason | ^ self skipBecause: reason ].
 	work := sandbox / 'work' / 'base'.
 	self writePackage: 'DepTestBase-Core' className: 'DepTestBase' version: '2.0.0' in: work.
 	self commitAndTag: '2.0.0' in: work.
@@ -230,7 +206,6 @@ RwDependenciesCommandTest >> testOutdatedPrintsTable [
 	"lib is locked at 1.0.0: its requirement allows 1.2.0, and 2.0.0 is the newest"
 
 	| result |
-	self commandUnavailableReason ifNotNil: [ :reason | ^ self skipBecause: reason ].
 	self appDependencyOnLibFrom100.
 	self writeLock.
 	result := self rowan: 'outdated --project=' , (self quoted: self appDirectory pathString) in: sandbox.
@@ -246,7 +221,6 @@ RwDependenciesCommandTest >> testSpecOptionSpellings [
 	"The spellings of the design: a value after a space, and kebab-case names (--local-path)"
 
 	| mcp result |
-	self commandUnavailableReason ifNotNil: [ :reason | ^ self skipBecause: reason ].
 	self writeAppDependencies: nil uses: #() projectNames: #().
 	mcp := (sandbox / 'work' / 'mcp_server') pathString.
 	result := self
