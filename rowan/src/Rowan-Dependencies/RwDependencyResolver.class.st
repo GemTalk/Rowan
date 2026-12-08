@@ -78,6 +78,17 @@ RwDependencyResolver >> checkKindOf: aDependency declaredBy: declarerOrNil [
 ]
 
 { #category : 'private' }
+RwDependencyResolver >> checkUpdatedIdentitiesIn: resolvedDependencies previous: previousDependencies [
+	"Signal an Error for an identity #update: names that is neither declared nor locked"
+
+	updateIdentities asSortedCollection
+		do: [ :identity | 
+			((resolvedDependencies pinFor: identity) isNil and: [ (previousDependencies pinFor: identity) isNil ])
+				ifTrue: [ self error: 'Cannot update ' , identity printString , ': it is neither a dependency nor in the lock file' ] ]
+
+]
+
+{ #category : 'private' }
 RwDependencyResolver >> describe: aDependency declaredBy: declarerOrNil [
 
 	^ (self describeDeclarer: declarerOrNil) , ' needs ' , (self describeRequirementOf: aDependency)
@@ -109,14 +120,14 @@ RwDependencyResolver >> describeRequirementOf: aDependency [
 RwDependencyResolver >> initialize [
 
 	updateAll := false.
-	updateIdentities := Set new
+	updateIdentities := OrderedCollection new
 
 ]
 
 { #category : 'private' }
 RwDependencyResolver >> isUpdating: identity [
 
-	^ updateAll or: [ updateIdentities includes: identity asLowercase ]
+	^ updateAll or: [ updateIdentities anySatisfy: [ :each | each asLowercase = identity asLowercase ] ]
 
 ]
 
@@ -227,6 +238,7 @@ RwDependencyResolver >> resolve: topLevelDependencies previous: anRwResolvedDepe
 					resolved addPin: pin.
 					(source projectDependenciesFor: dependency commit: pin commit)
 						do: [ :each | queue add: { each. dependency identity } ] ] ].
+	self checkUpdatedIdentitiesIn: resolved previous: previous.
 	^ resolved
 
 ]
@@ -249,10 +261,10 @@ RwDependencyResolver >> signalConflict: explanationString [
 
 { #category : 'resolving' }
 RwDependencyResolver >> update: identitiesOrNil [
-	"Drop the previous pins for identitiesOrNil (all of them when nil) before the next resolve, so they are resolved again"
+	"Drop the previous pins for identitiesOrNil (all of them when nil) before the next resolve, so they are resolved again. The resolve signals an Error for an identity that is neither declared nor locked."
 
 	identitiesOrNil
 		ifNil: [ updateAll := true ]
-		ifNotNil: [ identitiesOrNil do: [ :each | updateIdentities add: each asLowercase ] ]
+		ifNotNil: [ updateIdentities addAll: identitiesOrNil ]
 
 ]

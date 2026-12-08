@@ -370,3 +370,25 @@ RwDependencyResolverTest >> testUpdateDropsPin [
 	self assert: (self pinIn: resolved for: 'Decimal') commit equals: 'dec2'
 
 ]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testUpdateUnknownIdentityIsAnError [
+	"Updating an identity that is neither declared nor locked is a mistake, most likely a misspelling"
+
+	| previous description resolved |
+	previous := RwResolvedDependencies new
+		addPin: (self pinFrom: #(#identity 'Decimal' #url 'https://example.com/Decimal.git' #branch 'main' #commit 'dec1'));
+		yourself.
+	description := self
+		descriptionOfErrorIn: [ 
+			(RwDependencyResolver source: self sourceWithBranches)
+				update: #('Mony');
+				resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #branch 'main')) } previous: previous ].
+	self assert: description notNil.
+	self assert: (description includesString: 'Mony').
+	resolved := (RwDependencyResolver source: self sourceWithBranches)
+		update: #('Money' 'Decimal');
+		resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #branch 'main')) } previous: previous.
+	self assert: (self pinIn: resolved for: 'Money') commit equals: 'mon2'
+
+]
