@@ -24,14 +24,15 @@ Class {
 
 { #category : 'instance creation' }
 RwDependencyLoad class >> forProject: aResolvedProject [
-	"Answer the dependency load of aResolvedProject, the top-level project, with the source that RwDependencySourceNotification answers"
+	"Answer the dependency load of aResolvedProject, the top-level project, with the source that RwDependencySourceNotification answers, or its default source if a handler answers nil"
 
+	| notification |
+	notification := RwDependencySourceNotification new
+		projectRoot: aResolvedProject repositoryRoot;
+		yourself.
 	^ self
 		forProject: aResolvedProject
-		source:
-			(RwDependencySourceNotification new
-				projectRoot: aResolvedProject repositoryRoot;
-				signal)
+		source: (notification signal ifNil: [ notification defaultAction ])
 
 ]
 
@@ -196,5 +197,13 @@ RwDependencyLoad >> signalBothRoutesTo: aProjectName identity: identity [
 			'The project ' , aProjectName printString , ' is reached both through #projectNames and as the dependency '
 				, identity printString , ' in #dependencies, in one load of ' , project projectName printString
 				, '; use one or the other'
+
+]
+
+{ #category : 'accessing' }
+RwDependencyLoad >> source [
+	"The RwDependencySource the dependencies are resolved and checked out with"
+
+	^ source
 
 ]

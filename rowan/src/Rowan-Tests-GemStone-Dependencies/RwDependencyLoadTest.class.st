@@ -23,6 +23,21 @@ RwDependencyLoadTest >> appDirectory [
 ]
 
 { #category : 'private' }
+RwDependencyLoadTest >> appLoadSpec [
+
+	| loadSpec |
+	loadSpec := RwLoadSpecificationV2 new
+		projectName: 'DepTestApp';
+		projectsHome: sandbox / 'projects';
+		diskUrl: 'file:' , self appDirectory pathString;
+		componentNames: #('Core');
+		yourself.
+	loadSpec gemstoneSetDefaultSymbolDictNameTo: self _symbolDictionaryName.
+	^ loadSpec
+
+]
+
+{ #category : 'private' }
 RwDependencyLoadTest >> classNamed: aString [
 
 	^ Rowan platform globalNamed: aString
@@ -66,15 +81,7 @@ RwDependencyLoadTest >> loadApp [
 RwDependencyLoadTest >> loadAppBy: aBlock [
 	"Load DepTestApp by evaluating aBlock with its load spec, answering its dependency source from the sandbox"
 
-	| loadSpec |
-	loadSpec := RwLoadSpecificationV2 new
-		projectName: 'DepTestApp';
-		projectsHome: sandbox / 'projects';
-		diskUrl: 'file:' , self appDirectory pathString;
-		componentNames: #('Core');
-		yourself.
-	loadSpec gemstoneSetDefaultSymbolDictNameTo: self _symbolDictionaryName.
-	^ [ aBlock value: loadSpec ]
+	^ [ aBlock value: self appLoadSpec ]
 		on: RwDependencySourceNotification
 		do: [ :notification | 
 			sourceAsked := true.
@@ -306,6 +313,25 @@ RwDependencyLoadTest >> testMovedTagIsRefused [
 	self assert: (description includesString: libCommit100).
 	self assert: (description includesString: libCommit110).
 	self assert: (self classNamed: 'DepTestLibCore') isNil
+
+]
+
+{ #category : 'tests' }
+RwDependencyLoadTest >> testNilSourceFallsBackToTheDefault [
+	"A source notification answered with nil (by an outer handler, say) gives the default source, not nil. The lock file is satisfied, so nothing is fetched."
+
+	| project load |
+	self
+		writeAppDependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
+		uses: #('lib')
+		projectNames: #().
+	self writeLock.
+	project := self appLoadSpec resolveProject.
+	load := [ RwDependencyLoad forProject: project ]
+		on: RwDependencySourceNotification
+		do: [ :notification | notification resume: nil ].
+	self assert: (load source isKindOf: RwGitDependencySource).
+	self assert: load source projectRoot pathString equals: self appDirectory pathString
 
 ]
 
