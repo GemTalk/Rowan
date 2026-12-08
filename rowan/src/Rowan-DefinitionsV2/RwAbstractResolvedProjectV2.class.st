@@ -195,8 +195,12 @@ RwAbstractResolvedProjectV2 >> customConditionalAttributes: anArray [
 
 { #category : 'accessing' }
 RwAbstractResolvedProjectV2 >> dependencies [
-	"The projects the project declares it depends on, an Array of RwProjectDependency"
+	"The projects the project declares it depends on, an Array of RwProjectDependency.
 
+	In an image upgraded in place, the specification of a project loaded before the upgrade is an instance of an earlier version of its class, which has no #dependencies (its instances are not migrated). Such a project was loaded before projects could have dependencies, so it has none."
+
+	(projectSpecification respondsTo: #dependencies)
+		ifFalse: [ ^ #() ].
 	^ projectSpecification dependencies
 ]
 

@@ -199,6 +199,19 @@ RwProjectDependencyTest >> testSpecEqualityAndCopyIncludeDependencies [
 ]
 
 { #category : 'tests' }
+RwProjectDependencyTest >> testSpecificationFromBeforeDependenciesHasNone [
+	"In an image upgraded in place, the specifications of projects loaded before the upgrade are instances of an earlier version of their class, which has no #dependencies. Such a project has no dependencies: asking must not fail, or every load and class compile in it fails. RwSpecification stands in for that earlier version here."
+
+	| project |
+	self deny: (RwSpecification new respondsTo: #dependencies).
+	project := RwResolvedProjectV2 new
+		_projectSpecification: RwSpecification new;
+		yourself.
+	self assert: project dependencies equals: #()
+
+]
+
+{ #category : 'tests' }
 RwProjectDependencyTest >> testStringKeysAreAccepted [
 
 	| dependency |
