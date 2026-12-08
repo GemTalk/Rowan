@@ -4,7 +4,7 @@ Rowan projectTools dependencies: manages the #dependencies of a top-level projec
 - add:requirement:in: adds an entry to the #dependencies of project.ston, resolves, and writes the lock file.
 - resolveIn: resolves what the lock file does not satisfy yet, and writes it, without loading.
 - update:in: resolves again, letting the dependencies named (all of them when nil) move to the newest versions their requirements allow, and rewrites the lock file.
-- outdatedIn: lists the dependencies with newer versions, within their requirements and overall. It changes nothing.
+- outdatedIn: lists the dependencies with newer versions, within their requirements and overall (pre-releases only where a requirement opts into them). It changes nothing, and needs the lock file.
 - loadIn: loads the project and its dependencies, as the lock file pins them, into this stone.
 
 All but outdatedIn: answer what they changed, for display: an Array of { identity. before. after }, sorted by identity, where before and after describe a pin (its version, else its commit or local path), and are nil where there was none. For loadIn:, that is the dependencies loaded.
@@ -113,12 +113,36 @@ RwPrjDependenciesTool >> loadIn: projectRoot [
 
 ]
 
+{ #category : 'private' }
+RwPrjDependenciesTool >> newestVersionFor: aPin in: aResolvedProject source: anRwDependencySource [
+	"The newest version of the dependency aPin pins, printed, or nil if it has none. Pre-releases are opt-in: one counts only if the requirement of aResolvedProject (the top-level project) on the dependency opts into pre-releases of its version, or aPin is a pre-release of that version."
+
+	| requirement pinned versions |
+	requirement := (aResolvedProject dependencies
+		detect: [ :each | each identity asLowercase = aPin identity asLowercase ]
+		ifNone: [ nil ]) ifNotNil: [ :dependency | dependency requirement ].
+	pinned := aPin version asRwSemanticVersionNumber.
+	versions := ((anRwDependencySource versionsFor: (self versionsDependencyFor: aPin)) collect: [ :pair | pair first ])
+		select: [ :version | 
+			version preReleaseVersion isEmpty
+				or: [ 
+					(pinned preReleaseVersion notEmpty and: [ version normalVersion = pinned normalVersion ])
+						or: [ requirement notNil and: [ requirement preReleaseOptIns includes: version normalVersion ] ] ] ].
+	^ versions isEmpty
+		ifTrue: [ nil ]
+		ifFalse: [ versions last printString ]
+
+]
+
 { #category : 'smalltalk api' }
 RwPrjDependenciesTool >> outdatedIn: projectRoot [
-	"Answer the dependencies the lock file of the project in projectRoot pins at a version older than the newest their requirements allow, or than the newest overall, as an Array of { identity. pinned. newestAllowed. newestOverall } sorted by identity. Neither the lock file nor project.ston is written."
+	"Answer the dependencies the lock file of the project in projectRoot pins at a version older than the newest their requirements allow, or than the newest overall (see newestVersionFor:in:source:), as an Array of { identity. pinned. newestAllowed. newestOverall } sorted by identity. Signal an Error if there is no lock file. Neither the lock file nor project.ston is written."
 
-	| load locked newest outdated |
-	load := self dependencyLoadIn: projectRoot.
+	| project load locked newest outdated |
+	project := (RwDependencyLoadSpecBuilder new loadSpecForProjectIn: projectRoot) resolveProject.
+	(RwDependencyLoad lockFileOf: project) exists
+		ifFalse: [ ^ self error: project projectName printString , ' has no rowan/resolved.ston; run rowan resolve first' ].
+	load := RwDependencyLoad forProject: project.
 	locked := RwResolvedDependencies readFrom: load lockFile.
 	load update: nil.
 	newest := load pins.
@@ -127,12 +151,9 @@ RwPrjDependenciesTool >> outdatedIn: projectRoot [
 		do: [ :pin |
 			pin version
 				ifNotNil: [ :pinned |
-					| allowed versions overall |
+					| allowed overall |
 					allowed := (newest pinFor: pin identity) ifNotNil: [ :each | each version ].
-					versions := load source versionsFor: (self versionsDependencyFor: pin).
-					overall := versions isEmpty
-						ifTrue: [ nil ]
-						ifFalse: [ versions last first printString ].
+					overall := self newestVersionFor: pin in: project source: load source.
 					(allowed = pinned and: [ overall = pinned ])
 						ifFalse: [
 							outdated

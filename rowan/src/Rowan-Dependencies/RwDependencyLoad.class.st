@@ -79,6 +79,14 @@ RwDependencyLoad class >> forProject: aResolvedProject source: anRwDependencySou
 
 ]
 
+{ #category : 'accessing' }
+RwDependencyLoad class >> lockFileOf: aResolvedProject [
+	"rowan/resolved.ston, beside the project.ston of aResolvedProject, a top-level project"
+
+	^ (aResolvedProject repositoryRoot resolveString: aResolvedProject projectSpecFile) parent / 'resolved.ston'
+
+]
+
 { #category : 'loading' }
 RwDependencyLoad class >> recordLoadOf: aProjectSetDefinition [
 	"aProjectSetDefinition has changed the image: record what the dependency loads attached to it loaded. A project in it that declares no #dependencies requires nothing any more: report the loaded projects it required before."
@@ -434,7 +442,7 @@ RwDependencyLoad >> loadSpecsFor: references declaredBy: aResolvedProject [
 RwDependencyLoad >> lockFile [
 	"rowan/resolved.ston, beside the top-level project's project.ston"
 
-	^ (project repositoryRoot resolveString: project projectSpecFile) parent / 'resolved.ston'
+	^ self class lockFileOf: project
 
 ]
 

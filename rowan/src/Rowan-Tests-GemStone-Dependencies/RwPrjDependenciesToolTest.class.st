@@ -33,6 +33,18 @@ RwPrjDependenciesToolTest >> projectFile [
 
 ]
 
+{ #category : 'private' }
+RwPrjDependenciesToolTest >> publishLibVersion: aString [
+	"Commit lib at the version aString, tag it aString, and push the tag to its remote"
+
+	| work |
+	work := sandbox / 'work' / 'lib'.
+	self writePackage: 'DepTestLib-Core' className: 'DepTestLibCore' version: aString in: work.
+	self commitAndTag: aString in: work.
+	self git: 'fetch -q ''' , work pathString , ''' ''+refs/tags/*:refs/tags/*''' in: sandbox / 'remotes' / 'lib.git'
+
+]
+
 { #category : 'running' }
 RwPrjDependenciesToolTest >> setUp [
 
@@ -128,6 +140,36 @@ RwPrjDependenciesToolTest >> testLoadLoads [
 ]
 
 { #category : 'tests' }
+RwPrjDependenciesToolTest >> testOutdatedCountsPreReleasesOnlyWhenOptedIn [
+	"lib is pinned at 2.0.0 and tagged 2.1.0-beta.1: pre-releases are opt-in, so it is not outdated. Once its requirement opts into 2.1.0's pre-releases and pins 2.1.0-beta.1, 2.1.0-beta.2 is newer, within the requirement and overall."
+
+	| outdated |
+	self
+		writeAppDependencies: '{ #url : ''' , (self remote: 'lib') , ''', #from : ''2.0.0'' }'
+		uses: #('lib')
+		projectNames: #().
+	self publishLibVersion: '2.1.0-beta.1'.
+	self withTool: [ :tool | tool resolveIn: self appDirectory ].
+	self assert: ((RwResolvedDependencies readFrom: self lockFile) pinFor: 'lib') version equals: '2.0.0'.
+	outdated := self withTool: [ :tool | tool outdatedIn: self appDirectory ].
+	self assert: outdated equals: #().
+	self
+		writeAppDependencies: '{ #url : ''' , (self remote: 'lib') , ''', #from : ''2.1.0-beta.1'' }'
+		uses: #('lib')
+		projectNames: #().
+	self withTool: [ :tool | tool resolveIn: self appDirectory ].
+	self assert: ((RwResolvedDependencies readFrom: self lockFile) pinFor: 'lib') version equals: '2.1.0-beta.1'.
+	self publishLibVersion: '2.1.0-beta.2'.
+	"a source fetches each repository once"
+	source := RwGitDependencySource new
+		cacheRoot: sandbox / 'cache';
+		yourself.
+	outdated :=self withTool: [ :tool | tool outdatedIn: self appDirectory ].
+	self assert: outdated equals: {{'lib'. '2.1.0-beta.1'. '2.1.0-beta.2'. '2.1.0-beta.2'}}
+
+]
+
+{ #category : 'tests' }
 RwPrjDependenciesToolTest >> testOutdatedReportsBoth [
 	"lib is pinned at 1.0.0: its requirement allows 1.2.0, and 2.0.0 is the newest. base is at its newest, so is not listed. Listing changes neither the lock file nor project.ston."
 
@@ -139,6 +181,20 @@ RwPrjDependenciesToolTest >> testOutdatedReportsBoth [
 	outdated := self withTool: [ :tool | tool outdatedIn: self appDirectory ].
 	self assert: outdated equals: {{'lib'. '1.0.0'. '1.2.0'. '2.0.0'}}.
 	self assert: self lockFile contents equals: lockContents.
+	self assert: self projectFile contents equals: projectContents
+
+]
+
+{ #category : 'tests' }
+RwPrjDependenciesToolTest >> testOutdatedWithoutLockIsAnError [
+	"With no lock file there are no pins to compare: listing says to resolve first, and writes nothing"
+
+	| projectContents description |
+	self appDependencyOnLibFrom100.
+	projectContents := self projectFile contents.
+	description := self errorDescriptionOf: [ self withTool: [ :tool | tool outdatedIn: self appDirectory ] ].
+	self assert: (description includesString: '''DepTestApp'' has no rowan/resolved.ston; run rowan resolve first').
+	self deny: self lockFile exists.
 	self assert: self projectFile contents equals: projectContents
 
 ]
