@@ -15,10 +15,10 @@ SuperDoitOptionalOptionWithRequiredArg long: 'loadSpec'.
 usage
 -----
 USAGE
-      rowan add <url> (--from=<x.y.z> | --upToNextMinor=<x.y.z> | --exact=<x.y.z> |
+      rowan add <url> (--from=<x.y.z> | --up-to-next-minor=<x.y.z> | --exact=<x.y.z> |
                        --branch=<branch> | --commit=<sha>)
-                [--loadSpec=<spec-name>] [--project=<project-directory>]
-      rowan add --localPath=<directory> [--loadSpec=<spec-name>] [--project=<project-directory>]
+                [--load-spec=<spec-name>] [--project=<project-directory>]
+      rowan add --local-path=<directory> [--load-spec=<spec-name>] [--project=<project-directory>]
       rowan resolve [--project=<project-directory>]
       rowan update [<identity>...] [--project=<project-directory>]
       rowan outdated [--project=<project-directory>]
@@ -41,6 +41,11 @@ DESCRIPTION
   outdated  Print the dependencies the lock file pins at a version older than the
             newest their requirements allow, or than the newest overall.
 
+  Run through rowan, an option's value may follow it after = or a space, and
+  --local-path, --up-to-next-minor and --load-spec may be spelled so; this script
+  itself takes only --name=value, with the names --localPath, --upToNextMinor and
+  --loadSpec.
+
   A change is printed as: <identity> <before> -> <after>, where (none) is no pin.
 
 OPTIONS
@@ -49,21 +54,21 @@ OPTIONS
   --project=<project-directory>
                        The directory of the project. By default, the current directory.
   --from=<x.y.z>       add: any version from x.y.z up to the next major version.
-  --upToNextMinor=<x.y.z>
+  --up-to-next-minor=<x.y.z>
                        add: any version from x.y.z up to the next minor version.
   --exact=<x.y.z>      add: exactly version x.y.z.
   --branch=<branch>    add: the head of <branch>.
   --commit=<sha>       add: the commit <sha>.
-  --localPath=<directory>
+  --local-path=<directory>
                        add: the project in <directory>, used as it is (no <url>). A
                        relative path is relative to the project directory.
-  --loadSpec=<spec-name>
+  --load-spec=<spec-name>
                        add: load the dependency with its load spec <spec-name>, rather
                        than its default one.
 
 EXAMPLES
-  rowan add https://github.com/GemTalk/Money.git --from=1.0.0
-  rowan add --localPath=../Money --project=$ROWAN_PROJECTS_HOME/Invoices
+  rowan add https://github.com/GemTalk/Money.git --from 1.0.0
+  rowan add --local-path ../Money --project=$ROWAN_PROJECTS_HOME/Invoices
   rowan resolve
   rowan update money
   rowan outdated --project=$ROWAN_PROJECTS_HOME/Invoices

@@ -9,10 +9,10 @@ usage() {
 	cat <<'END_OF_USAGE'
 USAGE
       rowan [--help | -h]
-      rowan add <url> (--from=<x.y.z> | --upToNextMinor=<x.y.z> | --exact=<x.y.z> |
+      rowan add <url> (--from=<x.y.z> | --up-to-next-minor=<x.y.z> | --exact=<x.y.z> |
                        --branch=<branch> | --commit=<sha>)
-                [--loadSpec=<spec-name>] [--project=<project-directory>]
-      rowan add --localPath=<directory> [--loadSpec=<spec-name>] [--project=<project-directory>]
+                [--load-spec=<spec-name>] [--project=<project-directory>]
+      rowan add --local-path=<directory> [--load-spec=<spec-name>] [--project=<project-directory>]
       rowan resolve [--project=<project-directory>]
       rowan update [<identity>...] [--project=<project-directory>]
       rowan outdated [--project=<project-directory>]
@@ -39,12 +39,16 @@ DESCRIPTION
   $GEMSTONE/bin/extent0.rowan3.dbf, whose Rowan must have project dependencies). load
   runs superdoit_stone, and takes topaz arguments after --.
 
+  An option's value may follow it after = or a space (--from=1.0.0, --from 1.0.0).
+  --local-path, --up-to-next-minor and --load-spec may also be spelled --localPath,
+  --upToNextMinor and --loadSpec.
+
   The exit status is not 0 on an error, which is explained on stderr. Use
   rowan <command> --help for the options of one command.
 
 EXAMPLES
-  rowan add https://github.com/GemTalk/Money.git --from=1.0.0
-  rowan add --localPath=../Money --project=$ROWAN_PROJECTS_HOME/Invoices
+  rowan add https://github.com/GemTalk/Money.git --from 1.0.0
+  rowan add --local-path ../Money --project=$ROWAN_PROJECTS_HOME/Invoices
   rowan update money
   rowan outdated
   rowan load -- -L -I .topazini
@@ -61,6 +65,56 @@ while [ -h "$script" ]; do
 	esac
 done
 bin=$(dirname "$script")
+
+# superDoit takes an option's value only as --name=value, and only names that are selectors.
+# Accept the spellings of the usage too: kebab-case names, and a value after a space.
+# Everything after -- (topaz arguments) is left as it is.
+camelCase() {
+	case "$1" in
+		--local-path) echo --localPath ;;
+		--up-to-next-minor) echo --upToNextMinor ;;
+		--load-spec) echo --loadSpec ;;
+		*) echo "$1" ;;
+	esac
+}
+takesValue() {
+	case "$1" in
+		--project | --from | --upToNextMinor | --exact | --branch | --commit | --localPath | --loadSpec) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+count=$#
+pending=
+rest=
+while [ "$count" -gt 0 ]; do
+	arg=$1
+	shift
+	count=$((count - 1))
+	if [ -n "$rest" ]; then
+		set -- "$@" "$arg"
+		continue
+	fi
+	if [ -n "$pending" ]; then
+		case "$arg" in
+			-*) echo "rowan: option $given needs a value" >&2; exit 2 ;;
+		esac
+		set -- "$@" "$pending=$arg"
+		pending=
+		continue
+	fi
+	case "$arg" in
+		--) rest=yes; set -- "$@" "$arg" ;;
+		--*=*) set -- "$@" "$(camelCase "${arg%%=*}")=${arg#*=}" ;;
+		--*)
+			name=$(camelCase "$arg")
+			if takesValue "$name"; then pending=$name given=$arg; else set -- "$@" "$name"; fi ;;
+		*) set -- "$@" "$arg" ;;
+	esac
+done
+if [ -n "$pending" ]; then
+	echo "rowan: option $given needs a value" >&2
+	exit 2
+fi
 
 case "$1" in
 	add | resolve | update | outdated) exec "$bin/rowanDependencies.solo" "$@" ;;

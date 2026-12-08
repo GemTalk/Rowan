@@ -109,6 +109,29 @@ lib (none) -> 1.2.0
 ]
 
 { #category : 'tests' }
+RwDependenciesCommandTest >> testCamelCaseOptionsWithEquals [
+	"The option names superDoit declares, with =, as Rowan's other scripts take them"
+
+	| mcp result |
+	self commandUnavailableReason ifNotNil: [ :reason | ^ self skipBecause: reason ].
+	self writeAppDependencies: nil uses: #() projectNames: #().
+	mcp := (sandbox / 'work' / 'mcp_server') pathString.
+	result := self
+		rowan: 'add --localPath=' , (self quoted: mcp) , ' --project=' , (self quoted: self appDirectory pathString)
+		in: sandbox.
+	self assert: result first = 0 description: result last.
+	self
+		assert: (RwSpecification fromFile: self projectFile pathString) dependencies asArray
+		equals:
+			{(RwProjectDependency
+				fromSpec:
+					(Dictionary new
+						at: #localPath put: mcp;
+						yourself))}
+
+]
+
+{ #category : 'tests' }
 RwDependenciesCommandTest >> testConflictExitsNonZeroWithExplanation [
 	"lib needs base #exact 1.0.0, so adding base #from 2.0.0 conflicts: the exit status is not 0, the explanation names both on stderr, and project.ston and the lock file are left as they were"
 
@@ -149,6 +172,18 @@ RwDependenciesCommandTest >> testHelp [
 ]
 
 { #category : 'tests' }
+RwDependenciesCommandTest >> testOptionWithoutValueIsAnError [
+	"An option that takes a value, given none, exits non-zero naming it on stderr, and prints nothing on stdout"
+
+	| result |
+	result := self rowan: 'add ' , (self quoted: (self remote: 'lib')) , ' --from' in: sandbox.
+	self deny: result first = 0.
+	self assert: ((result at: 3) includesString: '--from') description: result last.
+	self assert: (result at: 2) equals: ''
+
+]
+
+{ #category : 'tests' }
 RwDependenciesCommandTest >> testOutdatedPrintsTable [
 	"lib is locked at 1.0.0: its requirement allows 1.2.0, and 2.0.0 is the newest"
 
@@ -161,6 +196,38 @@ RwDependenciesCommandTest >> testOutdatedPrintsTable [
 	self assert: (result at: 2) equals: 'Dependency  Locked  Allowed  Newest
 lib         1.0.0   1.2.0    2.0.0
 '
+
+]
+
+{ #category : 'tests' }
+RwDependenciesCommandTest >> testSpecOptionSpellings [
+	"The spellings of the design: a value after a space, and kebab-case names (--local-path)"
+
+	| mcp result |
+	self commandUnavailableReason ifNotNil: [ :reason | ^ self skipBecause: reason ].
+	self writeAppDependencies: nil uses: #() projectNames: #().
+	mcp := (sandbox / 'work' / 'mcp_server') pathString.
+	result := self
+		rowan: 'add ' , (self quoted: (self remote: 'lib')) , ' --from 1.0.0 --project ' , (self quoted: self appDirectory pathString)
+		in: sandbox.
+	self assert: result first = 0 description: result last.
+	result := self rowan: 'add --local-path ' , (self quoted: mcp) in: self appDirectory.
+	self assert: result first = 0 description: result last.
+	self
+		assert: (RwSpecification fromFile: self projectFile pathString) dependencies asArray
+		equals:
+			{(RwProjectDependency
+				fromSpec:
+					(Dictionary new
+						at: #url put: (self remote: 'lib');
+						at: #from put: '1.0.0';
+						yourself)).
+			(RwProjectDependency
+				fromSpec:
+					(Dictionary new
+						at: #localPath put: mcp;
+						yourself))}.
+	self assert: ((RwResolvedDependencies readFrom: self lockFile) pinFor: 'lib') version equals: '1.2.0'
 
 ]
 
