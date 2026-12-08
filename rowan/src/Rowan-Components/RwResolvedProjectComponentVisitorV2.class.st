@@ -19,6 +19,22 @@ Class {
 	#category : 'Rowan-Components'
 }
 
+{ #category : 'private' }
+RwResolvedProjectComponentVisitorV2 class >> _checkDependenciesOf: aProject topLevelProject: resolvedProject load: dependencyLoadOrNil [
+	"Only the top-level project's lock file counts, so a project with #dependencies must be the top-level project or one of its dependencies, not a project reached through #projectNames"
+
+	(aProject == resolvedProject or: [ aProject dependencies isEmpty ])
+		ifTrue: [ ^ self ].
+	(dependencyLoadOrNil notNil and: [ dependencyLoadOrNil includesDependencyNamed: aProject projectName ])
+		ifTrue: [ ^ self ].
+	self
+		error:
+			'The project ' , aProject projectName printString
+				,
+					' has #dependencies but is reached through #projectNames: a project with #dependencies must be the top-level project being loaded (here '
+				, resolvedProject projectName printString , ') or one of its dependencies'
+]
+
 { #category : 'read load specs' }
 RwResolvedProjectComponentVisitorV2 class >> _readProjectsForProject: resolvedProject platformConditionalAttributes: platformConditionalAttributes intoProjectSet: intoProjectSet [
 	| entitySetDefinition visitor projectVisitorQueue projectVisitedQueue processedProjects dependencyLoad |
@@ -43,6 +59,7 @@ RwResolvedProjectComponentVisitorV2 class >> _readProjectsForProject: resolvedPr
 			visitor := self
 				readLoadSpecForProject: pp
 				platformConditionalAttributes: platformConditionalAttributes.
+			self _checkDependenciesOf: pp topLevelProject: resolvedProject load: dependencyLoad.
 
 			processedProjects at: pp projectName put: pp.
 
@@ -55,7 +72,6 @@ RwResolvedProjectComponentVisitorV2 class >> _readProjectsForProject: resolvedPr
 				ifTrue: [ #() ]
 				ifFalse: [ 
 					"only the top-level project's lock file counts"
-					dependencyLoad ifNil: [ dependencyLoad := RwDependencyLoad forProject: resolvedProject ].
 					dependencyLoad loadSpecsFor: visitor dependencyReferences declaredBy: pp ].
 
 			dependencyLoadSpecs
@@ -208,6 +224,7 @@ RwResolvedProjectComponentVisitorV2 class >> readProjectSetForProject: resolvedP
 				withComponentNames: cn
 				customConditionalAttributes: cca
 				platformConditionalAttributes: platformConditionalAttributes.
+			self _checkDependenciesOf: rp topLevelProject: resolvedProject load: dependencyLoad.
 
 			processedProjects at: rp projectName put: rp.
 
@@ -220,7 +237,6 @@ RwResolvedProjectComponentVisitorV2 class >> readProjectSetForProject: resolvedP
 				ifTrue: [ #() ]
 				ifFalse: [ 
 					"only the top-level project's lock file counts"
-					dependencyLoad ifNil: [ dependencyLoad := RwDependencyLoad forProject: resolvedProject ].
 					dependencyLoad loadSpecsFor: visitor dependencyReferences declaredBy: rp ].
 
 			dependencyLoadSpecs

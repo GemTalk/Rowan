@@ -225,6 +225,33 @@ RwDependencyLoadTest >> testComponentReferenceLoadsOneComponent [
 ]
 
 { #category : 'tests' }
+RwDependencyLoadTest >> testDependenciesOnlyInTheTopLevelProject [
+	"Lib declares and uses #dependencies, but DepTestApp reaches it only through #projectNames: the load is refused, naming Lib, and writes no lock file"
+
+	| description |
+	self writeAppDependencies: nil uses: #() projectNames: #('Lib').
+	self
+		write:
+			'RwLoadSpecificationV2 {
+	#specName : ''Lib'',
+	#projectName : ''Lib'',
+	#gitUrl : ''file:' , (sandbox / 'work' / 'lib') pathString
+				,
+					''',
+	#projectSpecFile : ''rowan/project.ston'',
+	#componentNames : [ ''Core'' ]
+}'
+		to: self appDirectory / 'rowan' / 'projects' / 'Lib.ston'.
+	description := self errorDescriptionOf: [ self loadApp ].
+	self assert: (description includesString: 'Lib').
+	self assert: (description includesString: 'top-level project').
+	self assert: (self classNamed: 'DepTestApp') isNil.
+	self deny: self lockFile exists.
+	self deny: (sandbox / 'work' / 'lib' / 'rowan' / 'resolved.ston') exists
+
+]
+
+{ #category : 'tests' }
 RwDependencyLoadTest >> testDependencyKeepsItsOwnPlacement [
 	"The top-level project's platform properties place the top-level project only: each dependency loads where its own load spec puts it"
 

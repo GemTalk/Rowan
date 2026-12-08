@@ -97,6 +97,14 @@ RwDependencyLoad >> dependencyForPin: aPin [
 
 ]
 
+{ #category : 'testing' }
+RwDependencyLoad >> includesDependencyNamed: aProjectName [
+	"True when aProjectName is the project name or identity of a dependency this load has made a load spec for"
+
+	^ dependencyRoute includesKey: aProjectName asLowercase
+
+]
+
 { #category : 'loading' }
 RwDependencyLoad >> loadSpecsFor: references declaredBy: aResolvedProject [
 	"Answer the load specs, one per dependency, that load what references (RwComponentDependencyReferences used by the components of aResolvedProject, the top-level project or a dependency) name, at the pins of the lock file. References to one dependency are loaded by one load spec, with the components of each."
