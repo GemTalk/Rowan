@@ -1,7 +1,7 @@
 "
 One entry of the #pins of rowan/resolved.ston: where a dependency was resolved to.
 
-A pin names the dependency by its identity (see RwProjectDependency) and its #url, with the #version (a semantic version, when picked by a requirement) and the #commit it was resolved at. A pin for a #localPath dependency has the #localPath and neither version nor commit.
+A pin names the dependency by its identity (see RwProjectDependency) and its #url, with the #version (a semantic version, when picked by a requirement), the #branch (for a branch dependency) and the #commit it was resolved at. A pin for a #localPath dependency has the #localPath and no url, version, branch or commit.
 
 A pin for a project that only another dependency needs is transitive and is written with #transitive : true; a pin without it is for a dependency of the top-level project.
 "
@@ -13,6 +13,7 @@ Class {
 		'url',
 		'localPath',
 		'version',
+		'branch',
 		'commit',
 		'transitive'
 	],
@@ -46,10 +47,19 @@ RwDependencyPin >> asSpec [
 	url ifNotNil: [ map at: #url put: url ].
 	localPath ifNotNil: [ map at: #localPath put: localPath ].
 	version ifNotNil: [ map at: #version put: version ].
+	branch ifNotNil: [ map at: #branch put: branch ].
 	commit ifNotNil: [ map at: #commit put: commit ].
 	transitive
 		ifTrue: [ map at: #transitive put: true ].
 	^ map
+
+]
+
+{ #category : 'accessing' }
+RwDependencyPin >> branch [
+	"The branch a #branch dependency was resolved on, or nil"
+
+	^ branch
 
 ]
 
@@ -112,14 +122,15 @@ RwDependencyPin >> setSpec: aDictionary [
 	url := spec at: #url ifAbsent: [ nil ].
 	localPath := spec at: #localPath ifAbsent: [ nil ].
 	version := spec at: #version ifAbsent: [ nil ].
+	branch := spec at: #branch ifAbsent: [ nil ].
 	commit := spec at: #commit ifAbsent: [ nil ].
 	transitive := (spec at: #transitive ifAbsent: [ false ]) == true.
 	(identity isString and: [ identity notEmpty ])
 		ifFalse: [ self error: 'A pin needs an #identity' ].
 	(url isNil and: [ localPath isNil ])
 		ifTrue: [ self error: 'The pin for ' , identity printString , ' needs a #url or a #localPath' ].
-	(localPath notNil and: [ url notNil or: [ version notNil or: [ commit notNil ] ] ])
-		ifTrue: [ self error: 'The pin for ' , identity printString , ' is local, so has no #url, #version or #commit' ].
+	(localPath notNil and: [ url notNil or: [ version notNil or: [ branch notNil or: [ commit notNil ] ] ] ])
+		ifTrue: [ self error: 'The pin for ' , identity printString , ' is local, so has no #url, #version, #branch or #commit' ].
 	(localPath isNil and: [ commit isNil ])
 		ifTrue: [ self error: 'The pin for ' , identity printString , ' needs a #commit' ]
 

@@ -63,7 +63,7 @@ RwResolvedDependencies >> fromSton: stonReader [
 
 	stonReader
 		parseMapDo: [ :key :value | 
-			key = #pins
+			key asSymbol = #pins
 				ifTrue: [ value do: [ :each | self addPin: (RwDependencyPin fromSpec: each) ] ] ]
 
 ]
@@ -77,7 +77,7 @@ RwResolvedDependencies >> initialize [
 
 { #category : 'testing' }
 RwResolvedDependencies >> isSatisfiedBy: aCollectionOfRwProjectDependency [
-	"True when the lock file still holds for the top-level dependencies: each has a pin that its requirement allows, that is at its branch or commit, or that is local, and no pin for a top-level dependency has been left behind. Pins of transitive dependencies are not looked at."
+	"True when the lock file still holds for the top-level dependencies: each has a pin that its requirement allows, that is at its url and branch or commit, or that is local at its path, and no pin for a top-level dependency has been left behind. Pins of transitive dependencies are not looked at."
 
 	| identities |
 	identities := Set new.
@@ -98,17 +98,16 @@ RwResolvedDependencies >> isSatisfiedBy: aCollectionOfRwProjectDependency [
 RwResolvedDependencies >> pin: aRwDependencyPin satisfies: aRwProjectDependency [
 
 	aRwProjectDependency localPath
-		ifNotNil: [ ^ aRwDependencyPin isLocal ].
-	aRwDependencyPin isLocal
-		ifTrue: [ ^ true ].
+		ifNotNil: [ :path | ^ aRwDependencyPin isLocal and: [ aRwDependencyPin localPath = path ] ].
+	(aRwDependencyPin isLocal or: [ aRwDependencyPin url ~= aRwProjectDependency url ])
+		ifTrue: [ ^ false ].
 	aRwProjectDependency requirement
 		ifNotNil: [ :requirement | 
 			^ aRwDependencyPin version notNil
 				and: [ requirement allows: aRwDependencyPin version asRwSemanticVersionNumber ] ].
 	aRwProjectDependency commit
 		ifNotNil: [ :commit | ^ aRwDependencyPin commit = commit ].
-	"a branch: the pin holds the commit it was resolved at"
-	^ aRwDependencyPin commit notNil
+	^ aRwDependencyPin branch = aRwProjectDependency branch
 
 ]
 
