@@ -125,6 +125,23 @@ RwDependencyResolverTest >> testBranchOnlyAtTopLevel [
 ]
 
 { #category : 'tests' }
+RwDependencyResolverTest >> testCyclicDependenciesTerminate [
+
+	| source resolved |
+	source := RwFakeDependencySource new
+		addIdentity: 'Money' version: '1.0.0' commit: 'mon100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Decimal.git' #exact '1.0.0')) };
+		addIdentity: 'Decimal' version: '1.0.0' commit: 'dec100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '1.0.0')) };
+		yourself.
+	resolved := (RwDependencyResolver source: source)
+		resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '1.0.0')) }
+		previous: nil.
+	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('Decimal' 'Money').
+	self deny: (self pinIn: resolved for: 'Money') isTransitive.
+	self assert: (self pinIn: resolved for: 'Decimal') isTransitive
+
+]
+
+{ #category : 'tests' }
 RwDependencyResolverTest >> testExactConflictExplains [
 
 	| source explanation |
