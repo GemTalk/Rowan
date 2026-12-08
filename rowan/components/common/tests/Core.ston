@@ -4,7 +4,8 @@ RwSimpleNestedProjectLoadComponentV2 {
 	#projectNames : [ ],
 	#componentNames : [ ],
 	#packageNames : [
-		'Rowan-Tests-Core'
+		'Rowan-Tests-Core',
+		'Rowan-Tests-Dependencies'
 	],
 	#comment : 'Organize all core tests under one component'
 }
