@@ -68,6 +68,29 @@ RwProjectSpecificationV2 >> _validate [
 	^ true
 ]
 
+{ #category : 'private' }
+RwProjectSpecificationV2 >> _validatedDependenciesFrom: aCollectionOrNil [
+	"Answer an Array of RwProjectDependency for the entries (RwProjectDependency or Dictionary) of
+		aCollectionOrNil. An invalid entry or a repeated identity is an Error."
+
+	| result identities |
+	aCollectionOrNil isNil
+		ifTrue: [ ^ #() ].
+	identities := Set new.
+	result := aCollectionOrNil
+		collect: [ :each | 
+			| dependency identity |
+			dependency := (each isKindOf: RwProjectDependency)
+				ifTrue: [ each ]
+				ifFalse: [ RwProjectDependency fromSpec: each ].
+			identity := dependency identity asLowercase.
+			(identities includes: identity)
+				ifTrue: [ self error: 'Duplicate dependency on ' , dependency identity printString ].
+			identities add: identity.
+			dependency ].
+	^ result asArray
+]
+
 { #category : 'comparing' }
 RwProjectSpecificationV2 >> = anObject [
 	| lazyEqual |
@@ -167,11 +190,10 @@ RwProjectSpecificationV2 >> copyAsV4 [
 { #category : 'accessing' }
 RwProjectSpecificationV2 >> dependencies [
 	"The projects this project depends on, as an Array of RwProjectDependency. Empty when the project
-		declares none."
+		declares none. The entries are validated here, as they are when set, because a project.ston read
+		from disk sets them directly: an invalid entry, or two with the same identity, is an Error."
 
-	^ dependencies isNil
-		ifTrue: [ #() ]
-		ifFalse: [ dependencies collect: [ :each | RwProjectDependency fromSpec: each ] ]
+	^ self _validatedDependenciesFrom: dependencies
 ]
 
 { #category : 'accessing' }
@@ -180,25 +202,13 @@ RwProjectSpecificationV2 >> dependencies: anArrayOfDependenciesOrNil [
 		RwProjectDependency or a Dictionary describing one. Two dependencies may not have the same
 		identity (compared without regard to case)."
 
-	| specs identities |
+	| validated |
 	(anArrayOfDependenciesOrNil isNil or: [ anArrayOfDependenciesOrNil isEmpty ])
 		ifTrue: [ 
 			dependencies := nil.
 			^ self ].
-	specs := anArrayOfDependenciesOrNil
-		collect: [ :each | 
-			(each isKindOf: RwProjectDependency)
-				ifTrue: [ each asSpec ]
-				ifFalse: [ (RwProjectDependency fromSpec: each) asSpec ] ].
-	identities := Set new.
-	specs
-		do: [ :each | 
-			| identity |
-			identity := (RwProjectDependency fromSpec: each) identity asLowercase.
-			(identities includes: identity)
-				ifTrue: [ self error: 'Duplicate dependency on ' , identity printString ].
-			identities add: identity ].
-	dependencies := specs asArray
+	validated := self _validatedDependenciesFrom: anArrayOfDependenciesOrNil.
+	dependencies := (validated collect: [ :each | each asSpec ]) asArray
 ]
 
 { #category : 'exporting' }

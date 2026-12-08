@@ -65,7 +65,9 @@ RwProjectDependencyTest >> testExactlyOneKind [
 	self should: [ self dependencyFrom: #(#url 'u/Money.git' #commit 'abc' #branch 'main') ] raise: Error.
 	self should: [ self dependencyFrom: #(#url 'u/Money.git') ] raise: Error.
 	self should: [ self dependencyFrom: #(#localPath '../Money' #branch 'main') ] raise: Error.
-	self should: [ self dependencyFrom: #(#url 'u/Money.git' #from '1.0.0' #exact '1.0.0') ] raise: Error
+	self should: [ self dependencyFrom: #(#url 'u/Money.git' #from '1.0.0' #exact '1.0.0') ] raise: Error.
+	self should: [ self dependencyFrom: #(#url 'u/Money.git' #range #('1.0.0' '2.0.0') #branch 'main') ] raise: Error.
+	self should: [ self dependencyFrom: #(#url 'u/Money.git' #commit 'abc' #from '1.0.0') ] raise: Error
 
 ]
 
@@ -133,6 +135,40 @@ RwProjectDependencyTest >> testProjectSpecWithoutDependenciesUnchanged [
 	spec dependencies: #().
 	self assert: ((STON toString: spec) indexOfSubCollection: 'dependencies') equals: 0.
 	self assert: spec equals: (STON fromString: (STON toString: spec))
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testReadDuplicateIdentityRaisesFromDependencies [
+	"STON sets the instance variable directly, so the check must also happen when reading"
+
+	| spec |
+	spec := STON
+		fromString:
+			'RwProjectSpecificationV3 { #projectName : ''Example'', #dependencies : [ { #url : ''u/Money.git'', #from : ''1.0.0'' }, { #url : ''v/money.git'', #branch : ''main'' } ] }'.
+	self should: [ spec dependencies ] raise: Error
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testReadInvalidEntryRaisesFromDependencies [
+
+	| spec |
+	spec := STON
+		fromString:
+			'RwProjectSpecificationV3 { #projectName : ''Example'', #dependencies : [ { #url : ''u/Money.git'', #from : ''1.0.0'', #branch : ''main'' } ] }'.
+	self should: [ spec dependencies ] raise: Error
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testResolvedProjectDependencies [
+
+	| resolvedProject |
+	resolvedProject := RwResolvedProjectV2 new
+		_projectSpecification: self specWithTwoDependencies;
+		yourself.
+	self assert: (resolvedProject dependencies collect: [ :each | each identity ]) asArray equals: #('Money' 'HttpClient')
 
 ]
 
