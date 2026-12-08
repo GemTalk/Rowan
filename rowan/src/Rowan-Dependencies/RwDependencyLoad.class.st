@@ -1,7 +1,7 @@
 "
 The dependencies of one load of a top-level project: the pins they are loaded at, and the load specs that load them.
 
-The pins come from the top-level project's lock file, rowan/resolved.ston beside its project.ston. When there is none, or it no longer satisfies the project's #dependencies, the dependencies are resolved first, and the lock file is written (writeLockFile) once the project set has been read and checked, as bundle install does. Only the top-level project's lock file counts: a dependency's own dependencies are loaded at the pins the top-level lock file has for them.
+The pins come from the top-level project's lock file, rowan/resolved.ston beside its project.ston. When there is none, or it no longer satisfies the project's #dependencies, the dependencies are resolved first, and the lock file is written (writeLockFile) once the project set has been read and checked, as bundle install does. update: resolves them again from the lock file, letting those it names move to the newest versions allowed, for writeLockFile to write, as bundle update does. Only the top-level project's lock file counts: a dependency's own dependencies are loaded at the pins the top-level lock file has for them.
 
 A stone holds one version of each dependency. A dependency already loaded (as a dependency) at the pinned commit is used as it is, and so is one at another version that the new load allows when another loaded top-level project requires it; that is reported (RwDependencyKeptAtLoadedVersionNotification). When another loaded top-level project requires it and the new load does not allow the version it is loaded at, the load is refused (RwDependencyConflict) before the image changes, naming both projects, both requirements and the loaded version.
 
@@ -497,9 +497,20 @@ RwDependencyLoad >> reportKept: loadedProject at: loadedPin insteadOf: aPin requ
 ]
 
 { #category : 'private' }
+RwDependencyLoad >> resolveFrom: previousPins update: identitiesOrNil [
+	"Resolve the top-level dependencies, keeping previousPins (an RwResolvedDependencies) but for those identitiesOrNil names (all of them when nil)"
+
+	^ (RwDependencyResolver source: source)
+		fixed: [ :dependency :declarer | (self checkFixed: dependency declaredBy: declarer) notNil ];
+		update: identitiesOrNil;
+		resolve: self topLevelDependencies previous: previousPins
+
+]
+
+{ #category : 'private' }
 RwDependencyLoad >> setProject: aResolvedProject source: anRwDependencySource [
 
-	| previous dependencies |
+	| previous |
 	project := aResolvedProject.
 	source := anRwDependencySource.
 	checkouts := Dictionary new.
@@ -507,15 +518,10 @@ RwDependencyLoad >> setProject: aResolvedProject source: anRwDependencySource [
 	projectNamesRoute := Set new.
 	dependencyRoute := Dictionary new.
 	builder := RwDependencyLoadSpecBuilder new.
-	"a dependency on a project the product ships is checked here, and is not in the lock file"
-	dependencies := project dependencies reject: [ :each | (self checkFixed: each declaredBy: nil) notNil ].
 	previous := RwResolvedDependencies readFrom: self lockFile.
-	lockFileIsStale := (previous isSatisfiedBy: dependencies) not.
+	lockFileIsStale := (previous isSatisfiedBy: self topLevelDependencies) not.
 	pins := lockFileIsStale
-		ifTrue: [ 
-			(RwDependencyResolver source: source)
-				fixed: [ :dependency :declarer | (self checkFixed: dependency declaredBy: declarer) notNil ];
-				resolve: dependencies previous: previous ]
+		ifTrue: [ self resolveFrom: previous update: #() ]
 		ifFalse: [ previous ]
 
 ]
@@ -536,6 +542,23 @@ RwDependencyLoad >> source [
 	"The RwDependencySource the dependencies are resolved and checked out with"
 
 	^ source
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> topLevelDependencies [
+	"The top-level project's dependencies, but those on a project loaded outside dependency management (a project the product ships, say): those are checked here, and are not in the lock file"
+
+	^ project dependencies reject: [ :each | (self checkFixed: each declaredBy: nil) notNil ]
+
+]
+
+{ #category : 'resolving' }
+RwDependencyLoad >> update: identitiesOrNil [
+	"Resolve the dependencies again from the lock file, letting those identitiesOrNil names (all of them when nil) move to the newest versions their requirements allow, for writeLockFile to write. Signal an Error for an identity that is neither a dependency nor in the lock file."
+
+	pins := self resolveFrom: (RwResolvedDependencies readFrom: self lockFile) update: identitiesOrNil.
+	lockFileIsStale := true
 
 ]
 

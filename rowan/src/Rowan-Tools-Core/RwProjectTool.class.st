@@ -37,6 +37,13 @@ RwProjectTool class >> delete [
 ]
 
 { #category : 'commands' }
+RwProjectTool class >> dependencies [
+
+	^ RwPrjDependenciesTool new
+
+]
+
+{ #category : 'commands' }
 RwProjectTool class >> diff [
 
 	^ RwPrjDiffTool new
