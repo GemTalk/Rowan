@@ -108,6 +108,17 @@ RwDependencyLoadSpecBuilderTest >> testComponentReferenceOverridesComponentNames
 ]
 
 { #category : 'tests' }
+RwDependencyLoadSpecBuilderTest >> testDependencyKeepsItsOwnPlacement [
+	"The top-level load spec places the top-level project only (see RwDependencyLoadTest >> testDependencyKeepsItsOwnPlacement): the dependency keeps its own platform properties"
+
+	| loadSpec |
+	loadSpec := self loadSpecFor: 'lib'.
+	self assert: (loadSpec gemstoneDefaultSymbolDictNameForUser: 'allusers') equals: 'LibGlobals'.
+	self assert: (loadSpec gemstoneDefaultUseSessionMethodsForExtensionsForUser: 'allusers')
+
+]
+
+{ #category : 'tests' }
 RwDependencyLoadSpecBuilderTest >> testLoadSpecNameChoosesAnotherSpec [
 
 	| loadSpec |
@@ -166,23 +177,6 @@ RwDependencyLoadSpecBuilderTest >> testStartsFromDefaultLoadSpec [
 	self assert: loadSpec gitUrl equals: '/remotes/lib.git'.
 	self assert: loadSpec revision equals: pin commit.
 	self assert: (loadSpec gemstoneDefaultSymbolDictNameForUser: 'allusers') equals: 'LibGlobals'
-
-]
-
-{ #category : 'tests' }
-RwDependencyLoadSpecBuilderTest >> testTopLevelPlatformPropertiesOverride [
-	"The top-level load spec's platform properties win, property by property; the dependency's others stay"
-
-	| topLevel loadSpec |
-	topLevel := RwLoadSpecificationV2 new.
-	topLevel gemstoneSetDefaultSymbolDictNameTo: 'AppGlobals'.
-	loadSpec := RwDependencyLoadSpecBuilder new
-		platformProperties: topLevel platformProperties;
-		loadSpecFor: pin reference: (RwComponentDependencyReference fromString: 'lib') checkout: checkout.
-	self assert: (loadSpec gemstoneDefaultSymbolDictNameForUser: 'allusers') equals: 'AppGlobals'.
-	self assert: (loadSpec gemstoneDefaultUseSessionMethodsForExtensionsForUser: 'allusers').
-	self
-		assert: (((topLevel platformProperties at: 'gemstone') at: 'allusers') includesKey: #defaultUseSessionMethodsForExtensions) not
 
 ]
 

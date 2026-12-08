@@ -179,9 +179,7 @@ RwDependencyLoad >> setProject: aResolvedProject source: anRwDependencySource [
 	checkouts := Dictionary new.
 	projectNamesRoute := Set new.
 	dependencyRoute := Dictionary new.
-	builder := RwDependencyLoadSpecBuilder new
-		platformProperties: project loadSpecification _platformProperties;
-		yourself.
+	builder := RwDependencyLoadSpecBuilder new.
 	previous := RwResolvedDependencies readFrom: self lockFile.
 	(previous isSatisfiedBy: project dependencies)
 		ifTrue: [ ^ pins := previous ].

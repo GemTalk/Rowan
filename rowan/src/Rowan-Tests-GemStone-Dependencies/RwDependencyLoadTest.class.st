@@ -170,6 +170,27 @@ RwDependencyLoadTest >> setUp [
 
 ]
 
+{ #category : 'private' }
+RwDependencyLoadTest >> symbolDictionaryHolding: aClassName [
+	"The name of the symbol dictionary that holds the class named aClassName, or nil"
+
+	^ (Rowan image symbolList detect: [ :each | (each at: aClassName asSymbol ifAbsent: [ nil ]) notNil ] ifNone: [ nil ])
+		ifNotNil: [ :dictionary | dictionary name ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoadTest >> symbolDictionaryNameFor: projectName [
+	"Each fixture project's own load spec places it in its own test symbol dictionary"
+
+	projectName = 'DepTestApp'
+		ifTrue: [ ^ self _symbolDictionaryName ].
+	projectName = 'Lib'
+		ifTrue: [ ^ self _symbolDictionaryName1 ].
+	^ self _symbolDictionaryName2
+
+]
+
 { #category : 'running' }
 RwDependencyLoadTest >> tearDown [
 
@@ -193,6 +214,21 @@ RwDependencyLoadTest >> testComponentReferenceLoadsOneComponent [
 	self
 		assert: (Rowan image loadedProjectNamed: 'Lib') packageNames asArray sort
 		equals: #('DepTestLib-Core')
+
+]
+
+{ #category : 'tests' }
+RwDependencyLoadTest >> testDependencyKeepsItsOwnPlacement [
+	"The top-level project's platform properties place the top-level project only: each dependency loads where its own load spec puts it"
+
+	self
+		writeAppDependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
+		uses: #('lib')
+		projectNames: #().
+	self loadApp.
+	self assert: (self symbolDictionaryHolding: 'DepTestApp') equals: self _symbolDictionaryName.
+	self assert: (self symbolDictionaryHolding: 'DepTestLibCore') equals: self _symbolDictionaryName1.
+	self assert: (self symbolDictionaryHolding: 'DepTestBase') equals: self _symbolDictionaryName2
 
 ]
 
@@ -525,6 +561,7 @@ RwDependencyLoadTest >> writeProject: projectName in: aDirectory dependencies: d
 					'.git'',
 	#revision : ''main'',
 	#projectSpecFile : ''rowan/project.ston'',
+	#platformProperties : { ''gemstone'' : { ''allusers'' : { #defaultSymbolDictName : ''' , (self symbolDictionaryNameFor: projectName) , ''' } } },
 	#componentNames : ['
 				, (componentNames inject: '' into: [ :acc :each | acc , (acc isEmpty ifTrue: [ ' ''' ] ifFalse: [ ', ''' ]) , each , '''' ])
 				,

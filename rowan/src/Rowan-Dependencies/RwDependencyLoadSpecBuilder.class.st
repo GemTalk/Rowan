@@ -3,14 +3,11 @@ Builds the load specification (an RwLoadSpecificationV2) that loads a dependency
 
 It starts from the dependency's default load spec: the one in the #specsPath of its own project.ston whose #specName equals its project name, or the one #loadSpec names in the #dependencies entry. A component reference that names a component ('Lib/Core') loads just that component; a bare identity loads the spec's components. The spec's projectsHome and projectAlias point at the checkout, its gitUrl is the pin's url and its revision the pinned commit. A local pin's checkout is its directory, used as it is through a disk url.
 
-Placement (symbol dictionary and the like) comes from the dependency's spec, except where the top-level project's load spec gives #platformProperties (see platformProperties:): those override it, property by property. Custom conditional attributes are the dependency's own; the top-level's are not passed down.
+Placement (symbol dictionary and the like) and custom conditional attributes come from the dependency's own spec. The top-level project's load spec places the top-level project only: its #platformProperties and custom conditional attributes are not passed down.
 "
 Class {
 	#name : 'RwDependencyLoadSpecBuilder',
 	#superclass : 'Object',
-	#instVars : [
-		'platformProperties'
-	],
 	#category : 'Rowan-Dependencies'
 }
 
@@ -82,7 +79,6 @@ RwDependencyLoadSpecBuilder >> loadSpecFor: aPin reference: aReference checkout:
 			loadSpec
 				gitUrl: aPin url;
 				revision: aPin commit ].
-	self overridePlatformPropertiesOf: loadSpec.
 	^ loadSpec
 
 ]
@@ -102,30 +98,5 @@ RwDependencyLoadSpecBuilder >> loadSpecNamed: aString in: aDirectory for: aPin [
 	(loadSpec isKindOf: RwLoadSpecificationV2)
 		ifFalse: [ ^ self error: 'The load spec ' , file pathString , ' of the dependency ' , aPin identity printString , ' is not a load spec' ].
 	^ loadSpec
-
-]
-
-{ #category : 'private' }
-RwDependencyLoadSpecBuilder >> overridePlatformPropertiesOf: aLoadSpec [
-	"The top-level load spec's platform properties win, property by property"
-
-	platformProperties ifNil: [ ^ self ].
-	platformProperties
-		keysAndValuesDo: [ :platformName :userIdMap | 
-			| targetUserIdMap |
-			targetUserIdMap := aLoadSpec platformProperties at: platformName ifAbsentPut: [ Dictionary new ].
-			userIdMap
-				keysAndValuesDo: [ :userId :properties | 
-					| targetProperties |
-					targetProperties := targetUserIdMap at: userId ifAbsentPut: [ Dictionary new ].
-					properties keysAndValuesDo: [ :key :value | targetProperties at: key put: value ] ] ]
-
-]
-
-{ #category : 'accessing' }
-RwDependencyLoadSpecBuilder >> platformProperties: aDictionaryOrNil [
-	"The #platformProperties of the top-level project's load spec, which override those of each dependency's load spec"
-
-	platformProperties := aDictionaryOrNil
 
 ]
