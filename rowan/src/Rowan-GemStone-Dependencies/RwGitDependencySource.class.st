@@ -42,7 +42,7 @@ RwGitDependencySource >> cacheRoot: aDirectory [
 
 { #category : 'accessing' }
 RwGitDependencySource >> checkoutFor: aDependency commit: aCommitString [
-	"A detached worktree of the dependency's bare clone, made once per commit and reused while it is still at that commit"
+	"A detached worktree of the dependency's bare clone, made once per commit and reused while it is still at that commit. A checkout with local changes is an error."
 
 	| repository commit checkout |
 	aDependency url ifNil: [ ^ self localDirectoryFor: aDependency ].
@@ -51,6 +51,13 @@ RwGitDependencySource >> checkoutFor: aDependency commit: aCommitString [
 	checkout := self cacheRoot / 'checkouts' / (aDependency identity , '-' , (commit copyFrom: 1 to: 12)).
 	checkout exists
 		ifTrue: [
+			"local changes in a checkout are neither loaded nor thrown away"
+			([ (self git: 'status --porcelain' workTree: checkout) trimBoth ] on: Error do: [ :ex | ex return: '' ]) isEmpty
+				ifFalse: [
+					^ self
+						error:
+							'The checkout of dependency ' , aDependency identity , ' at ' , checkout pathString
+								, ' has local changes; commit them elsewhere or remove the checkout' ].
 			([ (self git: 'rev-parse HEAD' workTree: checkout) trimBoth ] on: Error do: [ :ex | ex return: nil ]) = commit
 				ifTrue: [ ^ checkout ].
 			checkout ensureDeleteAll ].

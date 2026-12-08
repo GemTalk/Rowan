@@ -158,6 +158,20 @@ RwGitDependencySourceTest >> testCheckoutIsExactCommit [
 ]
 
 { #category : 'tests' }
+RwGitDependencySourceTest >> testCheckoutWithEditsIsRefused [
+	"A cached checkout with local changes is neither loaded nor discarded"
+
+	| checkout description |
+	checkout := source checkoutFor: self money commit: commit100.
+	self write: 'edited' to: checkout / 'rowan' / 'project.ston'.
+	description := self errorDescriptionOf: [ source checkoutFor: self money commit: commit100 ].
+	self assert: (description indexOfSubCollection: 'Money') > 0.
+	self assert: (description indexOfSubCollection: checkout pathString) > 0.
+	self assert: ((checkout / 'rowan' / 'project.ston') readStreamDo: [ :stream | stream contents ]) equals: 'edited'
+
+]
+
+{ #category : 'tests' }
 RwGitDependencySourceTest >> testCommitForRef [
 
 	self assert: (source commitFor: self money ref: 'trunk') equals: commitLatest.
