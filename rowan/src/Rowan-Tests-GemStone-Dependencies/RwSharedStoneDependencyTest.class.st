@@ -165,6 +165,30 @@ RwSharedStoneDependencyTest >> testAppUpdatesItsOwnLibrary [
 ]
 
 { #category : 'tests' }
+RwSharedStoneDependencyTest >> testDependencyCanBeDiffed [
+	"Lib was loaded as a dependency of DepTestApp: comparing it with its checkout only reads it, so it is allowed. It finds no change, writes nothing into the checkout, and records nothing. Loading Lib as a top-level project is still refused (testDependencyIsNotReloadedAsTopLevelProject)."
+
+	| checkout pinSpec patches |
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #from : ''1.0.0'' }'
+		uses: #('lib').
+	self writeLockTo: (self appDirectoryNamed: 'DepTestApp') / 'rowan' / 'resolved.ston' libVersion: '1.0.0' commit: libCommit100.
+	self load: 'DepTestApp'.
+	checkout := (Rowan projectNamed: 'Lib') repositoryRoot asFileReference.
+	pinSpec := (Rowan image loadedProjectNamed: 'Lib') dependencyPinSpec.
+	patches := self withSourceDo: [ Rowan projectTools diff patchesForProjectNamed: 'Lib' ].
+	self deny: patches isEmpty.
+	patches do: [ :each | self assert: each value operations isEmpty description: each key ].
+	self assert: (self git: 'status --porcelain' in: checkout) trimSeparators equals: ''.
+	self deny: (checkout / 'rowan' / 'resolved.ston') exists.
+	self assert: (Rowan image loadedProjectNamed: 'Lib') dependencyPinSpec equals: pinSpec.
+	self assert: (self requiredByOf: 'Lib') asArray equals: #('DepTestApp').
+	self assert: (self requiredByOf: 'Base') asArray equals: #('DepTestApp')
+
+]
+
+{ #category : 'tests' }
 RwSharedStoneDependencyTest >> testDependencyIsNotReloadedAsTopLevelProject [
 	"Lib and Base were loaded as dependencies of DepTestApp: loading either as a top-level project is refused, naming DepTestApp, and changes nothing. Lib's own lock file is neither used nor written into its checkout."
 

@@ -253,6 +253,8 @@ RwPrjLoadToolV2 >> _loadProjectSetDefinition: projectSetDefinitionToLoad instanc
 	"every load comes through here, before the image is changed: refuse a project whose packages' requirements cannot be met"
 	projectSetDefinitionToLoad definitions
 		do: [ :projectDefinition | projectDefinition checkPackageRequirements ].
+	"a project loaded as a dependency is reloaded by reloading a project that requires it"
+	RwDependencyLoad checkTopLevelLoadsIn: projectSetDefinitionToLoad.
 	loadedProjectDefinitionSet := projectSetDefinitionToLoad deriveLoadedProjectSet.	"use loaded things to do the diff - convert to definition when a modification is created"
 	imagePlatformAttributesSet := Rowan platformConditionalAttributes asSet.
 	projectSetDefinitionToLoad definitions

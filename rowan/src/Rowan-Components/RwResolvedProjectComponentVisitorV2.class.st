@@ -37,9 +37,8 @@ RwResolvedProjectComponentVisitorV2 class >> _checkDependenciesOf: aProject visi
 
 { #category : 'private' }
 RwResolvedProjectComponentVisitorV2 class >> _dependencyLoadForProject: resolvedProject [
-	"Answer nil for a top-level project without #dependencies, which reads exactly as before; else its RwDependencyLoad, which resolves first if the lock file does not satisfy the dependencies. Signal an Error if the top-level project was loaded as a dependency."
+	"Answer nil for a top-level project without #dependencies, which reads exactly as before; else its RwDependencyLoad, which resolves first if the lock file does not satisfy the dependencies. A project loaded as a dependency may be read this way (to compare it with the image), but not loaded: see RwDependencyLoad class>>checkTopLevelLoadsIn:."
 
-	RwDependencyLoad checkTopLevelLoadOf: resolvedProject projectName.
 	^ resolvedProject dependencies isEmpty
 		ifTrue: [ nil ]
 		ifFalse: [ RwDependencyLoad forProject: resolvedProject ]
