@@ -337,7 +337,7 @@ RwDependencyLoadTest >> testNilSourceFallsBackToTheDefault [
 
 { #category : 'tests' }
 RwDependencyLoadTest >> testOldAndNewSameIdentityIsAnError [
-	"DepTestApp reaches Lib both through #projectNames (rowan/projects/Lib.ston) and as the dependency lib"
+	"DepTestApp reaches Lib both through #projectNames (rowan/projects/Lib.ston) and as the dependency lib. The refused load leaves no lock file."
 
 	| description |
 	self
@@ -361,7 +361,8 @@ RwDependencyLoadTest >> testOldAndNewSameIdentityIsAnError [
 	self assert: (description includesString: 'projectNames').
 	self assert: (description includesString: 'dependencies').
 	self assert: (self classNamed: 'DepTestApp') isNil.
-	self assert: (self classNamed: 'DepTestLibCore') isNil
+	self assert: (self classNamed: 'DepTestLibCore') isNil.
+	self deny: self lockFile exists
 
 ]
 
@@ -391,7 +392,8 @@ RwDependencyLoadTest >> testOldAndNewSameIdentityIsAnErrorInProjectSet [
 	self assert: (description includesString: 'projectNames').
 	self assert: (description includesString: 'dependencies').
 	self assert: (self classNamed: 'DepTestApp') isNil.
-	self assert: (self classNamed: 'DepTestLibCore') isNil
+	self assert: (self classNamed: 'DepTestLibCore') isNil.
+	self deny: self lockFile exists
 
 ]
 

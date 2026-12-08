@@ -93,6 +93,7 @@ RwResolvedProjectComponentVisitorV2 class >> _readProjectsForProject: resolvedPr
 			intoProjectSet
 				ifTrue: [ entitySetDefinition addProject: theLoadSpec read ]
 				ifFalse: [ entitySetDefinition addLoadSpec: theLoadSpec ] ].
+	dependencyLoad ifNotNil: [ :load | load writeLockFile ].
 	^ entitySetDefinition
 ]
 
@@ -282,6 +283,7 @@ RwResolvedProjectComponentVisitorV2 class >> readProjectSetForProject: resolvedP
 			theResolvedProject := ndf at: 1.
 			theResolvedProject readPackageNames: theResolvedProject packageNames.
 			projectSetDefinition addProject: theResolvedProject ].
+	dependencyLoad ifNotNil: [ :load | load writeLockFile ].
 	^ projectSetDefinition
 ]
 

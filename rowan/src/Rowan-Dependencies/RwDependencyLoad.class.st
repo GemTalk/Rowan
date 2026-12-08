@@ -1,7 +1,7 @@
 "
 The dependencies of one load of a top-level project: the pins they are loaded at, and the load specs that load them.
 
-The pins come from the top-level project's lock file, rowan/resolved.ston beside its project.ston. When there is none, or it no longer satisfies the project's #dependencies, the dependencies are resolved first and the lock file is written, as bundle install does. Only the top-level project's lock file counts: a dependency's own dependencies are loaded at the pins the top-level lock file has for them.
+The pins come from the top-level project's lock file, rowan/resolved.ston beside its project.ston. When there is none, or it no longer satisfies the project's #dependencies, the dependencies are resolved first, and the lock file is written (writeLockFile) once the project set has been read and checked, as bundle install does. Only the top-level project's lock file counts: a dependency's own dependencies are loaded at the pins the top-level lock file has for them.
 
 Each pinned commit is checked out by the dependency source (asked for once per load with RwDependencySourceNotification), into its cache, and RwDependencyLoadSpecBuilder makes the load spec that loads the dependency from that checkout. A pinned version whose tag now names another commit is refused.
 
@@ -17,7 +17,8 @@ Class {
 		'builder',
 		'checkouts',
 		'projectNamesRoute',
-		'dependencyRoute'
+		'dependencyRoute',
+		'lockFileIsStale'
 	],
 	#category : 'Rowan-Dependencies'
 }
@@ -38,7 +39,7 @@ RwDependencyLoad class >> forProject: aResolvedProject [
 
 { #category : 'instance creation' }
 RwDependencyLoad class >> forProject: aResolvedProject source: anRwDependencySource [
-	"Answer the dependency load of aResolvedProject, the top-level project, resolving its dependencies and writing its lock file first if the lock file does not satisfy them"
+	"Answer the dependency load of aResolvedProject, the top-level project, resolving its dependencies first if the lock file does not satisfy them (see writeLockFile)"
 
 	^ self basicNew
 		setProject: aResolvedProject source: anRwDependencySource;
@@ -182,10 +183,10 @@ RwDependencyLoad >> setProject: aResolvedProject source: anRwDependencySource [
 	dependencyRoute := Dictionary new.
 	builder := RwDependencyLoadSpecBuilder new.
 	previous := RwResolvedDependencies readFrom: self lockFile.
-	(previous isSatisfiedBy: project dependencies)
-		ifTrue: [ ^ pins := previous ].
-	pins := (RwDependencyResolver source: source) resolve: project dependencies previous: previous.
-	pins writeTo: self lockFile
+	lockFileIsStale := (previous isSatisfiedBy: project dependencies) not.
+	pins := lockFileIsStale
+		ifTrue: [ (RwDependencyResolver source: source) resolve: project dependencies previous: previous ]
+		ifFalse: [ previous ]
 
 ]
 
@@ -205,5 +206,16 @@ RwDependencyLoad >> source [
 	"The RwDependencySource the dependencies are resolved and checked out with"
 
 	^ source
+
+]
+
+{ #category : 'loading' }
+RwDependencyLoad >> writeLockFile [
+	"Write the pins to the lock file if they were resolved, not read from it. Send this once the project set has been read and checked, so that a refused load leaves the lock file as it was."
+
+	lockFileIsStale
+		ifFalse: [ ^ self ].
+	pins writeTo: self lockFile.
+	lockFileIsStale := false
 
 ]
