@@ -1,0 +1,141 @@
+"
+One entry of the #pins of rowan/resolved.ston: where a dependency was resolved to.
+
+A pin names the dependency by its identity (see RwProjectDependency) and its #url, with the #version (a semantic version, when picked by a requirement) and the #commit it was resolved at. A pin for a #localPath dependency has the #localPath and neither version nor commit.
+
+A pin for a project that only another dependency needs is transitive and is written with #transitive : true; a pin without it is for a dependency of the top-level project.
+"
+Class {
+	#name : 'RwDependencyPin',
+	#superclass : 'Object',
+	#instVars : [
+		'identity',
+		'url',
+		'localPath',
+		'version',
+		'commit',
+		'transitive'
+	],
+	#category : 'Rowan-Dependencies'
+}
+
+{ #category : 'instance creation' }
+RwDependencyPin class >> fromSpec: aDictionary [
+	"Answer the pin described by aDictionary (Symbol or String keys). Signal an Error if it is not a valid pin."
+
+	^ self new
+		setSpec: aDictionary;
+		yourself
+
+]
+
+{ #category : 'instance creation' }
+RwDependencyPin class >> new [
+
+	^ self basicNew initialize
+
+]
+
+{ #category : 'accessing' }
+RwDependencyPin >> asSpec [
+	"Answer the map as written to resolved.ston, with its keys in a fixed order"
+
+	| map |
+	map := GsTonelOrderedDictionary new.
+	map at: #identity put: identity.
+	url ifNotNil: [ map at: #url put: url ].
+	localPath ifNotNil: [ map at: #localPath put: localPath ].
+	version ifNotNil: [ map at: #version put: version ].
+	commit ifNotNil: [ map at: #commit put: commit ].
+	transitive
+		ifTrue: [ map at: #transitive put: true ].
+	^ map
+
+]
+
+{ #category : 'accessing' }
+RwDependencyPin >> commit [
+
+	^ commit
+
+]
+
+{ #category : 'accessing' }
+RwDependencyPin >> identity [
+
+	^ identity
+
+]
+
+{ #category : 'initialization' }
+RwDependencyPin >> initialize [
+
+	transitive := false
+
+]
+
+{ #category : 'testing' }
+RwDependencyPin >> isLocal [
+
+	^ localPath notNil
+
+]
+
+{ #category : 'testing' }
+RwDependencyPin >> isTransitive [
+
+	^ transitive
+
+]
+
+{ #category : 'accessing' }
+RwDependencyPin >> localPath [
+
+	^ localPath
+
+]
+
+{ #category : 'printing' }
+RwDependencyPin >> printOn: aStream [
+
+	aStream nextPutAll: 'RwDependencyPin('; nextPutAll: identity printString; nextPut: $)
+
+]
+
+{ #category : 'private' }
+RwDependencyPin >> setSpec: aDictionary [
+
+	| spec |
+	spec := Dictionary new.
+	aDictionary keysAndValuesDo: [ :key :value | spec at: key asSymbol put: value ].
+	identity := spec at: #identity ifAbsent: [ self error: 'A pin needs an #identity' ].
+	url := spec at: #url ifAbsent: [ nil ].
+	localPath := spec at: #localPath ifAbsent: [ nil ].
+	version := spec at: #version ifAbsent: [ nil ].
+	commit := spec at: #commit ifAbsent: [ nil ].
+	transitive := (spec at: #transitive ifAbsent: [ false ]) == true.
+	(identity isString and: [ identity notEmpty ])
+		ifFalse: [ self error: 'A pin needs an #identity' ].
+	(url isNil and: [ localPath isNil ])
+		ifTrue: [ self error: 'The pin for ' , identity printString , ' needs a #url or a #localPath' ].
+	(localPath notNil and: [ url notNil or: [ version notNil or: [ commit notNil ] ] ])
+		ifTrue: [ self error: 'The pin for ' , identity printString , ' is local, so has no #url, #version or #commit' ].
+	(localPath isNil and: [ commit isNil ])
+		ifTrue: [ self error: 'The pin for ' , identity printString , ' needs a #commit' ]
+
+]
+
+{ #category : 'accessing' }
+RwDependencyPin >> url [
+
+	^ url
+
+]
+
+{ #category : 'accessing' }
+RwDependencyPin >> version [
+	"A semantic version as a String, or nil for a pin made for a branch, a commit or a local path"
+
+	^ version
+
+]

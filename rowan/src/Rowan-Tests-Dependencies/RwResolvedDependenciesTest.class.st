@@ -1,0 +1,226 @@
+"
+Tests for RwResolvedDependencies and RwDependencyPin: the lock file rowan/resolved.ston, written sorted by identity, and the check that it still satisfies the dependencies of a project.
+"
+Class {
+	#name : 'RwResolvedDependenciesTest',
+	#superclass : 'TestCase',
+	#category : 'Rowan-Tests-Dependencies'
+}
+
+{ #category : 'private' }
+RwResolvedDependenciesTest >> dependencyFrom: pairs [
+	"pairs is an Array of key, value, key, value ..."
+
+	| spec |
+	spec := Dictionary new.
+	1 to: pairs size by: 2 do: [ :i | spec at: (pairs at: i) put: (pairs at: i + 1) ].
+	^ RwProjectDependency fromSpec: spec
+
+]
+
+{ #category : 'private' }
+RwResolvedDependenciesTest >> lockFileDirectory [
+
+	^ RwAbstractV2Test _testRowanProjectsSandbox / 'RwResolvedDependenciesTest'
+
+]
+
+{ #category : 'private' }
+RwResolvedDependenciesTest >> pinFrom: pairs [
+
+	| spec |
+	spec := Dictionary new.
+	1 to: pairs size by: 2 do: [ :i | spec at: (pairs at: i) put: (pairs at: i + 1) ].
+	^ RwDependencyPin fromSpec: spec
+
+]
+
+{ #category : 'private' }
+RwResolvedDependenciesTest >> resolvedWithMoneyAndHttpClient [
+
+	^ RwResolvedDependencies new
+		addPin: (self pinFrom: #(#identity 'Money' #url 'https://github.com/acme/Money.git' #version '1.5.0' #commit 'aaa111'));
+		addPin: (self pinFrom: #(#identity 'HttpClient' #localPath '../HttpClient'));
+		yourself
+
+]
+
+{ #category : 'tests' }
+RwResolvedDependenciesTest >> testDuplicateIdentityIsAnError [
+
+	| resolved file |
+	resolved := RwResolvedDependencies new.
+	resolved addPin: (self pinFrom: #(#identity 'Money' #url 'u/Money.git' #version '1.0.0' #commit 'a')).
+	self
+		should: [ resolved addPin: (self pinFrom: #(#identity 'money' #url 'u/money.git' #version '1.1.0' #commit 'b')) ]
+		raise: Error.
+	file := self lockFileDirectory / 'duplicate.ston'.
+	self lockFileDirectory ensureDeleteAll.
+	[ 
+	self lockFileDirectory ensureCreateDirectory.
+	file
+		writeStreamDo: [ :stream | 
+			stream
+				truncate;
+				nextPutAll:
+						'RwResolvedDependencies { #pins : [ { #identity : ''Money'', #url : ''u/Money.git'', #version : ''1.0.0'', #commit : ''a'' }, { #identity : ''MONEY'', #url : ''u/Money.git'', #version : ''1.0.0'', #commit : ''a'' } ] }' ].
+	self should: [ RwResolvedDependencies readFrom: file ] raise: Error ]
+		ensure: [ self lockFileDirectory ensureDeleteAll ]
+
+]
+
+{ #category : 'tests' }
+RwResolvedDependenciesTest >> testLocalPinRoundTrip [
+
+	| file copy contents |
+	file := self lockFileDirectory / 'resolved.ston'.
+	self lockFileDirectory ensureDeleteAll.
+	[ 
+	self lockFileDirectory ensureCreateDirectory.
+	self resolvedWithMoneyAndHttpClient writeTo: file.
+	contents := file readStreamDo: [ :stream | stream contents ].
+	copy := RwResolvedDependencies readFrom: file ]
+		ensure: [ self lockFileDirectory ensureDeleteAll ].
+	self assert: (contents indexOfSubCollection: 'localPath') > 0.
+	self assert: (copy pinFor: 'HttpClient') isLocal.
+	self assert: (copy pinFor: 'HttpClient') version isNil.
+	self assert: (copy pinFor: 'HttpClient') commit isNil.
+	self deny: (copy pinFor: 'Money') isLocal
+
+]
+
+{ #category : 'tests' }
+RwResolvedDependenciesTest >> testMissingFileReadsAsEmpty [
+
+	| resolved |
+	resolved := RwResolvedDependencies readFrom: self lockFileDirectory / 'noSuchFile.ston'.
+	self assert: resolved pins isEmpty.
+	self assert: (resolved pinFor: 'Money') isNil
+
+]
+
+{ #category : 'tests' }
+RwResolvedDependenciesTest >> testPinAccessors [
+
+	| pin local |
+	pin := self pinFrom: #(#identity 'Money' #url 'u/Money.git' #version '1.5.0' #commit 'aaa111').
+	self assert: pin identity equals: 'Money'.
+	self assert: pin url equals: 'u/Money.git'.
+	self assert: pin version equals: '1.5.0'.
+	self assert: pin commit equals: 'aaa111'.
+	self assert: pin localPath isNil.
+	self deny: pin isLocal.
+	local := self pinFrom: #(#identity 'HttpClient' #localPath '../HttpClient').
+	self assert: local localPath equals: '../HttpClient'.
+	self assert: local version isNil.
+	self assert: local commit isNil.
+	self assert: local isLocal
+
+]
+
+{ #category : 'tests' }
+RwResolvedDependenciesTest >> testPinForIgnoresCase [
+
+	| resolved |
+	resolved := self resolvedWithMoneyAndHttpClient.
+	self assert: (resolved pinFor: 'MONEY') identity equals: 'Money'.
+	self assert: (resolved pinFor: 'httpclient') identity equals: 'HttpClient'.
+	self assert: (resolved pinFor: 'Other') isNil
+
+]
+
+{ #category : 'tests' }
+RwResolvedDependenciesTest >> testReadUnsortedFile [
+
+	| resolved file |
+	file := self lockFileDirectory / 'unsorted.ston'.
+	self lockFileDirectory ensureDeleteAll.
+	[ 
+	self lockFileDirectory ensureCreateDirectory.
+	file
+		writeStreamDo: [ :stream | 
+			stream
+				truncate;
+				nextPutAll:
+						'RwResolvedDependencies {
+	#pins : [
+		{ #identity : ''Zeta'', #url : ''https://github.com/acme/Zeta.git'', #version : ''3.0.0'', #commit : ''zzz'' },
+		{ #identity : ''Local'', #localPath : ''../Local'' },
+		{ #identity : ''alpha'', #url : ''https://github.com/acme/alpha.git'', #version : ''1.0.0'', #commit : ''aaa'' }
+	]
+}' ].
+	resolved := RwResolvedDependencies readFrom: file ]
+		ensure: [ self lockFileDirectory ensureDeleteAll ].
+	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('alpha' 'Local' 'Zeta').
+	self assert: (resolved pinFor: 'Zeta') version equals: '3.0.0'.
+	self assert: (resolved pinFor: 'Zeta') commit equals: 'zzz'.
+	self assert: (resolved pinFor: 'Local') isLocal.
+	self assert: (resolved pinFor: 'Local') localPath equals: '../Local'
+
+]
+
+{ #category : 'tests' }
+RwResolvedDependenciesTest >> testRoundTripIsSorted [
+
+	| resolved file first second copy |
+	resolved := RwResolvedDependencies new
+		addPin: (self pinFrom: #(#identity 'Money' #url 'https://github.com/acme/Money.git' #version '1.5.0' #commit 'aaa111'));
+		addPin: (self pinFrom: #(#identity 'Aardvark' #url 'https://github.com/acme/Aardvark.git' #version '0.2.0' #commit 'bbb222'));
+		yourself.
+	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('Aardvark' 'Money').
+	file := self lockFileDirectory / 'resolved.ston'.
+	self lockFileDirectory ensureDeleteAll.
+	[ 
+	self lockFileDirectory ensureCreateDirectory.
+	resolved writeTo: file.
+	first := file readStreamDo: [ :stream | stream contents ].
+	copy := RwResolvedDependencies readFrom: file.
+	copy writeTo: file.
+	second := file readStreamDo: [ :stream | stream contents ] ]
+		ensure: [ self lockFileDirectory ensureDeleteAll ].
+	self assert: first equals: second.
+	self assert: (first indexOfSubCollection: 'RwResolvedDependencies') > 0.
+	self assert: (first indexOfSubCollection: 'Aardvark') < (first indexOfSubCollection: 'Money').
+	self assert: (first indexOfSubCollection: 'localPath') equals: 0.
+	self assert: (copy pins collect: [ :each | each identity ]) asArray equals: #('Aardvark' 'Money').
+	self assert: (copy pinFor: 'Money') commit equals: 'aaa111'.
+	self assert: (copy pinFor: 'Money') version equals: '1.5.0'
+
+]
+
+{ #category : 'tests' }
+RwResolvedDependenciesTest >> testSatisfiedBy [
+
+	| resolved money local |
+	resolved := self resolvedWithMoneyAndHttpClient.
+	money := self dependencyFrom: #(#url 'https://github.com/acme/Money.git' #from '1.2.0').
+	local := self dependencyFrom: #(#localPath '../HttpClient').
+	self assert: (resolved isSatisfiedBy: {money. local}).
+	"a dependency was added"
+	self deny: (resolved isSatisfiedBy: {money. local. (self dependencyFrom: #(#url 'u/Other.git' #from '1.0.0'))}).
+	"the requirement no longer allows the pinned version"
+	self deny: (resolved isSatisfiedBy: {(self dependencyFrom: #(#url 'https://github.com/acme/Money.git' #from '2.0.0')). local}).
+	"a top-level dependency was removed"
+	self deny: (resolved isSatisfiedBy: {money}).
+	self deny: (resolved isSatisfiedBy: #())
+
+]
+
+{ #category : 'tests' }
+RwResolvedDependenciesTest >> testSatisfiedByBranchCommitAndTransitivePins [
+
+	| resolved branch commit |
+	resolved := RwResolvedDependencies new
+		addPin: (self pinFrom: #(#identity 'Branchy' #url 'u/Branchy.git' #commit 'ccc333'));
+		addPin: (self pinFrom: #(#identity 'Pinned' #url 'u/Pinned.git' #commit 'ddd444'));
+		addPin: (self pinFrom: #(#identity 'Deep' #url 'u/Deep.git' #version '1.0.0' #commit 'eee555' #transitive true));
+		yourself.
+	branch := self dependencyFrom: #(#url 'u/Branchy.git' #branch 'main').
+	commit := self dependencyFrom: #(#url 'u/Pinned.git' #commit 'ddd444').
+	self assert: (resolved isSatisfiedBy: {branch. commit}).
+	self deny: (resolved isSatisfiedBy: {branch. (self dependencyFrom: #(#url 'u/Pinned.git' #commit 'fff666'))}).
+	self deny: (resolved isSatisfiedBy: {commit. (self dependencyFrom: #(#url 'u/Branchy.git' #from '1.0.0'))}).
+	"a pin for a version-less Deep is transitive, so nothing top-level needs it"
+	self assert: (resolved pinFor: 'Deep') isTransitive
+
+]
