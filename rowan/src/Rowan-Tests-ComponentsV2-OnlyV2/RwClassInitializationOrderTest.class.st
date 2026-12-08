@@ -177,7 +177,59 @@ RwClassInitializationOrderTest >> testDeclaredCycleIsAnError [
 		assert: messageText notNil;
 		assert: (messageText includesString: 'RwIoA');
 		assert: (messageText includesString: 'RwIoB');
-		assert: self _log equals: #() ]
+		assert: self _log equals: #().
+	"the cycle is found before the image is changed"
+	self
+		assert: (Rowan globalNamed: 'RwIoA') isNil;
+		assert: (Rowan globalNamed: 'RwIoB') isNil;
+		assert: (Rowan image loadedProjectNamed: projectName ifAbsent: [  ]) isNil ]
+		ensure: [ self _unloadProjectNamed: projectName ]
+]
+
+{ #category : 'tests' }
+RwClassInitializationOrderTest >> testDeclaredCycleThroughExtensionIsAnError [
+	"RwIoB's initializer is an extension; the cycle is found from RwIoB's definition in the load, before the image is changed"
+
+	| projectName extensionPackageName resolvedProject classDefinition extension messageText |
+	projectName := 'RwIoDeclaredExtensionCycle'.
+	extensionPackageName := projectName , '-Extensions'.
+	resolvedProject := self
+		_projectNamed: projectName
+		classes: {{'RwIoC'. 'Object'. #('RwIoB'). ''. #()}}.
+	classDefinition := RwClassDefinition
+		newForClassNamed: 'RwIoB'
+		super: 'Object'
+		instvars: #()
+		classinstvars: #()
+		classvars: #()
+		category: projectName , '-Core'
+		comment: ''
+		pools: #()
+		type: 'normal'.
+	classDefinition initializeAfter: #('RwIoC').
+	(resolvedProject packageNamed: projectName , '-Core') addClassDefinition: classDefinition.
+	resolvedProject addPackagesNamed: {extensionPackageName} toComponentNamed: 'Core'.
+	extension := RwClassExtensionDefinition newForClassNamed: 'RwIoB'.
+	extension
+		addClassMethodDefinition:
+			(RwMethodDefinition
+				newForSource: (self _initializeSourceFor: 'RwIoB' doing: '')
+				protocol: 'initialization').
+	(resolvedProject packageNamed: extensionPackageName) addClassExtensionDefinition: extension.
+	[ 
+	messageText := [ 
+	resolvedProject
+		resolveProject;
+		load.
+	nil ]
+		on: Error
+		do: [ :ex | ex return: ex messageText ].
+	self
+		assert: messageText notNil;
+		assert: (messageText includesString: 'RwIoB');
+		assert: (messageText includesString: 'RwIoC');
+		assert: (Rowan globalNamed: 'RwIoB') isNil;
+		assert: (Rowan globalNamed: 'RwIoC') isNil ]
 		ensure: [ self _unloadProjectNamed: projectName ]
 ]
 

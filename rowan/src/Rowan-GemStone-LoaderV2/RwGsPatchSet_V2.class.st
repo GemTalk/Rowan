@@ -133,22 +133,26 @@ RwGsPatchSet_V2 class >> _cyclesIn: predecessors [
 ]
 
 { #category : 'private - method initialization order' }
-RwGsPatchSet_V2 class >> _declaredInitializeAfterOf: aMethodPatch [
+RwGsPatchSet_V2 class >> _declaredInitializeAfterOf: aMethodPatch classDefinitions: classDefinitions [
 	"Answer the names of the classes whose initializers aMethodPatch's class declares must run first.
 		The declaration belongs to the class, so when the initializer is an extension the names come from
-		the loaded class, which the apply has already brought up to date with this load."
+		the class's definition in this load (classDefinitions, by class name), or, when the load does not
+		change the class, from the loaded class."
 
-	| definition |
+	| definition aClass |
 	definition := aMethodPatch classDefinition.
 	(definition notNil and: [ definition isClassExtension not ])
 		ifTrue: [ ^ definition initializeAfter ].
-	^ (Rowan image loadedClassForClass: aMethodPatch behavior thisClass ifAbsent: [  ])
+	aClass := aMethodPatch behavior thisClass.
+	(classDefinitions at: aClass name asString ifAbsent: [  ])
+		ifNotNil: [ :classDefinition | ^ classDefinition initializeAfter ].
+	^ (Rowan image loadedClassForClass: aClass ifAbsent: [  ])
 		ifNil: [ #() ]
 		ifNotNil: [ :loadedClass | loadedClass asDefinition initializeAfter ]
 ]
 
 { #category : 'private - method initialization order' }
-RwGsPatchSet_V2 class >> _firmPredecessorsOf: patches [
+RwGsPatchSet_V2 class >> _firmPredecessorsOf: patches classDefinitions: classDefinitions [
 	"Answer, for each of patches, the indices of the patches whose initializers must run before its own
 		because their class is one of its class's superclasses or is named in its class's initializeAfter."
 
@@ -170,7 +174,7 @@ RwGsPatchSet_V2 class >> _firmPredecessorsOf: patches [
 					(indexOfClass at: superclass ifAbsent: [  ])
 						ifNotNil: [ :index | predecessors add: index ].
 					superclass := superclass superclass ].
-			(self _declaredInitializeAfterOf: (patches at: i))
+			(self _declaredInitializeAfterOf: (patches at: i) classDefinitions: classDefinitions)
 				do: [ :className | predecessors addAll: (indicesOfName at: className ifAbsent: [ #() ]) ].
 			predecessors remove: i ifAbsent: [  ].
 			predecessors ]
@@ -254,6 +258,18 @@ RwGsPatchSet_V2 class >> _orderBySuperclass: aClass from: toBeOrdered into: orde
 ]
 
 { #category : 'private - method initialization order' }
+RwGsPatchSet_V2 class >> _signalDeclaredCyclesIn: firm of: patches [
+	"Signal an Error naming the classes of a cycle of superclasses and initializeAfter among patches."
+
+	(self _cyclesIn: firm)
+		do: [ :cycle | 
+			self
+				error:
+					'The class initializers of ' , (self _namesOf: cycle in: patches)
+						, ' are each declared (initializeAfter) to run after another of them' ]
+]
+
+{ #category : 'private - method initialization order' }
 RwGsPatchSet_V2 class >> _topologicalOrderOf: predecessors [
 	"Answer the node indices of an acyclic graph, each after all of its predecessors; of the nodes ready
 		at each step, the lowest index comes first."
@@ -276,6 +292,19 @@ RwGsPatchSet_V2 class >> _topologicalOrderOf: predecessors [
 					(remaining at: k) = 0
 						ifTrue: [ ready add: k ] ] ].
 	^ order asArray
+]
+
+{ #category : 'private - method initialization order' }
+RwGsPatchSet_V2 class >> checkInitializationOrderOf: methodPatches classDefinitions: classDefinitions [
+	"Signal an Error naming the classes when the class-side initializers among methodPatches are declared,
+		by superclass and initializeAfter, to run in a cycle (see methodPatchesInInitializationOrder:classDefinitions:).
+		Needs no method to be installed, so a load checks this before it changes the image."
+
+	| patches |
+	patches := self _methodPatchesAlphabetically: methodPatches.
+	self
+		_signalDeclaredCyclesIn: (self _firmPredecessorsOf: patches classDefinitions: classDefinitions)
+		of: patches
 ]
 
 { #category : 'private - method initialization order' }
@@ -324,25 +353,21 @@ RwGsPatchSet_V2 class >> lookupSymbolDictName: symDictName in: symbolList ifAbse
 ]
 
 { #category : 'private - method initialization order' }
-RwGsPatchSet_V2 class >> methodPatchesInInitializationOrder: methodPatches [
+RwGsPatchSet_V2 class >> methodPatchesInInitializationOrder: methodPatches classDefinitions: classDefinitions [
 	"Answer methodPatches in the order their class-side initializers are to run. A class's initializer
 		runs after those of its superclasses, of the classes named in its initializeAfter, and of the
 		classes its initializer refers to (see _classesReferredToByInitializer:); only classes whose
-		initializers are among methodPatches count. Superclass order alone is not sufficient: an
-		initializer may use another class that must be initialized first. Of the classes ready to run,
-		the alphabetically-first runs next. References among the classes of a cycle are ignored, and the
-		cycle traced; a cycle of superclasses and initializeAfter alone is an error, signalled before any
-		initializer runs."
+		initializers are among methodPatches count. classDefinitions holds, by name, the definitions of
+		the classes this load changes (see _declaredInitializeAfterOf:classDefinitions:). Superclass order
+		alone is not sufficient: an initializer may use another class that must be initialized first. Of
+		the classes ready to run, the alphabetically-first runs next. References among the classes of a
+		cycle are ignored, and the cycle traced; a cycle of superclasses and initializeAfter alone is an
+		error, which a load signals before it changes the image (see checkInitializationOrderOf:classDefinitions:)."
 
 	| patches firm inferred all |
 	patches := self _methodPatchesAlphabetically: methodPatches.
-	firm := self _firmPredecessorsOf: patches.
-	(self _cyclesIn: firm)
-		do: [ :cycle | 
-			self
-				error:
-					'The class initializers of ' , (self _namesOf: cycle in: patches)
-						, ' are each declared (initializeAfter) to run after another of them' ].
+	firm := self _firmPredecessorsOf: patches classDefinitions: classDefinitions.
+	self _signalDeclaredCyclesIn: firm of: patches.
 	inferred := self _inferredPredecessorsOf: patches.
 	all := (1 to: patches size)
 		collect: [ :i | (firm at: i) copy addAll: (inferred at: i); yourself ].
@@ -380,6 +405,14 @@ res := { } .
 ^ res
 ]
 
+{ #category : 'private - applying' }
+RwGsPatchSet_V2 >> _addedAndRecompiledMethodPatches [
+	^ addedMethods copy
+		addAll: extendedMethods;
+		addAll: methodsNeedingRecompile;
+		yourself
+]
+
 { #category : 'private - patch class accessors' }
 RwGsPatchSet_V2 >> _classAdditionPatchClass [
 
@@ -390,6 +423,27 @@ RwGsPatchSet_V2 >> _classAdditionPatchClass [
 RwGsPatchSet_V2 >> _classConstraintPatchClass [
 
 	^ RwGsClassConstraintsSymDictPatchV2
+]
+
+{ #category : 'private - applying' }
+RwGsPatchSet_V2 >> _classDefinitionsByName [
+	"the definitions, by class name, of the classes this load adds or changes"
+
+	| classDefinitions |
+	classDefinitions := Dictionary new.
+	{addedClasses.
+	addedUnmanagedClasses.
+	classesWithNewVersions.
+	classesWithPropertyChanges.
+	classesWithClassVariableChanges.
+	classesWithConstraintChanges.
+	classesWithSymbolDictionaryChanges}
+		do: [ :classPatches | 
+			classPatches
+				do: [ :classPatch | 
+					classPatch classDefinition
+						ifNotNil: [ :classDefinition | classDefinitions at: classDefinition name asString put: classDefinition ] ] ].
+	^ classDefinitions
 ]
 
 { #category : 'private - patch class accessors' }
@@ -497,6 +551,13 @@ RwGsPatchSet_V2 >> _existingClassNamed: className forSymbolDictionaryNamed: symD
 		ifNotNil: [ :loadedClass | loadedClass loadedProject name = aProjectDefinition name ])
 		ifTrue: [ other ]
 		ifFalse: [ nil ]
+]
+
+{ #category : 'private - applying' }
+RwGsPatchSet_V2 >> _initializerPatches [
+	"the patches of the class-side initializers this load may run, once their methods are installed"
+
+	^ self _addedAndRecompiledMethodPatches select: [ :each | each isAnInitializer ]
 ]
 
 { #category : 'private - patch class accessors' }
@@ -1528,6 +1589,7 @@ RwGsPatchSet_V2 >> apply [
 		compileMethods.
 	self reportAnyErrors
 		ifTrue: [ ^ self ].	"No errors -- go ahead and install what's been compiled."
+	self checkInitializationOrder.	"before the image is changed"
 	self
 		addAndUpdateLoadedProjects;
 		addAndUpdateLoadedPackages;
@@ -1576,6 +1638,22 @@ RwGsPatchSet_V2 >> applyForNewClassVersions: anInstanceMigrator [
 					deleteNewVersionMethods add: patch.
 					deletedMethods remove: patch ] ].
 	self apply
+]
+
+{ #category : 'private - applying' }
+RwGsPatchSet_V2 >> checkInitializationOrder [
+	"Signal an Error naming the classes when the class-side initializers of this load are declared, by
+		superclass and initializeAfter, to run in a cycle. The apply checks this before it changes the image."
+
+	| methodPatches |
+	"a patch learns its selector when it is installed, so take it from the method definition"
+	methodPatches := self _addedAndRecompiledMethodPatches
+		select: [ :each | each isMeta and: [ each methodDefinition selector == #'initialize' ] ].
+	methodPatches isEmpty
+		ifTrue: [ ^ self ].
+	self class
+		checkInitializationOrderOf: methodPatches
+		classDefinitions: self _classDefinitionsByName
 ]
 
 { #category : 'accessing' }
@@ -2105,13 +2183,13 @@ RwGsPatchSet_V2 >> runInitializers [
 
 	| methodPatches orderedMethodPatches blackList |
 	blackList := Rowan automaticClassInitializationBlackList.
-	methodPatches := (addedMethods copy
-		addAll: extendedMethods;
-		addAll: methodsNeedingRecompile;
-		yourself) select: [:each | each isAnInitializer ].
+	methodPatches := self _initializerPatches.
 	methodPatches isEmpty ifTrue: [ ^ self ].
-	orderedMethodPatches :=  (self class respondsTo: #methodPatchesInInitializationOrder:)
-		ifTrue: [ self class methodPatchesInInitializationOrder: methodPatches ]
+	orderedMethodPatches :=  (self class respondsTo: #methodPatchesInInitializationOrder:classDefinitions:)
+		ifTrue: [ 
+			self class
+				methodPatchesInInitializationOrder: methodPatches
+				classDefinitions: self _classDefinitionsByName ]
 		ifFalse: [ methodPatches ].
 	orderedMethodPatches do: [ :methodPatch | 
 		(blackList includes: methodPatch projectDefinition name)
