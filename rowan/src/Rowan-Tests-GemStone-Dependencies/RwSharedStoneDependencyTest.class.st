@@ -1,5 +1,5 @@
 "
-Tests for several top-level projects (applications) sharing one stone, with the fixtures of RwDependencyLoadTest: a second application, DepTestApp2, is written beside DepTestApp. Each loaded dependency records the applications that require it. A stone holds one version of each dependency: one already loaded at a version that satisfies a new load is used as it is, and a load that needs another version of a dependency some other loaded application uses is refused before the image changes. A project the GemStone product ships (Rowan, here) is checked against its loaded version, never fetched or replaced.
+Tests for several top-level projects (applications) sharing one stone, with the fixtures of RwDependencyLoadTest: a second application, DepTestApp2, is written beside DepTestApp. A stone holds one version of each dependency: one already loaded at a version that satisfies a new load is used as it is, and a load that needs another version of a dependency some other loaded application uses is refused before the image changes. A project the GemStone product ships (Rowan, here) is checked against its loaded version, never fetched or replaced. A dependency an application no longer declares stays loaded, and is reported as no longer required by it.
 "
 Class {
 	#name : 'RwSharedStoneDependencyTest',
@@ -54,6 +54,24 @@ RwSharedStoneDependencyTest >> projectNames [
 ]
 
 { #category : 'private' }
+RwSharedStoneDependencyTest >> reportsDuring: aBlock [
+	"Answer the descriptions of the dependencies reported, while evaluating aBlock, as no longer required"
+
+	| reports |
+	reports := OrderedCollection new.
+	aBlock
+		on: Notification
+		do: [ :notification |
+			((notification messageText ifNil: [ '' ]) includesString: 'no longer required')
+				ifTrue: [
+					reports add: notification messageText.
+					notification resume: nil ]
+				ifFalse: [ notification pass ] ].
+	^ reports
+
+]
+
+{ #category : 'private' }
 RwSharedStoneDependencyTest >> requiredByOf: projectName [
 
 	^ (Rowan image loadedProjectNamed: projectName) requiredBy
@@ -96,6 +114,51 @@ RwSharedStoneDependencyTest >> testProductProjectChecked [
 	self assert: (self classNamed: 'DepTestApp') notNil.
 	self assert: ((RwResolvedDependencies readFrom: self lockFile) pinFor: 'Rowan') isNil.
 	self deny: (sandbox / 'cache') exists
+
+]
+
+{ #category : 'tests' }
+RwSharedStoneDependencyTest >> testRemovedDependencyStaysAndIsReported [
+
+	| reports |
+	self
+		writeApp: 'DepTestApp'
+		dependencies:
+			'{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }, { #url : ''' , (self remote: 'mcp_server')
+				, ''', #exact : ''1.0.0'' }'
+		uses: #('lib' 'mcp_server').
+	self load: 'DepTestApp'.
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
+		uses: #('lib').
+	reports := self reportsDuring: [ self load: 'DepTestApp' ].
+	self assert: (self classNamed: 'DepTestMcp') notNil.
+	self assert: reports size equals: 1.
+	self assert: (reports first includesString: '''Mcp''').
+	self assert: (reports first includesString: '''DepTestApp''').
+	self deny: ((self requiredByOf: 'Mcp') includes: 'DepTestApp').
+	self assert: ((self requiredByOf: 'Lib') includes: 'DepTestApp')
+
+]
+
+{ #category : 'tests' }
+RwSharedStoneDependencyTest >> testRemovedLastDependencyStaysAndIsReported [
+	"An application that declares no #dependencies any more still drops out of what its former dependencies are required by"
+
+	| reports |
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'mcp_server') , ''', #exact : ''1.0.0'' }'
+		uses: #('mcp_server').
+	self load: 'DepTestApp'.
+	self writeApp: 'DepTestApp' dependencies: nil uses: #().
+	reports := self reportsDuring: [ self load: 'DepTestApp' ].
+	self assert: (self classNamed: 'DepTestMcp') notNil.
+	self assert: reports size equals: 1.
+	self assert: (reports first includesString: '''Mcp''').
+	self assert: (reports first includesString: '''DepTestApp''').
+	self assert: (self requiredByOf: 'Mcp') isEmpty
 
 ]
 

@@ -58,9 +58,31 @@ RwDependencyLoad class >> forProject: aResolvedProject source: anRwDependencySou
 
 { #category : 'loading' }
 RwDependencyLoad class >> recordLoadOf: aProjectSetDefinition [
-	"aProjectSetDefinition has changed the image: record what the dependency loads attached to it loaded"
+	"aProjectSetDefinition has changed the image: record what the dependency loads attached to it loaded. A project in it that declares no #dependencies requires nothing any more: report the loaded projects it required before."
 
-	(aProjectSetDefinition _attributes at: #'dependencyLoads' ifAbsent: [ #() ]) do: [ :each | each recordLoad ]
+	| loads topLevelNames withoutDependencies loadedProjects |
+	loads := aProjectSetDefinition _attributes at: #'dependencyLoads' ifAbsent: [ #() ].
+	loads do: [ :each | each recordLoad ].
+	topLevelNames := (loads collect: [ :each | each project projectName ]) asSet.
+	withoutDependencies := aProjectSetDefinition definitions values
+		select: [ :each | each dependencies isEmpty and: [ (topLevelNames includes: each projectName) not ] ].
+	withoutDependencies isEmpty
+		ifTrue: [ ^ self ].
+	loadedProjects := Rowan image loadedProjects.
+	withoutDependencies
+		do: [ :each | self reportNoLongerRequiredBy: each projectName except: #() in: loadedProjects ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad class >> reportNoLongerRequiredBy: aProjectName except: projectNames in: loadedProjects [
+	"The top-level project aProjectName has just loaded, and requires none of loadedProjects but those named projectNames: the others it required before no longer list it in their requiredBy, stay loaded, and are reported"
+
+	((loadedProjects select: [ :each | (each requirementOf: aProjectName) notNil and: [ (projectNames includes: each name) not ] ])
+		asSortedCollection: [ :a :b | a name <= b name ])
+		do: [ :loadedProject | 
+			loadedProject removeRequiredBy: aProjectName.
+			RwDependencyNoLongerRequiredNotification signalFor: loadedProject name requiredBy: aProjectName ]
 
 ]
 
@@ -253,16 +275,17 @@ RwDependencyLoad >> includesDependencyNamed: aProjectName [
 RwDependencyLoad >> loadedDependencies [
 	"The loaded projects that were loaded as dependencies, by identity (lowercase), as they were before this load"
 
-	^ loadedDependencies ifNil: [ loadedDependencies := self loadedDependenciesByIdentity ]
+	^ loadedDependencies ifNil: [ loadedDependencies := self loadedDependenciesIn: Rowan image loadedProjects ]
 
 ]
 
 { #category : 'private' }
-RwDependencyLoad >> loadedDependenciesByIdentity [
+RwDependencyLoad >> loadedDependenciesIn: loadedProjects [
+	"Those of loadedProjects that were loaded as dependencies, by identity (lowercase)"
 
 	| result |
 	result := Dictionary new.
-	Rowan image loadedProjects
+	loadedProjects
 		do: [ :loadedProject | 
 			loadedProject dependencyPinSpec
 				ifNotNil: [ :pinSpec | result at: (RwDependencyPin fromSpec: pinSpec) identity asLowercase put: loadedProject ] ].
@@ -373,20 +396,31 @@ RwDependencyLoad >> pins [
 
 ]
 
+{ #category : 'accessing' }
+RwDependencyLoad >> project [
+	"The top-level project being loaded"
+
+	^ project
+
+]
+
 { #category : 'loading' }
 RwDependencyLoad >> recordLoad [
-	"The project set read for this load has changed the image: record in the loaded project of each dependency that the top-level project requires it, and the pin it was loaded at"
+	"The project set read for this load has changed the image: record in the loaded project of each dependency that the top-level project requires it, and the pin it was loaded at. A loaded project the top-level project required before, but no longer does, stays loaded and is reported (RwDependencyNoLongerRequiredNotification)."
 
-	| projectName loaded |
+	| projectName loadedProjects loaded required |
 	projectName := project projectName.
+	loadedProjects := Rowan image loadedProjects.
+	required := Set new.
 	handled
 		do: [ :entry | 
 			(Rowan image loadedProjectNamed: (entry at: 1) ifAbsent: [ nil ])
 				ifNotNil: [ :loadedProject | 
 					(entry at: 2) ifNotNil: [ :pinSpec | loadedProject dependencyPinSpec: pinSpec ].
-					loadedProject requiredBy: projectName requirement: (entry at: 3) ] ].
+					loadedProject requiredBy: projectName requirement: (entry at: 3).
+					required add: loadedProject name ] ].
 	"the pins this load did not reach, under a dependency used as it is, are required still"
-	loaded := self loadedDependenciesByIdentity.
+	loaded := self loadedDependenciesIn: loadedProjects.
 	pins pins
 		do: [ :pin | 
 			(handled includesKey: pin identity asLowercase)
@@ -397,7 +431,9 @@ RwDependencyLoad >> recordLoad [
 								requiredBy: projectName
 								requirement:
 									((loadedProject requirementOf: projectName)
-										ifNil: [ 'pinned by the lock file of ' , projectName printString ]) ] ] ]
+										ifNil: [ 'pinned by the lock file of ' , projectName printString ]).
+							required add: loadedProject name ] ] ].
+	self class reportNoLongerRequiredBy: projectName except: required in: loadedProjects
 
 ]
 
