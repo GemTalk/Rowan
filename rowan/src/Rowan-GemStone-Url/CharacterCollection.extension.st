@@ -44,7 +44,7 @@ CharacterCollection >> unescapePercents [
 							pos _ pos + 2.
 							asciiVal > 255
 								ifTrue: [ ^ self ].	"not really an escaped string"
-							ans nextPut: (Character value: asciiVal) ]
+							ans nextPut: (Character withValue: asciiVal) ]
 						ifFalse: [ ans nextPut: c ] ].
 			oldPos _ pos + 1 ].
 	ans nextPutAll: (self copyFrom: oldPos to: self size).

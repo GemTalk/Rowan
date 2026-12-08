@@ -146,3 +146,18 @@ RwUrlTest >> testFileUrlRelativePathKeepsPlus [
 		relativeTo: 'file:/home/user/products/' asRwUrl.
 	self assert: url pathString equals: '/home/user/products/a+b/c d/spec.ston'
 ]
+
+{ #category : 'tests' }
+RwUrlTest >> testHttpUrlDecodesEscapedUserinfo [
+
+	| url |
+	url := 'https://us%40er:p%3Aw@example.com/x' asRwUrl.
+	self assert: url username equals: 'us@er'.
+	self assert: url password equals: 'p:w'
+]
+
+{ #category : 'tests' }
+RwUrlTest >> testUnescapePercentsDecodesFormData [
+
+	self assert: 'a%20b+c%2Bd%2b' unescapePercents equals: 'a b c+d+'
+]
