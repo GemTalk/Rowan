@@ -189,6 +189,24 @@ RwGitDependencySourceTest >> testLocalPathIsRelativeToProjectRoot [
 ]
 
 { #category : 'tests' }
+RwGitDependencySourceTest >> testOptionLikeUrlAndRefAreRefused [
+	"Neither reaches git as an option: the url is refused when the dependency is read, the ref when it is asked for"
+
+	| marker |
+	marker := sandbox / 'pwned'.
+	self
+		should: [ 
+			source versionsFor: (self dependencyFrom: { #url. '--upload-pack=touch ' , marker pathString. #from. '1.0.0' }) ]
+		raise: Error.
+	self deny: marker exists.
+	self deny: (sandbox / 'home' / '.rowan-dependencies') exists.
+	self should: [ source commitFor: self money ref: '-x' ] raise: Error.
+	self should: [ source checkoutFor: self money commit: '--help' ] raise: Error.
+	self should: [ source projectDependenciesFor: self money commit: '-x' ] raise: Error
+
+]
+
+{ #category : 'tests' }
 RwGitDependencySourceTest >> testProjectDependenciesAtTag [
 
 	| at100 at110 atLatest |

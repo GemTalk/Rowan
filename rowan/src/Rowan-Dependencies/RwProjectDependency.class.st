@@ -119,6 +119,12 @@ RwProjectDependency >> setSpec: aDictionary [
 		ifTrue: [ self error: 'A dependency may give #url or #localPath, not both' ].
 	(self url isNil and: [ self localPath isNil ])
 		ifTrue: [ self error: 'A dependency needs a #url or a #localPath' ].
+	#(#url #localPath #branch #commit)
+		do: [ :key | 
+			| value |
+			value := spec at: key ifAbsent: [ nil ].
+			((value isKindOf: String) and: [ value notEmpty and: [ value first = $- ] ])
+				ifTrue: [ self error: 'A dependency''s #' , key , ' may not start with $- (git would read it as an option): ' , value printString ] ].
 	requirement := RwVersionRequirement fromDependencySpec: spec.
 	kinds := OrderedCollection new.
 	requirement notNil

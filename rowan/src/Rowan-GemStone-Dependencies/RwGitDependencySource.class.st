@@ -56,7 +56,7 @@ RwGitDependencySource >> checkoutFor: aDependency commit: aCommitString [
 			checkout ensureDeleteAll ].
 	checkout parent ensureCreateDirectory.
 	self git: 'worktree prune' repository: repository.
-	self git: 'worktree add --detach ' , (self quoted: checkout pathString) , ' ' , commit repository: repository.
+	self git: 'worktree add --detach -- ' , (self quoted: checkout pathString) , ' ' , commit repository: repository.
 	^ checkout
 
 ]
@@ -67,6 +67,8 @@ RwGitDependencySource >> commitFor: aDependency ref: aBranchOrCommitString [
 
 	| repository commit |
 	aDependency url ifNil: [ ^ nil ].
+	(aBranchOrCommitString isEmpty or: [ aBranchOrCommitString first = $- ])
+		ifTrue: [ ^ self error: aBranchOrCommitString printString , ' is not a ref of ' , aDependency identity printString ].
 	repository := self repositoryFor: aDependency.
 	commit := [ self git: 'rev-parse --verify --quiet ' , (self quoted: aBranchOrCommitString , '^{commit}') repository: repository ]
 		on: Error
@@ -174,13 +176,13 @@ RwGitDependencySource >> repositoryFor: aDependency [
 			repository parent ensureCreateDirectory.
 			Rowan gitTools
 				performOnServer:
-					'set -e; git clone --quiet --bare ' , (self quoted: aDependency url) , ' ' , (self quoted: repository pathString).
+					'set -e; git clone --quiet --bare -- ' , (self quoted: aDependency url) , ' ' , (self quoted: repository pathString).
 			fetched add: aDependency identity asLowercase ].
 	(fetched includes: aDependency identity asLowercase)
 		ifFalse: [
 			self
 				git:
-					'fetch --quiet --prune --tags --force ' , (self quoted: aDependency url) , ' ' , (self quoted: '+refs/heads/*:refs/heads/*')
+					'fetch --quiet --prune --tags --force -- ' , (self quoted: aDependency url) , ' ' , (self quoted: '+refs/heads/*:refs/heads/*')
 				repository: repository.
 			fetched add: aDependency identity asLowercase ].
 	^ repository

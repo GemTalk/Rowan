@@ -103,6 +103,18 @@ RwProjectDependencyTest >> testNeedsUrlOrLocalPathButNotBoth [
 ]
 
 { #category : 'tests' }
+RwProjectDependencyTest >> testOptionLikeValuesAreRefused [
+	"A url, local path, branch or commit starting with $- could be read by git as an option"
+
+	self should: [ self dependencyFrom: #(#url '--upload-pack=touch /tmp/x' #from '1.0.0') ] raise: Error.
+	self should: [ self dependencyFrom: #(#localPath '-x') ] raise: Error.
+	self should: [ self dependencyFrom: #(#url 'u/Money.git' #branch '--orphan') ] raise: Error.
+	self should: [ self dependencyFrom: #(#url 'u/Money.git' #commit '-abc') ] raise: Error.
+	self assert: (self dependencyFrom: #(#url 'u/Money-x.git' #branch 'feature-x')) branch equals: 'feature-x'
+
+]
+
+{ #category : 'tests' }
 RwProjectDependencyTest >> testProjectSpecRoundTrip [
 
 	| spec directory file contents copy |
