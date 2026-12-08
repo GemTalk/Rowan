@@ -116,6 +116,16 @@ RwUrlTest >> testFileUrlPathDecodesPercentEscapes [
 ]
 
 { #category : 'tests' }
+RwUrlTest >> testFileUrlPathKeepsMalformedEscapes [
+
+	| url |
+	url := 'file:/a%zz/b%/c%4/d%2b/e%4z/f%z4' asRwUrl.
+	self
+		assert: url segments asArray
+		equals: { 'a%zz' . 'b%' . 'c%4' . 'd+' . 'e%4z' . 'f%z4' }
+]
+
+{ #category : 'tests' }
 RwUrlTest >> testFileUrlPathKeepsPlus [
 
 	| urlString url |
