@@ -35,6 +35,15 @@ RwResolvedProjectComponentVisitorV2 class >> _checkDependenciesOf: aProject topL
 				, resolvedProject projectName printString , ') or one of its dependencies'
 ]
 
+{ #category : 'private' }
+RwResolvedProjectComponentVisitorV2 class >> _dependencyLoadForProject: resolvedProject [
+	"Answer nil for a top-level project without #dependencies, which reads exactly as before; else its RwDependencyLoad, which resolves first if the lock file does not satisfy the dependencies"
+
+	^ resolvedProject dependencies isEmpty
+		ifTrue: [ nil ]
+		ifFalse: [ RwDependencyLoad forProject: resolvedProject ]
+]
+
 { #category : 'read load specs' }
 RwResolvedProjectComponentVisitorV2 class >> _readProjectsForProject: resolvedProject platformConditionalAttributes: platformConditionalAttributes intoProjectSet: intoProjectSet [
 	| entitySetDefinition visitor projectVisitorQueue projectVisitedQueue processedProjects dependencyLoad |
@@ -44,13 +53,7 @@ RwResolvedProjectComponentVisitorV2 class >> _readProjectsForProject: resolvedPr
 	projectVisitedQueue := {}.
 	projectVisitorQueue := {resolvedProject}.
 	processedProjects := Dictionary new.
-	dependencyLoad := resolvedProject dependencies isEmpty
-		ifTrue: [ 
-			"loads exactly as before"
-			nil ]
-		ifFalse: [ 
-			"resolves first, and writes the lock file, if the lock file does not satisfy the dependencies"
-			RwDependencyLoad forProject: resolvedProject ].
+	dependencyLoad := self _dependencyLoadForProject: resolvedProject.
 	[ projectVisitorQueue isEmpty ]
 		whileFalse: [ 
 			| pp dependencyLoadSpecs |
@@ -204,13 +207,7 @@ RwResolvedProjectComponentVisitorV2 class >> readProjectSetForProject: resolvedP
 	componentNamesToRead.
 	customConditionalAttributes}}.
 	processedProjects := Dictionary new.
-	dependencyLoad := resolvedProject dependencies isEmpty
-		ifTrue: [ 
-			"loads exactly as before"
-			nil ]
-		ifFalse: [ 
-			"resolves first, and writes the lock file, if the lock file does not satisfy the dependencies"
-			RwDependencyLoad forProject: resolvedProject ].
+	dependencyLoad := self _dependencyLoadForProject: resolvedProject.
 	[ projectVisitorQueue isEmpty ]
 		whileFalse: [ 
 			| nextDefArray rp cn cca dependencyLoadSpecs |
