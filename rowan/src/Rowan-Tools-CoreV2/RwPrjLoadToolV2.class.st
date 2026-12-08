@@ -213,6 +213,16 @@ RwPrjLoadToolV2 >> _loadProjectDefinition: projectDefinition customConditionalAt
 	"read the components for <projectDefinition> to develop the list of dependent projects"
 
 	| projectSetDefinition requiredProjectNames |
+	projectDefinition dependencies isEmpty
+		ifFalse: [ 
+			"its dependencies load as its lock file pins them, whether or not they are loaded already"
+			projectSetDefinition := projectDefinition readProjectSet: customConditionalAttributes.
+			^ self
+				_doProjectSetLoad: projectSetDefinition
+				instanceMigrator: instanceMigrator
+				symbolList: symbolList
+				originalProjectSet: projectSetDefinition
+				processedClassNames: Set new ].
 	projectSetDefinition := RwProjectSetDefinition new
 		addProject: projectDefinition;
 		yourself.

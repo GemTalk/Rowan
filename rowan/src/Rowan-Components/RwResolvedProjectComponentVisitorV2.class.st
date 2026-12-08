@@ -13,7 +13,8 @@ Class {
 		'projectNames',
 		'groupNames',
 		'componentNames',
-		'resolvedProject'
+		'resolvedProject',
+		'dependencyReferences'
 	],
 	#category : 'Rowan-Components'
 }
@@ -155,16 +156,23 @@ RwResolvedProjectComponentVisitorV2 class >> readProjectSetForProject: resolvedP
 
 { #category : 'reading' }
 RwResolvedProjectComponentVisitorV2 class >> readProjectSetForProject: resolvedProject withComponentNames: componentNamesToRead customConditionalAttributes: customConditionalAttributes platformConditionalAttributes: platformConditionalAttributes [
-	| projectSetDefinition visitor projectVisitorQueue projectVisitedQueue processedProjects |
+	| projectSetDefinition visitor projectVisitorQueue projectVisitedQueue processedProjects dependencyLoad |
 	projectSetDefinition := RwProjectSetDefinition new.
 	projectVisitedQueue := {}.
 	projectVisitorQueue := {{resolvedProject.
 	componentNamesToRead.
 	customConditionalAttributes}}.
 	processedProjects := Dictionary new.
+	dependencyLoad := resolvedProject dependencies isEmpty
+		ifTrue: [ 
+			"loads exactly as before"
+			nil ]
+		ifFalse: [ 
+			"resolves first, and writes the lock file, if the lock file does not satisfy the dependencies"
+			RwDependencyLoad forProject: resolvedProject ].
 	[ projectVisitorQueue isEmpty ]
 		whileFalse: [ 
-			| nextDefArray rp cn cca |
+			| nextDefArray rp cn cca dependencyLoadSpecs |
 			nextDefArray := projectVisitorQueue removeFirst.
 			rp := nextDefArray at: 1.
 			cn := nextDefArray at: 2.
@@ -182,6 +190,34 @@ RwResolvedProjectComponentVisitorV2 class >> readProjectSetForProject: resolvedP
 				addLast:
 					{visitor.
 					nextDefArray}.
+
+			dependencyLoadSpecs := visitor dependencyReferences isEmpty
+				ifTrue: [ #() ]
+				ifFalse: [ 
+					"only the top-level project's lock file counts"
+					dependencyLoad ifNil: [ dependencyLoad := RwDependencyLoad forProject: resolvedProject ].
+					dependencyLoad loadSpecsFor: visitor dependencyReferences declaredBy: rp ].
+
+			dependencyLoadSpecs
+				do: [ :loadSpec | 
+					| theResolvedProject |
+					"a dependency, loaded from its checkout as its own load spec says"
+					theResolvedProject := loadSpec resolveProject.
+					(processedProjects at: theResolvedProject projectName ifAbsent: [  ])
+						ifNil: [ 
+							projectVisitorQueue
+								addLast:
+									{theResolvedProject.
+									(loadSpec componentNames).
+									(theResolvedProject customConditionalAttributes)} ]
+						ifNotNil: [ :processedProject | 
+							(processedProject loadSpecification
+								loadConflictsWith: theResolvedProject loadSpecification)
+								ifTrue: [ 
+									self
+										error:
+											'load conflicts between the load specs for the dependency '
+												, theResolvedProject projectName ] ] ].
 
 			visitor projectLoadSpecs
 				do: [ :loadSpec | 
@@ -264,6 +300,31 @@ RwResolvedProjectComponentVisitorV2 class >> requiredProjectNamesForProject: res
 			pp := visitedArray at: 2.
 			requiredProjectNames add: pp projectName ].
 	^ requiredProjectNames
+]
+
+{ #category : 'private' }
+RwResolvedProjectComponentVisitorV2 >> _addDependencyReferencesOf: aComponent [
+	"Collect the dependencies aComponent uses (its #dependencies; see _projects:forProject: for the #projectNames it uses), once each. Signal an Error naming the component if it uses an identity that the project does not declare in its dependencies."
+
+	| declaredIdentities |
+	aComponent dependencies isEmpty
+		ifTrue: [ ^ self ].
+	declaredIdentities := resolvedProject dependencies collect: [ :each | each identity asLowercase ].
+	aComponent dependencies
+		do: [ :each | 
+			| reference |
+			reference := RwComponentDependencyReference fromString: each.
+			(declaredIdentities includes: reference identity asLowercase)
+				ifFalse: [ 
+					Error
+						signal:
+							'Component ' , aComponent name printString , ' uses the dependency ' , each printString
+								, ', which is not declared in the dependencies of project ' , resolvedProject projectName printString ].
+			(dependencyReferences
+				anySatisfy: [ :existing | 
+					existing identity asLowercase = reference identity asLowercase
+						and: [ existing componentName = reference componentName ] ])
+				ifFalse: [ dependencyReferences add: reference ] ]
 ]
 
 { #category : 'private' }
@@ -431,6 +492,13 @@ RwResolvedProjectComponentVisitorV2 >> customConditionalAttributes: aColl [
 	customConditionalAttributes := aColl
 ]
 
+{ #category : 'accessing' }
+RwResolvedProjectComponentVisitorV2 >> dependencyReferences [
+	"The RwComponentDependencyReferences of the visited components that are active, once each"
+
+	^ dependencyReferences
+]
+
 { #category : 'initialization' }
 RwResolvedProjectComponentVisitorV2 >> initialize [
 	visitedComponentNames := Set new.
@@ -441,7 +509,8 @@ RwResolvedProjectComponentVisitorV2 >> initialize [
 	platformConditionalAttributes := #().
 	customConditionalAttributes := #().
 	projectLoadSpecs := Set new.
-	visitedComponents := Dictionary new
+	visitedComponents := Dictionary new.
+	dependencyReferences := OrderedCollection new
 ]
 
 { #category : 'accessing' }
@@ -520,7 +589,8 @@ RwResolvedProjectComponentVisitorV2 >> visitComponent: aComponent [
 				ifTrue: [ 
 					self _addPackageNames: aComponent packageNames for: aComponent.
 					self componentNames addAll: aComponent componentNames.
-					self projectNames addAll: aComponent projectNames ] ].
+					self projectNames addAll: aComponent projectNames.
+					self _addDependencyReferencesOf: aComponent ] ].
 
 	(self _components: self componentsPath forProject: aComponent projectName)
 		do: [ :component | 
