@@ -123,34 +123,52 @@ RwDependencyLoad >> attachTo: aProjectSetDefinition [
 
 { #category : 'private' }
 RwDependencyLoad >> checkFixed: aDependency declaredBy: aProjectNameOrNil [
-	"Answer the loaded project aDependency is on if the GemStone product shipped it, else nil. Such a project is fixed: signal an RwDependencyConflict if aDependency (declared by the project named aProjectNameOrNil, the top-level project when nil) does not allow the version loaded."
+	"Answer the loaded project aDependency is on if it was loaded outside dependency management (shipped with the GemStone product, or loaded by hand), else nil. Such a project is fixed: signal an RwDependencyConflict if aDependency (declared by the project named aProjectNameOrNil, the top-level project when nil) does not allow the version loaded."
 
-	| loadedProject declarerName version explanation |
-	loadedProject := self fixedProjectFor: aDependency.
-	loadedProject
-		ifNil: [ ^ nil ].
+	| declarerName |
 	declarerName := aProjectNameOrNil ifNil: [ project projectName ].
+	^ (self fixedProjectFor: aDependency)
+		ifNotNil: [ :loadedProject | 
+			self checkFixedProject: loadedProject for: aDependency declaredBy: declarerName.
+			handled
+				at: aDependency identity asLowercase
+				ifAbsentPut: [ 
+					{(loadedProject name).
+					nil.
+					(self describe: aDependency declaredBy: declarerName)} ].
+			loadedProject ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> checkFixedProject: loadedProject for: aDependency declaredBy: aProjectName [
+	"loadedProject was loaded outside dependency management and is never fetched or replaced: answer it if aDependency (declared by the project named aProjectName) allows the version loaded, else signal an RwDependencyConflict that says what to do"
+
+	| version explanation |
 	version := self versionOfFixedProject: loadedProject.
 	(aDependency requirement notNil and: [ version notNil and: [ aDependency requirement allows: version ] ])
-		ifFalse: [ 
-			explanation := 'Cannot load ' , project projectName printString , ': '
-				, (self describe: aDependency declaredBy: declarerName) , ', but the GemStone product has the wrong version of '
-				, loadedProject name printString , ': '
-				,
-					(version
-						ifNil: [ 'its version is not known' ]
-						ifNotNil: [ 'it has ' , version printString ])
-				, '. A project the product ships is checked against the version loaded, and never fetched or replaced'.
-			^ RwDependencyConflict new
-				explanation: explanation;
-				signal: explanation ].
-	handled
-		at: aDependency identity asLowercase
-		ifAbsentPut: [ 
-			{(loadedProject name).
-			nil.
-			(self describe: aDependency declaredBy: declarerName)} ].
-	^ loadedProject
+		ifTrue: [ ^ loadedProject ].
+	explanation := 'Cannot load ' , project projectName printString , ': '
+		, (self describe: aDependency declaredBy: aProjectName) , ', but '
+		,
+			((self isProductProject: loadedProject)
+				ifTrue: [ 
+					'the GemStone product has the wrong version of ' , loadedProject name printString , ': it has '
+						, version printString
+						, '. A project the product ships is checked against the version loaded, and never fetched or replaced' ]
+				ifFalse: [ 
+					loadedProject name printString
+						,
+							' is already loaded outside dependency management (shipped with the product, or loaded by hand), at version '
+						,
+							(version
+								ifNil: [ 'unknown' ]
+								ifNotNil: [ :each | each printString ])
+						, '. Rowan does not replace it: unload ' , loadedProject name printString
+						, ', or load it as a dependency, then load again' ]).
+	^ RwDependencyConflict new
+		explanation: explanation;
+		signal: explanation
 
 ]
 
@@ -268,6 +286,14 @@ RwDependencyLoad >> includesDependencyNamed: aProjectName [
 	"True when aProjectName is the project name or identity of a dependency this load has made a load spec for"
 
 	^ dependencyRoute includesKey: aProjectName asLowercase
+
+]
+
+{ #category : 'testing' }
+RwDependencyLoad >> isProductProject: aLoadedProject [
+	"True for a project that really came with the GemStone product: Rowan itself"
+
+	^ aLoadedProject name = 'Rowan'
 
 ]
 

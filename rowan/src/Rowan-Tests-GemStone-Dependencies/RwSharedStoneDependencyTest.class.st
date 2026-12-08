@@ -23,6 +23,23 @@ RwSharedStoneDependencyTest >> appDirectoryNamed: appName [
 ]
 
 { #category : 'private' }
+RwSharedStoneDependencyTest >> handLoad: projectName from: aString [
+	"Load the fixture project projectName from its working directory work/<aString>, by hand: not as a dependency"
+
+	| loadSpec |
+	loadSpec := RwLoadSpecificationV2 new
+		projectName: projectName;
+		projectAlias: aString;
+		projectsHome: sandbox / 'work';
+		diskUrl: 'file:' , (sandbox / 'work' / aString) pathString;
+		componentNames: #('Core');
+		yourself.
+	loadSpec gemstoneSetDefaultSymbolDictNameTo: self _symbolDictionaryName2.
+	^ loadSpec resolveProject load
+
+]
+
+{ #category : 'private' }
 RwSharedStoneDependencyTest >> load: appName [
 	"Load the application appName with RwResolvedProjectV2>>load, answering its dependency source from the sandbox"
 
@@ -92,6 +109,26 @@ RwSharedStoneDependencyTest >> symbolDictionaryNameFor: projectName [
 	projectName = 'DepTestApp2'
 		ifTrue: [ ^ self _symbolDictionaryName ].
 	^ super symbolDictionaryNameFor: projectName
+
+]
+
+{ #category : 'tests' }
+RwSharedStoneDependencyTest >> testHandLoadedProjectIsNotBlamedOnTheProduct [
+	"Base was loaded by hand, not as a dependency: a dependency on it is checked against it, and the refusal says so, without blaming the GemStone product"
+
+	| description |
+	self handLoad: 'Base' from: 'base'.
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'base') , ''', #exact : ''1.0.0'' }'
+		uses: #('base').
+	description := self errorDescriptionOf: [ self load: 'DepTestApp' ].
+	self deny: (description includesString: 'GemStone product').
+	self assert: (description includesString: '''Base'' is already loaded outside dependency management').
+	self assert: (description includesString: '= 1.0.0').
+	self assert: (description includesString: 'unknown').
+	self assert: (description includesString: 'unload').
+	self assert: (self classNamed: 'DepTestApp') isNil
 
 ]
 
