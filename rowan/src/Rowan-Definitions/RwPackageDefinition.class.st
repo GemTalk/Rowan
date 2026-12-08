@@ -582,11 +582,20 @@ RwPackageDefinition >> requires [
 
 { #category : 'accessing' }
 RwPackageDefinition >> requires: anArray [
-	"An empty array removes the property, so a package that requires nothing writes no requires"
+	"anArray holds package names, as Strings or Symbols; they are kept as Strings. An empty array removes the property,
+		so a package that requires nothing writes no requires"
 
+	anArray _isArray
+		ifFalse: [ 
+			^ self
+				error:
+					'The requires of the package ' , self name printString
+						, ' must be an Array of package names, not ' , anArray printString ].
 	anArray isEmpty
 		ifTrue: [ ^ self removeProperty: #'requires' ].
-	self propertyAt: #'requires' put: anArray
+	self
+		propertyAt: #'requires'
+		put: (anArray collect: [ :each | each asString ]) asArray
 ]
 
 { #category : 'accessing' }

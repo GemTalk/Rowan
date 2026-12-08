@@ -145,6 +145,42 @@ RwPackageRequirementsTest >> testOrderWithoutRequiresIsAlphabetical [
 ]
 
 { #category : 'tests' }
+RwPackageRequirementsTest >> testReadRequiresStringIsAnError [
+	"a package.st whose requires is a String, not an Array, is refused with an error naming the package"
+
+	| project description |
+	project := self _readProjectNamed: 'PackageRequirementsReadString'.
+	(project packagesRoot / 'P-A' / 'package.st')
+		ensureDelete;
+		writeStreamDo: [ :stream | stream nextPutAll: 'Package { #name : ''P-A'', #requires : ''P-B'' }' ].
+	description := [ project read.
+	nil ] on: Error do: [ :ex | ex messageText ].
+	self
+		assert: description notNil;
+		assert: (description indexOfSubCollection: 'P-A') > 0;
+		assert: (description indexOfSubCollection: 'requires') > 0
+]
+
+{ #category : 'tests' }
+RwPackageRequirementsTest >> testReadRequiresSymbols [
+	"a package.st may name the packages it requires as symbols, as Pharo writes them"
+
+	| project |
+	project := self _readProjectNamed: 'PackageRequirementsReadSymbols'.
+	(project packagesRoot / 'P-A' / 'package.st')
+		ensureDelete;
+		writeStreamDo: [ :stream | stream nextPutAll: 'Package { #name : #''P-A'', #requires : [ #''P-B'' ] }' ].
+	project
+		customConditionalAttributes: {'optional'};
+		read.
+	self
+		assert:
+			((project packageNamed: 'P-A') requires collect: [ :each | each class name ])
+		equals: #(#'String').
+	self assert: project checkPackageRequirements identical: project
+]
+
+{ #category : 'tests' }
 RwPackageRequirementsTest >> testReadWithMoreAttributesLoads [
 	"a read with attributes the project does not record reads P-B; the load loads what was read, so P-A's requirement is met"
 
@@ -178,6 +214,36 @@ RwPackageRequirementsTest >> testRequiredPackageNotActiveIsAnError [
 			(Rowan image loadedProjectNamed: 'PackageRequirementsInactive' ifAbsent: [  ])
 				isNil ]
 		ensure: [ self _unloadProjectNamed: 'PackageRequirementsInactive' ]
+]
+
+{ #category : 'tests' }
+RwPackageRequirementsTest >> testRequiresStringIsAnError [
+	"a String names one package, but is not an Array of names: it is refused, not taken a character at a time"
+
+	| project description |
+	project := self _projectNamed: 'PackageRequirementsString' requires: Dictionary new.
+	description := [ (project packageNamed: 'P-A') requires: 'P-B'.
+	nil ] on: Error do: [ :ex | ex messageText ].
+	self
+		assert: description notNil;
+		assert: (description indexOfSubCollection: 'P-A') > 0;
+		assert: (project packageNamed: 'P-A') requires equals: #()
+]
+
+{ #category : 'tests' }
+RwPackageRequirementsTest >> testRequiresSymbolsAreNames [
+	| project |
+	project := self
+		_projectNamed: 'PackageRequirementsSymbols'
+		requires: (Dictionary new at: 'P-A' put: {#'P-C'}; yourself).
+	self
+		assert:
+			((project packageNamed: 'P-A') requires collect: [ :each | each class name ])
+		equals: #(#'String').
+	self assert: project checkPackageRequirements identical: project.
+	self
+		assert: project packageNamesInRequiredOrder
+		equals: #('P-B' 'P-C' 'P-A')
 ]
 
 { #category : 'tests' }
