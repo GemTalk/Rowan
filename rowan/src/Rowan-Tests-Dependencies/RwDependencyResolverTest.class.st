@@ -213,13 +213,18 @@ RwDependencyResolverTest >> testFixedDependencyIsNeitherPinnedNorFollowed [
 		addIdentity: 'Invoices' version: '1.0.0' commit: 'inv100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Rowan.git' #from '9.0.0')) };
 		yourself.
 	claimed := OrderedCollection new.
-	resolved := (RwDependencyResolver source: source)
-		fixed: [ :dependency :declarer | 
-			dependency identity = 'Rowan'
-				and: [ 
-					claimed add: declarer.
-					true ] ];
-		resolve: { (self dependencyFrom: #(#url 'https://example.com/Invoices.git' #exact '1.0.0')) } previous: nil.
+	self
+		assert:
+			(self
+				descriptionOfErrorIn: [ 
+					resolved := (RwDependencyResolver source: source)
+						fixed: [ :dependency :declarer | 
+							dependency identity = 'Rowan'
+								and: [ 
+									claimed add: declarer.
+									true ] ];
+						resolve: { (self dependencyFrom: #(#url 'https://example.com/Invoices.git' #exact '1.0.0')) } previous: nil ])
+		equals: nil.
 	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('Invoices').
 	self assert: claimed asArray equals: #('Invoices')
 

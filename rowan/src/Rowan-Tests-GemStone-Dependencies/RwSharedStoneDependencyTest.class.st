@@ -197,6 +197,7 @@ RwSharedStoneDependencyTest >> testRequiredByRecordedByOtherLoads [
 		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
 		uses: #('lib').
 	self withSourceDo: [ (self loadSpecNamed: 'DepTestApp') resolve load ].
+	self assert: (self requiredByOf: 'Lib') asArray equals: #('DepTestApp').
 	self withSourceDo: [ (self loadSpecNamed: 'DepTestApp2') resolveProject loadProjectSet ].
 	self assert: (self requiredByOf: 'Lib') asArray sort equals: #('DepTestApp' 'DepTestApp2').
 	self assert: (self requiredByOf: 'Base') asArray sort equals: #('DepTestApp' 'DepTestApp2')
