@@ -1818,33 +1818,6 @@ RwResolvedProjectV2 >> updateLoadSpecWithRepositoryRoot: aLoadSpec [
 	aLoadSpec projectsHome: self projectsHome
 ]
 
-{ #category : 'accessing' }
-RwResolvedProjectV2 >> usedDependencyReferences [
-	"Answer the RwComponentDependencyReferences of the components that are active under the project's conditions (the same components as for #requiredProjectNames:). Signal an Error naming the component if a reference is to an identity that the project does not declare in its dependencies."
-
-	| declaredIdentities references |
-	declaredIdentities := Set new.
-	self dependencies do: [ :each | declaredIdentities add: each identity asLowercase ].
-	references := OrderedCollection new.
-	self _projectComponents
-		conditionalComponentsStartingWith: self componentNames
-		customConditionalAttributes: self customConditionalAttributes
-		platformConditionalAttributes: self platformConditionalAttributes
-		do: [ :aComponent | 
-			aComponent dependencies
-				do: [ :each | 
-					| reference |
-					reference := RwComponentDependencyReference fromString: each.
-					(declaredIdentities includes: reference identity asLowercase)
-						ifFalse: [ 
-							Error
-								signal:
-									'Component ' , aComponent name printString , ' uses the dependency ' , each printString
-										, ', which is not declared in the dependencies of project ' , self projectName printString ].
-					references add: reference ] ].
-	^ references asArray
-]
-
 { #category : 'testing' }
 RwResolvedProjectV2 >> useGit [
 	^ self _projectRepository useGit

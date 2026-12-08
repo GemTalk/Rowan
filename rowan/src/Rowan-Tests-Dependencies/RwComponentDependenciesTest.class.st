@@ -1,34 +1,11 @@
 "
-Tests for the #dependencies of a component (the dependencies it uses), RwComponentDependencyReference, and RwResolvedProjectV2 >> usedDependencyReferences.
+Tests for the #dependencies of a component (the dependencies it uses) and RwComponentDependencyReference. Which components' dependencies a load uses is tested in RwDependencyLoadTest.
 "
 Class {
 	#name : 'RwComponentDependenciesTest',
 	#superclass : 'TestCase',
 	#category : 'Rowan-Tests-Dependencies'
 }
-
-{ #category : 'private' }
-RwComponentDependenciesTest >> projectWithDependencies: identities [
-	"A resolved project that declares one url dependency for each identity in identities"
-
-	| spec |
-	spec := RwProjectSpecificationV3 new
-		projectName: 'Example';
-		dependencies:
-				(identities
-						collect: [ :identity | 
-							RwProjectDependency
-								fromSpec:
-									(Dictionary new
-										at: #url put: 'https://github.com/acme/' , identity , '.git';
-										at: #branch put: 'main';
-										yourself) ]);
-		yourself.
-	^ RwResolvedProjectV2 new
-		_projectSpecification: spec;
-		yourself
-
-]
 
 { #category : 'private' }
 RwComponentDependenciesTest >> roundTrip: aComponent [
@@ -92,24 +69,6 @@ RwComponentDependenciesTest >> testHashWithoutDependenciesUnchanged [
 ]
 
 { #category : 'tests' }
-RwComponentDependenciesTest >> testOnlyActiveComponentsCount [
-
-	| project references |
-	project := self projectWithDependencies: #('Money' 'Hidden').
-	project
-		addLoadComponentNamed: 'Core';
-		addSubcomponentNamed: 'Special' condition: 'neverMatchingCondition' toComponentNamed: 'Core'.
-	(project componentNamed: 'Core') dependencies: #('Money').
-	(project componentNamed: 'Special') dependencies: #('Hidden').
-	references := project usedDependencyReferences.
-	self assert: (references collect: [ :each | each identity ]) asArray equals: #('Money').
-	project customConditionalAttributes: #('neverMatchingCondition').
-	references := project usedDependencyReferences.
-	self assert: (references collect: [ :each | each identity ]) asArray sort equals: #('Hidden' 'Money')
-
-]
-
-{ #category : 'tests' }
 RwComponentDependenciesTest >> testReferenceParsing [
 
 	| reference |
@@ -124,22 +83,5 @@ RwComponentDependenciesTest >> testReferenceParsing [
 	self assert: reference asString equals: 'STON/Core'.
 	#('' '/Core' 'STON/') do: [ :each | 
 		self should: [ RwComponentDependencyReference fromString: each ] raise: Error ]
-
-]
-
-{ #category : 'tests' }
-RwComponentDependenciesTest >> testUndeclaredIdentityIsAnError [
-
-	| project |
-	project := self projectWithDependencies: #('Money').
-	project addLoadComponentNamed: 'Core'.
-	(project componentNamed: 'Core') dependencies: #('money' 'Missing/Core').
-	[ project usedDependencyReferences ]
-		on: Error
-		do: [ :ex | 
-			self assert: (ex messageText includesString: 'Core').
-			self assert: (ex messageText includesString: 'Missing').
-			^ self ].
-	self assert: false description: 'an Error was expected'
 
 ]

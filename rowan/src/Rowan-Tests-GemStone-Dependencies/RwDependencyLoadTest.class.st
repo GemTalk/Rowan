@@ -425,6 +425,39 @@ RwDependencyLoadTest >> testOldAndNewSameIdentityIsAnErrorInProjectSet [
 ]
 
 { #category : 'tests' }
+RwDependencyLoadTest >> testOnlyActiveComponentsLoadTheirDependencies [
+	"DepTestApp's Special subcomponent, under a condition the load does not have, uses mcp_server: mcp_server is loaded only once the load has that condition"
+
+	| core special |
+	self
+		writeAppDependencies:
+			'{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }, { #url : ''' , (self remote: 'mcp_server')
+				, ''', #exact : ''1.0.0'' }'
+		uses: #('lib')
+		projectNames: #().
+	core := RwLoadComponent newNamed: 'Core'.
+	core
+		dependencies: #('lib');
+		addPackageNames: #('DepTestApp-Core');
+		addComponentNamed: 'Special'.
+	self write: (STON toStringPretty: core) to: self appDirectory / 'rowan' / 'components' / 'Core.ston'.
+	special := RwSubcomponent newNamed: 'Special'.
+	special
+		condition: 'neverMatchingCondition';
+		dependencies: #('mcp_server').
+	self write: (STON toStringPretty: special) to: self appDirectory / 'rowan' / 'components' / 'Special.ston'.
+	self loadApp.
+	self assert: (self classNamed: 'DepTestLibCore') notNil.
+	self assert: (self classNamed: 'DepTestMcp') isNil.
+	self
+		loadAppBy: [ :loadSpec |
+			loadSpec customConditionalAttributes: #('neverMatchingCondition').
+			loadSpec resolveProject load ].
+	self assert: (self classNamed: 'DepTestMcp') notNil
+
+]
+
+{ #category : 'tests' }
 RwDependencyLoadTest >> testProjectNameDiffersFromIdentity [
 	"mcp_server holds the project Mcp: it loads as Mcp, and the lock file records the identity mcp_server"
 
@@ -498,6 +531,23 @@ RwDependencyLoadTest >> testResolvedLoadSpecSetLoadsDependencies [
 	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.0.0'.
 	self assert: (self classNamed: 'DepTestLibExtra') isNil.
 	self assert: (self classNamed: 'DepTestBase') notNil
+
+]
+
+{ #category : 'tests' }
+RwDependencyLoadTest >> testUndeclaredDependencyIsAnError [
+	"A component that uses an identity its project does not declare is an error naming the component and that identity; identities compare without regard to case"
+
+	| description |
+	self
+		writeAppDependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
+		uses: #('LIB' 'Missing/Core')
+		projectNames: #().
+	description := self errorDescriptionOf: [ self loadApp ].
+	self assert: (description includesString: '''Core''').
+	self assert: (description includesString: 'Missing').
+	self deny: (description includesString: 'LIB').
+	self assert: (self classNamed: 'DepTestApp') isNil
 
 ]
 

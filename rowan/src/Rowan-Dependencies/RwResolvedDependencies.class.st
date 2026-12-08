@@ -95,13 +95,6 @@ RwResolvedDependencies >> isSatisfiedBy: aCollectionOfRwProjectDependency [
 
 ]
 
-{ #category : 'private' }
-RwResolvedDependencies >> pin: aRwDependencyPin satisfies: aRwProjectDependency [
-
-	^ aRwDependencyPin satisfies: aRwProjectDependency
-
-]
-
 { #category : 'accessing' }
 RwResolvedDependencies >> pinFor: identity [
 	"Answer the pin for the dependency with the given identity (compared without regard to case), or nil"
