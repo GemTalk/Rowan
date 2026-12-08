@@ -40,6 +40,30 @@ RwSharedStoneDependencyTest >> handLoad: projectName from: aString [
 ]
 
 { #category : 'private' }
+RwSharedStoneDependencyTest >> handLoad: projectName from: aString version: versionString [
+	"Load the fixture project projectName by hand, as handLoad:from: does, from a project.ston that gives it the version versionString"
+
+	self
+		write:
+			'RwProjectSpecificationV4 {
+	#specName : ''project'',
+	#projectVersion : ''' , versionString
+				,
+					''',
+	#projectSpecPath : ''rowan'',
+	#componentsPath : ''rowan/components'',
+	#packagesPath : ''rowan/src'',
+	#projectsPath : ''rowan/projects'',
+	#specsPath : ''rowan/specs'',
+	#packageFormat : ''tonel'',
+	#packageConvention : ''RowanHybrid''
+}'
+		to: sandbox / 'work' / aString / 'rowan' / 'project.ston'.
+	^ self handLoad: projectName from: aString
+
+]
+
+{ #category : 'private' }
 RwSharedStoneDependencyTest >> load: appName [
 	"Load the application appName with RwResolvedProjectV2>>load, answering its dependency source from the sandbox"
 
@@ -141,6 +165,31 @@ RwSharedStoneDependencyTest >> testAppUpdatesItsOwnLibrary [
 ]
 
 { #category : 'tests' }
+RwSharedStoneDependencyTest >> testHandLoadedDependencyKeepsItsPin [
+	"Base was loaded by hand at a version DepTestApp allows: the load uses it as it is, writes nothing into it, and leaves the lock file, which pins base, as it was. Resolving in this stone leaves the lock file as it was too."
+
+	| directory lockFile contents |
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'base') , ''', #from : ''1.0.0'' }'
+		uses: #('base').
+	directory := self appDirectoryNamed: 'DepTestApp'.
+	lockFile := directory / 'rowan' / 'resolved.ston'.
+	self withSourceDo: [ Rowan projectTools dependencies resolveIn: directory ].
+	contents := lockFile contents.
+	self assert: ((RwResolvedDependencies readFrom: lockFile) pinFor: 'base') notNil.
+	self handLoad: 'Base' from: 'base' version: '1.0.0'.
+	self load: 'DepTestApp'.
+	self assert: (self classNamed: 'DepTestApp') notNil.
+	self assert: lockFile contents equals: contents.
+	self assert: (Rowan image loadedProjectNamed: 'Base') dependencyPinSpec isNil.
+	self assert: ((Rowan image loadedProjectNamed: 'Base') requirementOf: 'DepTestApp') isNil.
+	self withSourceDo: [ Rowan projectTools dependencies resolveIn: directory ].
+	self assert: lockFile contents equals: contents
+
+]
+
+{ #category : 'tests' }
 RwSharedStoneDependencyTest >> testHandLoadedProjectIsNotBlamedOnTheProduct [
 	"Base was loaded by hand, not as a dependency: a dependency on it is checked against it, and the refusal says so, without blaming the GemStone product"
 
@@ -175,6 +224,27 @@ RwSharedStoneDependencyTest >> testHandLoadedProjectWithAnotherNameIsNotReplaced
 	self assert: (description includesString: '''mcp_server''').
 	self assert: (Rowan image loadedProjectNamed: 'Mcp') dependencyPinSpec isNil.
 	self assert: (self classNamed: 'DepTestApp') isNil
+
+]
+
+{ #category : 'tests' }
+RwSharedStoneDependencyTest >> testLockWrittenBesideHandLoadedProjectIsReproducible [
+	"The lock file a load writes in a stone where Base was loaded by hand pins base, exactly as one resolved in a stone without Base"
+
+	| directory lockFile elsewhere |
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'base') , ''', #from : ''1.0.0'' }'
+		uses: #('base').
+	directory := self appDirectoryNamed: 'DepTestApp'.
+	lockFile := directory / 'rowan' / 'resolved.ston'.
+	self withSourceDo: [ Rowan projectTools dependencies resolveIn: directory ].
+	elsewhere := lockFile contents.
+	lockFile delete.
+	self handLoad: 'Base' from: 'base' version: '1.0.0'.
+	self load: 'DepTestApp'.
+	self assert: (self classNamed: 'DepTestApp') notNil.
+	self assert: lockFile contents equals: elsewhere
 
 ]
 

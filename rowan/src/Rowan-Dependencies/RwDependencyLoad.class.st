@@ -5,7 +5,7 @@ The pins come from the top-level project's lock file, rowan/resolved.ston beside
 
 A stone holds one version of each dependency. A dependency already loaded (as a dependency) at the pinned commit is used as it is, and so is one at another version that the new load allows when another loaded top-level project requires it; that is reported (RwDependencyKeptAtLoadedVersionNotification). When another loaded top-level project requires it and the new load does not allow the version it is loaded at, the load is refused (RwDependencyConflict) before the image changes, naming both projects, both requirements and the loaded version.
 
-A project loaded outside dependency management (shipped with the GemStone product, as Rowan is, or loaded by hand) is fixed: a dependency on it is checked against the version loaded, and it is never resolved, fetched, pinned or replaced, nor written to (it may belong to another user). Such a project has no dependencyPinSpec, was not loaded from a checkout the dependency source made, and has the name of the dependency's identity, or, once the dependency's load spec is known, of its project. Only Rowan is refused as the GemStone product having the wrong version.
+A project loaded outside dependency management (shipped with the GemStone product, as Rowan is, or loaded by hand) is fixed: when a dependency on it is to be loaded, its pin is not loaded, the dependency is checked against the version loaded, and the project is never replaced, nor written to (it may belong to another user). The lock file does not depend on what is loaded in the image: a dependency on a project loaded by hand is resolved and pinned like any other, and its pin is kept. Only a dependency on a project the GemStone product ships, which every image has, is checked when resolving instead, and is never fetched or pinned. Such a project has no dependencyPinSpec, was not loaded from a checkout the dependency source made, and has the name of the dependency's identity, or, once the dependency's load spec is known, of its project. Only Rowan is refused as the GemStone product having the wrong version.
 
 Each pinned commit is checked out by the dependency source (asked for once per load with RwDependencySourceNotification), into its cache, and RwDependencyLoadSpecBuilder makes the load spec that loads the dependency from that checkout. A pinned version whose tag now names another commit is refused.
 
@@ -185,6 +185,18 @@ RwDependencyLoad >> checkoutFor: aPin [
 			dependency := self dependencyForPin: aPin.
 			self checkTagOf: aPin in: dependency.
 			source checkoutFor: dependency commit: aPin commit ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> checkProduct: aDependency declaredBy: aProjectNameOrNil [
+	"Answer the loaded project aDependency is on if it is a project the GemStone product ships, else nil. Signal an RwDependencyConflict if aDependency (declared by the project named aProjectNameOrNil, the top-level project when nil) does not allow the version loaded."
+
+	^ (self fixedProjectFor: aDependency)
+		ifNotNil: [ :loadedProject |
+			(self isProductProject: loadedProject)
+				ifTrue: [ self checkFixed: aDependency declaredBy: aProjectNameOrNil ]
+				ifFalse: [ nil ] ]
 
 ]
 
@@ -501,7 +513,7 @@ RwDependencyLoad >> resolveFrom: previousPins update: identitiesOrNil [
 	"Resolve the top-level dependencies, keeping previousPins (an RwResolvedDependencies) but for those identitiesOrNil names (all of them when nil)"
 
 	^ (RwDependencyResolver source: source)
-		fixed: [ :dependency :declarer | (self checkFixed: dependency declaredBy: declarer) notNil ];
+		fixed: [ :dependency :declarer | (self checkProduct: dependency declaredBy: declarer) notNil ];
 		update: identitiesOrNil;
 		resolve: self topLevelDependencies previous: previousPins
 
@@ -547,9 +559,9 @@ RwDependencyLoad >> source [
 
 { #category : 'private' }
 RwDependencyLoad >> topLevelDependencies [
-	"The top-level project's dependencies, but those on a project loaded outside dependency management (a project the product ships, say): those are checked here, and are not in the lock file"
+	"The top-level project's dependencies, whatever is loaded in the image, but those on a project the GemStone product ships, which every image has: those are checked here, and are not in the lock file"
 
-	^ project dependencies reject: [ :each | (self checkFixed: each declaredBy: nil) notNil ]
+	^ project dependencies reject: [ :each | (self checkProduct: each declaredBy: nil) notNil ]
 
 ]
 
