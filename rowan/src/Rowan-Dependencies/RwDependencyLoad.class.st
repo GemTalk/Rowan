@@ -88,7 +88,7 @@ RwDependencyLoad class >> reportNoLongerRequiredBy: aProjectName except: project
 
 { #category : 'private' }
 RwDependencyLoad >> addLoadSpecFor: pin reference: reference dependency: dependency declaredBy: aResolvedProject to: loadSpecs byIdentity: byIdentity [
-	"Add to loadSpecs the load spec that loads what reference names of the dependency pinned by pin, or add its components to the load spec already made for it"
+	"Add to loadSpecs the load spec that loads what reference names of the dependency pinned by pin, or add its components to the load spec already made for it. A project loaded outside dependency management whose name differs from the dependency's identity is recognized here, once the load spec names it: it is checked, not loaded over."
 
 	| key loadSpec |
 	key := pin identity asLowercase.
@@ -97,6 +97,16 @@ RwDependencyLoad >> addLoadSpecFor: pin reference: reference dependency: depende
 		reference: reference
 		checkout: (self checkoutFor: pin)
 		loadSpecName: (dependency ifNotNil: [ :each | each loadSpecName ]).
+	(self fixedProjectNamed: loadSpec projectName)
+		ifNotNil: [ :loadedProject | 
+			self checkFixedProject: loadedProject for: dependency declaredBy: aResolvedProject projectName.
+			handled
+				at: key
+				ifAbsentPut: [ 
+					{(loadedProject name).
+					nil.
+					(self describe: dependency declaredBy: aResolvedProject projectName)} ].
+			^ self ].
 	(byIdentity at: key ifAbsent: [ nil ])
 		ifNil: [ 
 			self noteDependency: pin identity projectName: loadSpec projectName.
@@ -254,10 +264,18 @@ RwDependencyLoad >> describePin: aPin [
 
 { #category : 'private' }
 RwDependencyLoad >> fixedProjectFor: aDependency [
-	"The loaded project the GemStone product shipped that aDependency is on, or nil"
+	"The loaded project, loaded outside dependency management, whose name is aDependency's identity, or nil"
+
+	^ self fixedProjectNamed: aDependency identity
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> fixedProjectNamed: aProjectName [
+	"The loaded project named aProjectName (compared without regard to case) if it was loaded outside dependency management, or nil"
 
 	| loadedProject |
-	loadedProject := self fixedProjects at: aDependency identity asLowercase ifAbsent: [ ^ nil ].
+	loadedProject := self fixedProjects at: aProjectName asLowercase ifAbsent: [ ^ nil ].
 	^ (source holdsCheckout: loadedProject repositoryRoot)
 		ifTrue: [ 
 			"loaded as a dependency, before dependencies were recorded"

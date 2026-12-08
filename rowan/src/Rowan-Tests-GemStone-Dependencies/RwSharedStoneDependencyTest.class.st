@@ -133,6 +133,24 @@ RwSharedStoneDependencyTest >> testHandLoadedProjectIsNotBlamedOnTheProduct [
 ]
 
 { #category : 'tests' }
+RwSharedStoneDependencyTest >> testHandLoadedProjectWithAnotherNameIsNotReplaced [
+	"mcp_server holds the project Mcp, loaded here by hand: once the dependency's project name is known, Mcp is recognized as loaded outside dependency management and not loaded over"
+
+	| description |
+	self handLoad: 'Mcp' from: 'mcp_server'.
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'mcp_server') , ''', #exact : ''1.0.0'' }'
+		uses: #('mcp_server').
+	description := self errorDescriptionOf: [ self load: 'DepTestApp' ].
+	self assert: (description includesString: '''Mcp'' is already loaded outside dependency management').
+	self assert: (description includesString: '''mcp_server''').
+	self assert: (Rowan image loadedProjectNamed: 'Mcp') dependencyPinSpec isNil.
+	self assert: (self classNamed: 'DepTestApp') isNil
+
+]
+
+{ #category : 'tests' }
 RwSharedStoneDependencyTest >> testProductProjectChecked [
 	"Rowan came with the product: a requirement on it is checked against the loaded version, and Rowan is neither fetched nor pinned"
 
