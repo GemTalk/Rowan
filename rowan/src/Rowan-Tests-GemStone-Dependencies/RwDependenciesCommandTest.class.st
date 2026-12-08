@@ -172,6 +172,48 @@ RwDependenciesCommandTest >> testHelp [
 ]
 
 { #category : 'tests' }
+RwDependenciesCommandTest >> testLoadIsGivenTheShellsDirectory [
+	"rowan load runs in a gem, whose working directory is not the shell's: without --project before --, it is given the shell's directory. A copy of bin/rowan beside a rowanLoad.stone that prints its arguments shows what it is given, with no stone."
+
+	| bin result |
+	bin := sandbox / 'bin'.
+	bin ensureCreateDirectory.
+	self
+		shell:
+			'cp ' , (self quoted: ((Rowan projectNamed: 'Rowan') repositoryRoot / 'bin' / 'rowan') pathString) , ' '
+				, (self quoted: (bin / 'rowan') pathString)
+		in: sandbox.
+	self
+		write:
+			'#!/bin/sh
+for each in "$@"; do echo "$each"; done
+'
+		to: bin / 'rowanLoad.stone'.
+	self shell: 'chmod +x ' , (self quoted: (bin / 'rowanLoad.stone') pathString) in: sandbox.
+	result := self shell: (self quoted: (bin / 'rowan') pathString) , ' load -- -L -I .topazini' in: sandbox / 'work'.
+	self assert: result first = 0 description: result last.
+	self
+		assert: (result at: 2)
+		equals: '--project=' , (sandbox / 'work') pathString , '
+--
+-L
+-I
+.topazini
+'.
+	result := self shell: (self quoted: (bin / 'rowan') pathString) , ' load --project /elsewhere -- -L' in: sandbox / 'work'.
+	self assert: (result at: 2) equals: '--project=/elsewhere
+--
+-L
+'.
+	result := self shell: (self quoted: (bin / 'rowan') pathString) , ' load -- --project=/topaz' in: sandbox / 'work'.
+	self assert: (result at: 2) equals: '--project=' , (sandbox / 'work') pathString , '
+--
+--project=/topaz
+'
+
+]
+
+{ #category : 'tests' }
 RwDependenciesCommandTest >> testOptionWithoutValueIsAnError [
 	"An option that takes a value, given none, exits non-zero naming it on stderr, and prints nothing on stdout"
 

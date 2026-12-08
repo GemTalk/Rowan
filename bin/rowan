@@ -118,7 +118,19 @@ fi
 
 case "$1" in
 	add | resolve | update | outdated) exec "$bin/rowanDependencies.solo" "$@" ;;
-	load) shift; exec "$bin/rowanLoad.stone" "$@" ;;
+	load)
+		shift
+		# the gem's working directory is not this shell's: give it this one, unless --project is
+		# given before --
+		project=
+		for arg in "$@"; do
+			case "$arg" in
+				--) break ;;
+				--project=*) project=yes ;;
+			esac
+		done
+		if [ -z "$project" ]; then set -- "--project=$(pwd)" "$@"; fi
+		exec "$bin/rowanLoad.stone" "$@" ;;
 	-h | --help) usage; exit 0 ;;
 	'') usage >&2; exit 2 ;;
 	*) echo "rowan: unknown command '$1'" >&2; echo "Use rowan --help for the commands." >&2; exit 2 ;;
