@@ -86,7 +86,7 @@ RwResolvedDependencies >> isSatisfiedBy: aCollectionOfRwProjectDependency [
 			identities add: dependency identity asLowercase.
 			(self pinFor: dependency identity)
 				ifNotNil: [ :pin | 
-					(self pin: pin satisfies: dependency)
+					(pin satisfies: dependency)
 						ifFalse: [ ^ false ] ]
 				ifNil: [ ^ false ] ].
 	^ (self pins
@@ -97,17 +97,7 @@ RwResolvedDependencies >> isSatisfiedBy: aCollectionOfRwProjectDependency [
 { #category : 'private' }
 RwResolvedDependencies >> pin: aRwDependencyPin satisfies: aRwProjectDependency [
 
-	aRwProjectDependency localPath
-		ifNotNil: [ :path | ^ aRwDependencyPin isLocal and: [ aRwDependencyPin localPath = path ] ].
-	(aRwDependencyPin isLocal or: [ aRwDependencyPin url ~= aRwProjectDependency url ])
-		ifTrue: [ ^ false ].
-	aRwProjectDependency requirement
-		ifNotNil: [ :requirement | 
-			^ aRwDependencyPin version notNil
-				and: [ requirement allows: aRwDependencyPin version asRwSemanticVersionNumber ] ].
-	aRwProjectDependency commit
-		ifNotNil: [ :commit | ^ aRwDependencyPin commit = commit ].
-	^ aRwDependencyPin branch = aRwProjectDependency branch
+	^ aRwDependencyPin satisfies: aRwProjectDependency
 
 ]
 

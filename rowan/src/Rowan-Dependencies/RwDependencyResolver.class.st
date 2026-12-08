@@ -44,7 +44,7 @@ RwDependencyResolver >> check: aDependency declaredBy: declarerOrNil against: an
 
 	(anArray last isNil and: [ (anArray at: 2) requirement isNil ])
 		ifTrue: [ ^ self ].
-	(self pin: anArray first satisfies: aDependency)
+	(anArray first satisfies: aDependency)
 		ifTrue: [ ^ self ].
 	self
 		signalConflict:
@@ -140,7 +140,7 @@ RwDependencyResolver >> keptPinFor: aDependency previous: anRwResolvedDependenci
 		ifTrue: [ ^ nil ].
 	pin := anRwResolvedDependencies pinFor: aDependency identity.
 	pin ifNil: [ ^ nil ].
-	^ (self pin: pin satisfies: aDependency)
+	^ (pin satisfies: aDependency)
 		ifTrue: [ pin ]
 		ifFalse: [ nil ]
 
@@ -185,13 +185,6 @@ RwDependencyResolver >> newPinFor: aDependency declaredBy: declarerOrNil [
 		at: #version put: version printString;
 		at: #commit put: pair last;
 		yourself
-
-]
-
-{ #category : 'private' }
-RwDependencyResolver >> pin: aRwDependencyPin satisfies: aDependency [
-
-	^ RwResolvedDependencies new pin: aRwDependencyPin satisfies: aDependency
 
 ]
 

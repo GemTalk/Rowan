@@ -130,6 +130,28 @@ RwResolvedDependenciesTest >> testPinForIgnoresCase [
 ]
 
 { #category : 'tests' }
+RwResolvedDependenciesTest >> testPinSatisfies [
+
+	| remote branch commit local |
+	remote := self pinFrom: #(#identity 'Money' #url 'u/Money.git' #version '1.5.0' #commit 'aaa111').
+	self assert: (remote satisfies: (self dependencyFrom: #(#url 'u/Money.git' #exact '1.5.0'))).
+	self deny: (remote satisfies: (self dependencyFrom: #(#url 'u/Money.git' #exact '1.6.0'))).
+	self deny: (remote satisfies: (self dependencyFrom: #(#url 'u/Other/Money.git' #exact '1.5.0'))).
+	self deny: (remote satisfies: (self dependencyFrom: #(#localPath '../Money'))).
+	branch := self pinFrom: #(#identity 'Money' #url 'u/Money.git' #branch 'main' #commit 'bbb222').
+	self assert: (branch satisfies: (self dependencyFrom: #(#url 'u/Money.git' #branch 'main'))).
+	self deny: (branch satisfies: (self dependencyFrom: #(#url 'u/Money.git' #branch 'develop'))).
+	commit := self pinFrom: #(#identity 'Money' #url 'u/Money.git' #commit 'ccc333').
+	self assert: (commit satisfies: (self dependencyFrom: #(#url 'u/Money.git' #commit 'ccc333'))).
+	self deny: (commit satisfies: (self dependencyFrom: #(#url 'u/Money.git' #commit 'ddd444'))).
+	local := self pinFrom: #(#identity 'Money' #localPath '../Money').
+	self assert: (local satisfies: (self dependencyFrom: #(#localPath '../Money'))).
+	self deny: (local satisfies: (self dependencyFrom: #(#localPath '../Money2'))).
+	self deny: (local satisfies: (self dependencyFrom: #(#url 'u/Money.git' #exact '1.5.0')))
+
+]
+
+{ #category : 'tests' }
 RwResolvedDependenciesTest >> testReadStringKeys [
 
 	| resolved file |

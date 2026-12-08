@@ -112,6 +112,22 @@ RwDependencyPin >> printOn: aStream [
 
 ]
 
+{ #category : 'testing' }
+RwDependencyPin >> satisfies: aRwProjectDependency [
+	"True when the receiver is a pin aRwProjectDependency allows: local at its path, or at its url with a version its requirement allows, its commit, or its branch"
+
+	aRwProjectDependency localPath
+		ifNotNil: [ :path | ^ self isLocal and: [ localPath = path ] ].
+	(self isLocal or: [ url ~= aRwProjectDependency url ])
+		ifTrue: [ ^ false ].
+	aRwProjectDependency requirement
+		ifNotNil: [ :requirement | ^ version notNil and: [ requirement allows: version asRwSemanticVersionNumber ] ].
+	aRwProjectDependency commit
+		ifNotNil: [ :aCommit | ^ commit = aCommit ].
+	^ branch = aRwProjectDependency branch
+
+]
+
 { #category : 'private' }
 RwDependencyPin >> setSpec: aDictionary [
 
