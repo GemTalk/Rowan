@@ -640,13 +640,13 @@ RwDependencyLoadTest >> writeComponent: componentName in: aDirectory dependencie
 RwDependencyLoadTest >> writeLock [
 	"Pin lib to 1.0.0 and base, which lib needs, to 1.0.0"
 
-	self writeLockTo: self lockFile
+	self writeLockTo: self lockFile projectName: 'DepTestApp'
 
 ]
 
 { #category : 'private' }
-RwDependencyLoadTest >> writeLockTo: aFileReference [
-	"Write a lock file that pins lib to 1.0.0 and base, which lib needs, to 1.0.0, for the project named by the directory that holds its rowan directory"
+RwDependencyLoadTest >> writeLockTo: aFileReference projectName: aProjectName [
+	"Write the lock file of the project named aProjectName, which pins lib, which that project requires, to 1.0.0, and base, which lib needs, to 1.0.0"
 
 	RwResolvedDependencies new
 		addPin:
@@ -657,7 +657,7 @@ RwDependencyLoadTest >> writeLockTo: aFileReference [
 								at: #url put: (self remote: 'lib');
 								at: #version put: '1.0.0';
 								at: #commit put: libCommit100;
-								at: #requiredBy put: {(aFileReference parent parent basename)};
+								at: #requiredBy put: {aProjectName};
 								yourself));
 		addPin:
 				(RwDependencyPin

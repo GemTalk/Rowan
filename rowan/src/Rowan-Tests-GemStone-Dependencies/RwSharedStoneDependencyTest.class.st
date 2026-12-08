@@ -154,10 +154,10 @@ RwSharedStoneDependencyTest >> testAppUpdatesItsOwnLibrary [
 		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #from : ''1.0.0'' }'
 		uses: #('lib').
 	lockFile := (self appDirectoryNamed: 'DepTestApp') / 'rowan' / 'resolved.ston'.
-	self writeLockTo: lockFile libVersion: '1.0.0' commit: libCommit100.
+	self writeLockTo: lockFile projectName: 'DepTestApp' libVersion: '1.0.0' commit: libCommit100.
 	self load: 'DepTestApp'.
 	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.0.0'.
-	self writeLockTo: lockFile libVersion: '1.1.0' commit: libCommit110.
+	self writeLockTo: lockFile projectName: 'DepTestApp' libVersion: '1.1.0' commit: libCommit110.
 	self load: 'DepTestApp'.
 	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.1.0'.
 	self assert: (self requiredByOf: 'Lib') asArray equals: #('DepTestApp')
@@ -173,7 +173,7 @@ RwSharedStoneDependencyTest >> testDependencyCanBeDiffed [
 		writeApp: 'DepTestApp'
 		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #from : ''1.0.0'' }'
 		uses: #('lib').
-	self writeLockTo: (self appDirectoryNamed: 'DepTestApp') / 'rowan' / 'resolved.ston' libVersion: '1.0.0' commit: libCommit100.
+	self writeLockTo: (self appDirectoryNamed: 'DepTestApp') / 'rowan' / 'resolved.ston' projectName: 'DepTestApp' libVersion: '1.0.0' commit: libCommit100.
 	self load: 'DepTestApp'.
 	checkout := (Rowan projectNamed: 'Lib') repositoryRoot asFileReference.
 	pinSpec := (Rowan image loadedProjectNamed: 'Lib') dependencyPinSpec.
@@ -197,7 +197,7 @@ RwSharedStoneDependencyTest >> testDependencyIsNotReloadedAsTopLevelProject [
 		writeApp: 'DepTestApp'
 		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #from : ''1.0.0'' }'
 		uses: #('lib').
-	self writeLockTo: (self appDirectoryNamed: 'DepTestApp') / 'rowan' / 'resolved.ston' libVersion: '1.0.0' commit: libCommit100.
+	self writeLockTo: (self appDirectoryNamed: 'DepTestApp') / 'rowan' / 'resolved.ston' projectName: 'DepTestApp' libVersion: '1.0.0' commit: libCommit100.
 	self load: 'DepTestApp'.
 	checkout := (Rowan projectNamed: 'Lib') repositoryRoot asFileReference.
 	pinSpec := (Rowan image loadedProjectNamed: 'Lib') dependencyPinSpec.
@@ -544,7 +544,7 @@ RwSharedStoneDependencyTest >> testSecondAppReusesSatisfyingVersion [
 		writeApp: 'DepTestApp2'
 		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #from : ''1.0.0'' }'
 		uses: #('lib').
-	self writeLockTo: (self appDirectoryNamed: 'DepTestApp2') / 'rowan' / 'resolved.ston'.
+	self writeLockTo: (self appDirectoryNamed: 'DepTestApp2') / 'rowan' / 'resolved.ston' projectName: 'DepTestApp2'.
 	self load: 'DepTestApp'.
 	self load: 'DepTestApp2'.
 	self assert: (self classNamed: 'DepTestApp2') notNil.
@@ -566,10 +566,10 @@ RwSharedStoneDependencyTest >> testSharedDependencyKeptAtLoadedVersionIsReported
 		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
 		uses: #('lib').
 	lockFile := (self appDirectoryNamed: 'DepTestApp') / 'rowan' / 'resolved.ston'.
-	self writeLockTo: lockFile libVersion: '1.0.0' commit: libCommit100.
+	self writeLockTo: lockFile projectName: 'DepTestApp' libVersion: '1.0.0' commit: libCommit100.
 	self load: 'DepTestApp'.
 	self load: 'DepTestApp2'.
-	self writeLockTo: lockFile libVersion: '1.1.0' commit: libCommit110.
+	self writeLockTo: lockFile projectName: 'DepTestApp' libVersion: '1.1.0' commit: libCommit110.
 	reports := self reports: 'stays at' during: [ self load: 'DepTestApp' ].
 	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.0.0'.
 	self assert: reports size equals: 1.
@@ -612,8 +612,8 @@ RwSharedStoneDependencyTest >> writeApp: appName dependencies: dependenciesStrin
 ]
 
 { #category : 'private' }
-RwSharedStoneDependencyTest >> writeLockTo: aFileReference libVersion: aString commit: aCommit [
-	"Write a lock file that pins lib to aString at aCommit, and base, which lib needs, to 1.0.0, for the project named by the directory that holds its rowan directory"
+RwSharedStoneDependencyTest >> writeLockTo: aFileReference projectName: aProjectName libVersion: aString commit: aCommit [
+	"Write the lock file of the project named aProjectName, which pins lib, which that project requires, to aString at aCommit, and base, which lib needs, to 1.0.0"
 
 	RwResolvedDependencies new
 		addPin:
@@ -624,7 +624,7 @@ RwSharedStoneDependencyTest >> writeLockTo: aFileReference libVersion: aString c
 								at: #url put: (self remote: 'lib');
 								at: #version put: aString;
 								at: #commit put: aCommit;
-								at: #requiredBy put: {(aFileReference parent parent basename)};
+								at: #requiredBy put: {aProjectName};
 								yourself));
 		addPin:
 				(RwDependencyPin
