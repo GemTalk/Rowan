@@ -443,6 +443,35 @@ RwDependencyLoadTest >> testProjectNameDiffersFromIdentity [
 ]
 
 { #category : 'tests' }
+RwDependencyLoadTest >> testProjectNamesReachesProjectDeclaringUnusedDependencies [
+	"Lib declares #dependencies, but DepTestApp reaches it through #projectNames and loads only its Extra component, which uses none: it loads as before, with no lock file and no dependency source"
+
+	self writeAppDependencies: nil uses: #() projectNames: #('Lib').
+	self
+		write:
+			'RwLoadSpecificationV2 {
+	#specName : ''Lib'',
+	#projectName : ''Lib'',
+	#gitUrl : ''file:' , (sandbox / 'work' / 'lib') pathString
+				,
+					''',
+	#projectSpecFile : ''rowan/project.ston'',
+	#componentNames : [ ''Extra'' ]
+}'
+		to: self appDirectory / 'rowan' / 'projects' / 'Lib.ston'.
+	self loadApp.
+	self assert: (self classNamed: 'DepTestApp') notNil.
+	self assert: (self classNamed: 'DepTestLibExtra') notNil.
+	self assert: (self classNamed: 'DepTestLibCore') isNil.
+	self assert: (self classNamed: 'DepTestBase') isNil.
+	self deny: self lockFile exists.
+	self deny: (sandbox / 'work' / 'lib' / 'rowan' / 'resolved.ston') exists.
+	self deny: sourceAsked.
+	self deny: (sandbox / 'cache') exists
+
+]
+
+{ #category : 'tests' }
 RwDependencyLoadTest >> testProjectWithoutDependenciesLoadsAsBefore [
 	"No lock file is written and no dependency source is asked for"
 

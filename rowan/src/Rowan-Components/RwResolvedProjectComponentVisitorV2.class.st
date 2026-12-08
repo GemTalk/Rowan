@@ -20,10 +20,10 @@ Class {
 }
 
 { #category : 'private' }
-RwResolvedProjectComponentVisitorV2 class >> _checkDependenciesOf: aProject topLevelProject: resolvedProject load: dependencyLoadOrNil [
-	"Only the top-level project's lock file counts, so a project with #dependencies must be the top-level project or one of its dependencies, not a project reached through #projectNames"
+RwResolvedProjectComponentVisitorV2 class >> _checkDependenciesOf: aProject visitor: aVisitor topLevelProject: resolvedProject load: dependencyLoadOrNil [
+	"Only the top-level project's lock file counts, so a project whose components being loaded (those aVisitor visited) use #dependencies must be the top-level project or one of its dependencies, not a project reached through #projectNames. One that only declares #dependencies loads as before."
 
-	(aProject == resolvedProject or: [ aProject dependencies isEmpty ])
+	(aProject == resolvedProject or: [ aVisitor dependencyReferences isEmpty ])
 		ifTrue: [ ^ self ].
 	(dependencyLoadOrNil notNil and: [ dependencyLoadOrNil includesDependencyNamed: aProject projectName ])
 		ifTrue: [ ^ self ].
@@ -31,7 +31,7 @@ RwResolvedProjectComponentVisitorV2 class >> _checkDependenciesOf: aProject topL
 		error:
 			'The project ' , aProject projectName printString
 				,
-					' has #dependencies but is reached through #projectNames: a project with #dependencies must be the top-level project being loaded (here '
+					' uses #dependencies but is reached through #projectNames: a project whose components use #dependencies must be the top-level project being loaded (here '
 				, resolvedProject projectName printString , ') or one of its dependencies'
 ]
 
@@ -68,7 +68,7 @@ RwResolvedProjectComponentVisitorV2 class >> _readProjectsForProject: resolvedPr
 			visitor := self
 				readLoadSpecForProject: pp
 				platformConditionalAttributes: platformConditionalAttributes.
-			self _checkDependenciesOf: pp topLevelProject: resolvedProject load: dependencyLoad.
+			self _checkDependenciesOf: pp visitor: visitor topLevelProject: resolvedProject load: dependencyLoad.
 
 			processedProjects at: pp projectName put: pp.
 
@@ -231,7 +231,7 @@ RwResolvedProjectComponentVisitorV2 class >> readProjectSetForProject: resolvedP
 				withComponentNames: cn
 				customConditionalAttributes: cca
 				platformConditionalAttributes: platformConditionalAttributes.
-			self _checkDependenciesOf: rp topLevelProject: resolvedProject load: dependencyLoad.
+			self _checkDependenciesOf: rp visitor: visitor topLevelProject: resolvedProject load: dependencyLoad.
 
 			processedProjects at: rp projectName put: rp.
 
