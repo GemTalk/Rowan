@@ -1,7 +1,7 @@
 "
 Resolves the dependencies of a project to pins: an RwResolvedDependencies, the lock file rowan/resolved.ston.
 
-The top-level dependencies are resolved first, then the dependencies each resolved dependency declares (asked of the source at the commit it was resolved to), and so on. Every declared dependency is resolved, whatever the conditions of the components that use it. There is one pin per identity: a dependency reached again must agree with the pin already made for it, or the resolve signals an RwDependencyConflict that names both requirements and who declared them.
+The top-level dependencies are resolved first, then the dependencies each resolved dependency declares (asked of the source at the commit it was resolved to), and so on. Every declared dependency is resolved, whatever the conditions of the components that use it. There is one pin per identity: a dependency reached again must agree with the pin already made for it, or the resolve signals an RwDependencyConflict that names both requirements and who declared them. The exception is a top-level #branch, #commit or #localPath, which overrides what other dependencies need for that identity, as the root project may in SwiftPM.
 
 A previous pin (from the lock file) is kept while it still satisfies its dependency, unless #update: names it (nil names them all).
 
@@ -40,8 +40,10 @@ RwDependencyResolver class >> source: anRwDependencySource [
 
 { #category : 'private' }
 RwDependencyResolver >> check: aDependency declaredBy: declarerOrNil against: anArray [
-	"anArray holds the pin already made for aDependency's identity, the dependency it was made for, and who declared that"
+	"anArray holds the pin already made for aDependency's identity, the dependency it was made for, and who declared that. A top-level #branch, #commit or #localPath overrides what other dependencies need (top-level dependencies are resolved first)."
 
+	(anArray last isNil and: [ (anArray at: 2) requirement isNil ])
+		ifTrue: [ ^ self ].
 	(self pin: anArray first satisfies: aDependency)
 		ifTrue: [ ^ self ].
 	self

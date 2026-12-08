@@ -62,6 +62,19 @@ RwDependencyResolverTest >> pinIn: anRwResolvedDependencies for: identity [
 ]
 
 { #category : 'private' }
+RwDependencyResolverTest >> sourceWhereInvoicesNeedsMoney [
+	"Invoices 1.0.0 needs Money exactly 1.5.0; Money also has 2.5.0 and a main branch"
+
+	^ RwFakeDependencySource new
+		addIdentity: 'Money' ref: 'main' commit: 'mon2' dependencies: #();
+		addIdentity: 'Money' version: '1.5.0' commit: 'mon150' dependencies: #();
+		addIdentity: 'Money' version: '2.5.0' commit: 'mon250' dependencies: #();
+		addIdentity: 'Invoices' version: '1.0.0' commit: 'inv100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '1.5.0')) };
+		yourself
+
+]
+
+{ #category : 'private' }
 RwDependencyResolverTest >> sourceWithBranches [
 	"Money and Decimal each have a main branch that has moved on from an older commit"
 
@@ -272,21 +285,66 @@ RwDependencyResolverTest >> testSharedExactGivesOnePin [
 ]
 
 { #category : 'tests' }
-RwDependencyResolverTest >> testTransitiveDisagreeingWithTopLevelConflicts [
+RwDependencyResolverTest >> testTopLevelBranchOverridesTransitive [
+	"The top level may override what a dependency it uses needs"
 
-	| source explanation |
-	source := RwFakeDependencySource new
-		addIdentity: 'Money' ref: 'main' commit: 'mon2' dependencies: #();
-		addIdentity: 'Money' version: '1.5.0' commit: 'mon150' dependencies: #();
-		addIdentity: 'Invoices' version: '1.0.0' commit: 'inv100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '1.5.0')) };
-		yourself.
+	| resolved money |
+	resolved := (RwDependencyResolver source: self sourceWhereInvoicesNeedsMoney)
+		resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #branch 'main')). (self dependencyFrom: #(#url 'https://example.com/Invoices.git' #exact '1.0.0')) }
+		previous: nil.
+	money := self pinIn: resolved for: 'Money'.
+	self assert: money branch equals: 'main'.
+	self assert: money commit equals: 'mon2'.
+	self assert: money version isNil.
+	self deny: money isTransitive.
+	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('Invoices' 'Money')
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testTopLevelCommitOverridesTransitive [
+	"The top level may override what a dependency it uses needs"
+
+	| resolved money |
+	resolved := (RwDependencyResolver source: self sourceWhereInvoicesNeedsMoney)
+		resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #commit 'mon2')). (self dependencyFrom: #(#url 'https://example.com/Invoices.git' #exact '1.0.0')) }
+		previous: nil.
+	money := self pinIn: resolved for: 'Money'.
+	self assert: money commit equals: 'mon2'.
+	self assert: money version isNil.
+	self deny: money isTransitive.
+	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('Invoices' 'Money')
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testTopLevelExactDisagreeingWithTransitiveConflicts [
+	"Only #branch, #commit and #localPath override: a top-level version requirement must agree"
+
+	| explanation |
 	explanation := self
 		explanationOfConflictIn: [ 
-			(RwDependencyResolver source: source)
-				resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #branch 'main')). (self dependencyFrom: #(#url 'https://example.com/Invoices.git' #exact '1.0.0')) }
+			(RwDependencyResolver source: self sourceWhereInvoicesNeedsMoney)
+				resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '2.5.0')). (self dependencyFrom: #(#url 'https://example.com/Invoices.git' #exact '1.0.0')) }
 				previous: nil ].
 	self assert: explanation notNil.
-	#('Money' 'Invoices' '1.5.0' 'main') do: [ :each | self assert: (explanation includesString: each) ]
+	#('Money' 'Invoices' '1.5.0' '2.5.0') do: [ :each | self assert: (explanation includesString: each) ]
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testTopLevelLocalPathOverridesTransitive [
+	"The top level may override what a dependency it uses needs"
+
+	| resolved money |
+	resolved := (RwDependencyResolver source: self sourceWhereInvoicesNeedsMoney)
+		resolve: { (self dependencyFrom: #(#localPath '../Money')). (self dependencyFrom: #(#url 'https://example.com/Invoices.git' #exact '1.0.0')) }
+		previous: nil.
+	money := self pinIn: resolved for: 'Money'.
+	self assert: money isLocal.
+	self assert: money localPath equals: '../Money'.
+	self deny: money isTransitive.
+	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('Invoices' 'Money')
 
 ]
 
