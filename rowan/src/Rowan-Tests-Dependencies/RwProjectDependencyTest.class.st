@@ -1,0 +1,162 @@
+"
+Tests for RwProjectDependency and for the #dependencies of a project specification: identity, the rule that exactly one way of choosing a version is given, and reading and writing project.ston.
+"
+Class {
+	#name : 'RwProjectDependencyTest',
+	#superclass : 'TestCase',
+	#category : 'Rowan-Tests-Dependencies'
+}
+
+{ #category : 'private' }
+RwProjectDependencyTest >> dependencyFrom: pairs [
+	"pairs is an Array of key, value, key, value ..."
+
+	| spec |
+	spec := Dictionary new.
+	1 to: pairs size by: 2 do: [ :i | spec at: (pairs at: i) put: (pairs at: i + 1) ].
+	^ RwProjectDependency fromSpec: spec
+
+]
+
+{ #category : 'private' }
+RwProjectDependencyTest >> specWithTwoDependencies [
+
+	^ RwProjectSpecificationV3 new
+		projectName: 'Example';
+		dependencies:
+				{(self dependencyFrom: #(#url 'https://github.com/acme/Money.git' #from '1.2.0')).
+				(self dependencyFrom: #(#localPath '../HttpClient' #loadSpec 'Standalone'))};
+		yourself
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testAccessors [
+
+	| dependency |
+	dependency := self dependencyFrom: #(#url 'https://github.com/acme/Money.git' #from '1.2.0' #loadSpec 'Standalone').
+	self assert: dependency url equals: 'https://github.com/acme/Money.git'.
+	self assert: dependency localPath isNil.
+	self assert: dependency branch isNil.
+	self assert: dependency commit isNil.
+	self assert: dependency loadSpecName equals: 'Standalone'.
+	self assert: (dependency requirement allows: '1.5.0' asRwSemanticVersionNumber).
+	self deny: (dependency requirement allows: '2.0.0' asRwSemanticVersionNumber).
+	self assert: (self dependencyFrom: #(#url 'u/Money.git' #branch 'main')) branch equals: 'main'.
+	self assert: (self dependencyFrom: #(#url 'u/Money.git' #commit 'abc123')) commit equals: 'abc123'.
+	self assert: (self dependencyFrom: #(#localPath '../Money')) requirement isNil
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testDuplicateIdentityIsAnError [
+
+	| first second |
+	first := self dependencyFrom: #(#url 'https://github.com/acme/Money.git' #from '1.0.0').
+	second := self dependencyFrom: #(#url 'https://github.com/other/money.git' #branch 'main').
+	self should: [ RwProjectSpecificationV3 new dependencies: {first. second} ] raise: Error
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testExactlyOneKind [
+
+	self should: [ self dependencyFrom: #(#url 'u/Money.git' #from '1.0.0' #branch 'main') ] raise: Error.
+	self should: [ self dependencyFrom: #(#url 'u/Money.git' #commit 'abc' #branch 'main') ] raise: Error.
+	self should: [ self dependencyFrom: #(#url 'u/Money.git') ] raise: Error.
+	self should: [ self dependencyFrom: #(#localPath '../Money' #branch 'main') ] raise: Error.
+	self should: [ self dependencyFrom: #(#url 'u/Money.git' #from '1.0.0' #exact '1.0.0') ] raise: Error
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testIdentityFromLocalPath [
+
+	self assert: (self dependencyFrom: #(#localPath '../HttpClient')) identity equals: 'HttpClient'.
+	self assert: (self dependencyFrom: #(#localPath '../HttpClient/')) identity equals: 'HttpClient'
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testIdentityFromUrl [
+
+	self
+		assert: (self dependencyFrom: #(#url 'https://github.com/acme/Money.git' #from '1.0.0')) identity
+		equals: 'Money'.
+	self
+		assert: (self dependencyFrom: #(#url 'git@github.com:GemTalk/mcp_server.git' #from '1.0.0')) identity
+		equals: 'mcp_server'.
+	self
+		assert: (self dependencyFrom: #(#url 'https://github.com/acme/Money' #from '1.0.0')) identity
+		equals: 'Money'
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testNeedsUrlOrLocalPathButNotBoth [
+
+	self should: [ self dependencyFrom: #(#from '1.0.0') ] raise: Error.
+	self should: [ self dependencyFrom: #(#url 'u/Money.git' #localPath '../Money') ] raise: Error
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testProjectSpecRoundTrip [
+
+	| spec directory file contents copy |
+	spec := self specWithTwoDependencies.
+	directory := RwAbstractV2Test _testRowanProjectsSandbox / 'RwProjectDependencyTestSpec'.
+	directory ensureDeleteAll.
+	[ 
+	(directory / spec projectSpecPath) ensureCreateDirectory.
+	spec exportTo: directory.
+	file := directory / spec projectSpecPath / spec specName , 'ston'.
+	contents := file readStreamDo: [ :stream | stream contents ].
+	self assert: (contents indexOfSubCollection: 'dependencies') > 0.
+	copy := RwSpecification fromFile: file pathString ]
+		ensure: [ directory ensureDeleteAll ].
+	self assert: copy dependencies size equals: 2.
+	self assert: (copy dependencies collect: [ :each | each identity ]) asArray equals: #('Money' 'HttpClient').
+	self assert: copy dependencies asArray equals: spec dependencies asArray.
+	self assert: (copy dependencies collect: [ :each | each asSpec ]) asArray equals: (spec dependencies collect: [ :each | each asSpec ]) asArray.
+	self assert: copy _dependencies equals: spec _dependencies
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testProjectSpecWithoutDependenciesUnchanged [
+
+	| spec |
+	spec := RwProjectSpecificationV3 new projectName: 'Example'; yourself.
+	self assert: spec dependencies equals: #().
+	self assert: ((STON toString: spec) indexOfSubCollection: 'dependencies') equals: 0.
+	spec dependencies: #().
+	self assert: ((STON toString: spec) indexOfSubCollection: 'dependencies') equals: 0.
+	self assert: spec equals: (STON fromString: (STON toString: spec))
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testSpecEqualityAndCopyIncludeDependencies [
+
+	| spec other |
+	spec := self specWithTwoDependencies.
+	other := self specWithTwoDependencies.
+	self assert: spec equals: other.
+	self assert: spec hash equals: other hash.
+	other dependencies: {(self dependencyFrom: #(#url 'u/Money.git' #branch 'main'))}.
+	self deny: spec = other.
+	self assert: spec copyAsV4 dependencies asArray equals: spec dependencies asArray
+
+]
+
+{ #category : 'tests' }
+RwProjectDependencyTest >> testStringKeysAreAccepted [
+
+	| dependency |
+	dependency := RwProjectDependency
+		fromSpec: (Dictionary new at: 'url' put: 'u/Money.git'; at: 'from' put: '1.0.0'; yourself).
+	self assert: dependency identity equals: 'Money'.
+	self assert: dependency url equals: 'u/Money.git'
+
+]

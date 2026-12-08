@@ -194,6 +194,13 @@ RwAbstractResolvedProjectV2 >> customConditionalAttributes: anArray [
 ]
 
 { #category : 'accessing' }
+RwAbstractResolvedProjectV2 >> dependencies [
+	"The projects the project declares it depends on, an Array of RwProjectDependency"
+
+	^ projectSpecification dependencies
+]
+
+{ #category : 'accessing' }
 RwAbstractResolvedProjectV2 >> methodSortOrder [
 
 	^ projectSpecification methodSortOrder

@@ -35,7 +35,7 @@ RwProjectSpecificationV2Test >> testComparison_1 [
 		assert:
 			(x := RwProjectSpecificationV2 allInstVarNames)
 				=
-					#(#'specName' #'projectName' #'projectSpecPath' #'componentsPath' #'packagesPath' #'projectsPath' #'specsPath' #'packageFormat' #'packageConvention' #'comment' #'repoType' #'loadedCommitId' #'unicodeSource').	"If inst vars don't match, copy and hash methods have to change"
+					#(#'specName' #'projectName' #'projectSpecPath' #'componentsPath' #'packagesPath' #'projectsPath' #'specsPath' #'packageFormat' #'packageConvention' #'comment' #'repoType' #'loadedCommitId' #'unicodeSource' #'dependencies').	"If inst vars don't match, copy and hash methods have to change"
 
 	stonString := STON toStringPretty: projectSpecification.
 
@@ -90,7 +90,7 @@ RwProjectSpecificationV2Test >> testComparisonV3_1 [
 		assert:
 			(x := RwProjectSpecificationV3 allInstVarNames)
 				=
-					#(#'specName' #'projectName' #'projectSpecPath' #'componentsPath' #'packagesPath' #'projectsPath' #'specsPath' #'packageFormat' #'packageConvention' #'comment' #'repoType' #'loadedCommitId' #'unicodeSource' #'projectVersion').	"If inst vars don't match, copy and hash methods have to change"
+					#(#'specName' #'projectName' #'projectSpecPath' #'componentsPath' #'packagesPath' #'projectsPath' #'specsPath' #'packageFormat' #'packageConvention' #'comment' #'repoType' #'loadedCommitId' #'unicodeSource' #'dependencies' #'projectVersion').	"If inst vars don't match, copy and hash methods have to change"
 
 	stonString := STON toStringPretty: projectSpecification.
 

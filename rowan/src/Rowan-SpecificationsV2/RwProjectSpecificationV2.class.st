@@ -21,7 +21,8 @@ Class {
 		'comment',
 		'repoType',
 		'loadedCommitId',
-		'unicodeSource'
+		'unicodeSource',
+		'dependencies'
 	],
 	#category : 'Rowan-SpecificationsV2'
 }
@@ -29,6 +30,13 @@ Class {
 { #category : 'accessing' }
 RwProjectSpecificationV2 class >> label [
 	^ 'project specification '
+]
+
+{ #category : 'accessing' }
+RwProjectSpecificationV2 >> _dependencies [
+	"direct access to IV ... used for copying"
+
+	^ dependencies
 ]
 
 { #category : 'accessing' }
@@ -86,7 +94,9 @@ RwProjectSpecificationV2 >> = anObject [
 																			self comment = anObject comment
 																				and: [ 
 																					self loadedCommitId = anObject loadedCommitId
-																						and: [ self unicodeSource = anObject unicodeSource ] ] ] ] ] ] ] ] ] ] ]
+																						and: [ 
+																							self unicodeSource = anObject unicodeSource
+																								and: [ self _dependencies = anObject _dependencies ] ] ] ] ] ] ] ] ] ] ] ]
 ]
 
 { #category : 'accessing' }
@@ -128,6 +138,7 @@ RwProjectSpecificationV2 >> copyAsV3 [
 		specName: self specName;
 		specsPath: self specsPath;
 		unicodeSource: self _unicodeSource;
+		dependencies: self dependencies;
 		yourself
 ]
 
@@ -149,7 +160,45 @@ RwProjectSpecificationV2 >> copyAsV4 [
 		specName: self specName;
 		specsPath: self specsPath;
 		unicodeSource: self _unicodeSource;
+		dependencies: self dependencies;
 		yourself
+]
+
+{ #category : 'accessing' }
+RwProjectSpecificationV2 >> dependencies [
+	"The projects this project depends on, as an Array of RwProjectDependency. Empty when the project
+		declares none."
+
+	^ dependencies isNil
+		ifTrue: [ #() ]
+		ifFalse: [ dependencies collect: [ :each | RwProjectDependency fromSpec: each ] ]
+]
+
+{ #category : 'accessing' }
+RwProjectSpecificationV2 >> dependencies: anArrayOfDependenciesOrNil [
+	"An empty (or nil) collection is not written to the project specification. Each element is an
+		RwProjectDependency or a Dictionary describing one. Two dependencies may not have the same
+		identity (compared without regard to case)."
+
+	| specs identities |
+	(anArrayOfDependenciesOrNil isNil or: [ anArrayOfDependenciesOrNil isEmpty ])
+		ifTrue: [ 
+			dependencies := nil.
+			^ self ].
+	specs := anArrayOfDependenciesOrNil
+		collect: [ :each | 
+			(each isKindOf: RwProjectDependency)
+				ifTrue: [ each asSpec ]
+				ifFalse: [ (RwProjectDependency fromSpec: each) asSpec ] ].
+	identities := Set new.
+	specs
+		do: [ :each | 
+			| identity |
+			identity := (RwProjectDependency fromSpec: each) identity asLowercase.
+			(identities includes: identity)
+				ifTrue: [ self error: 'Duplicate dependency on ' , identity printString ].
+			identities add: identity ].
+	dependencies := specs asArray
 ]
 
 { #category : 'exporting' }
@@ -179,6 +228,7 @@ RwProjectSpecificationV2 >> hash [
 	hashValue := hashValue bitXor: self packageConvention hash.
 	hashValue := hashValue bitXor: self loadedCommitId hash.
 	hashValue := hashValue bitXor: self unicodeSource hash.
+	hashValue := hashValue bitXor: self _dependencies hash.
 	^ hashValue
 ]
 
