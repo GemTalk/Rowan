@@ -1,0 +1,71 @@
+#!/bin/sh
+#
+# rowan <command> [<args>] -- manage the dependencies of a Rowan project.
+#
+# add, resolve, update and outdated run rowanDependencies.solo (superdoit_rowan3_solo, no stone
+# needed); load runs rowanLoad.stone (superdoit_stone). Both are in the directory of this script.
+
+usage() {
+	cat <<'END_OF_USAGE'
+USAGE
+      rowan [--help | -h]
+      rowan add <url> (--from=<x.y.z> | --upToNextMinor=<x.y.z> | --exact=<x.y.z> |
+                       --branch=<branch> | --commit=<sha>)
+                [--loadSpec=<spec-name>] [--project=<project-directory>]
+      rowan add --localPath=<directory> [--loadSpec=<spec-name>] [--project=<project-directory>]
+      rowan resolve [--project=<project-directory>]
+      rowan update [<identity>...] [--project=<project-directory>]
+      rowan outdated [--project=<project-directory>]
+      rowan load [--project=<project-directory>] [-- <topaz-args>]
+
+DESCRIPTION
+  Manage the #dependencies of the Rowan project in <project-directory> (the directory
+  holding rowan/project.ston or project.ston; by default, the current directory), and
+  its lock file, rowan/resolved.ston.
+
+  rowan add        Add a dependency to project.ston, resolve, and write the lock file.
+                   If the add fails, project.ston and the lock file are left as they were.
+  rowan resolve    Resolve the dependencies the lock file does not pin yet, and write
+                   it, without loading.
+  rowan update     Resolve again, letting the dependencies named (all of them when none
+                   is named) move to the newest versions their requirements allow, and
+                   rewrite the lock file.
+  rowan outdated   List the dependencies with newer versions, within their requirements
+                   and overall. Changes nothing.
+  rowan load       Load the project and its dependencies, as the lock file pins them,
+                   into a stone, and commit.
+
+  add, resolve, update and outdated run solo (superdoit_rowan3_solo, against
+  $GEMSTONE/bin/extent0.rowan3.dbf, whose Rowan must have project dependencies). load
+  runs superdoit_stone, and takes topaz arguments after --.
+
+  The exit status is not 0 on an error, which is explained on stderr. Use
+  rowan <command> --help for the options of one command.
+
+EXAMPLES
+  rowan add https://github.com/GemTalk/Money.git --from=1.0.0
+  rowan add --localPath=../Money --project=$ROWAN_PROJECTS_HOME/Invoices
+  rowan update money
+  rowan outdated
+  rowan load -- -L -I .topazini
+END_OF_USAGE
+}
+
+# the directory of this script, following symbolic links to it
+script=$0
+while [ -h "$script" ]; do
+	link=$(readlink "$script")
+	case "$link" in
+		/*) script=$link ;;
+		*) script=$(dirname "$script")/$link ;;
+	esac
+done
+bin=$(dirname "$script")
+
+case "$1" in
+	add | resolve | update | outdated) exec "$bin/rowanDependencies.solo" "$@" ;;
+	load) shift; exec "$bin/rowanLoad.stone" "$@" ;;
+	-h | --help) usage; exit 0 ;;
+	'') usage >&2; exit 2 ;;
+	*) echo "rowan: unknown command '$1'" >&2; echo "Use rowan --help for the commands." >&2; exit 2 ;;
+esac

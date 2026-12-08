@@ -1,0 +1,153 @@
+#!/usr/bin/env superdoit_rowan3_solo
+options
+{
+SuperDoitOptionalOptionWithRequiredArg long: 'project'.
+
+SuperDoitOptionalOptionWithRequiredArg long: 'from'.
+SuperDoitOptionalOptionWithRequiredArg long: 'upToNextMinor'.
+SuperDoitOptionalOptionWithRequiredArg long: 'exact'.
+SuperDoitOptionalOptionWithRequiredArg long: 'branch'.
+SuperDoitOptionalOptionWithRequiredArg long: 'commit'.
+SuperDoitOptionalOptionWithRequiredArg long: 'localPath'.
+SuperDoitOptionalOptionWithRequiredArg long: 'loadSpec'.
+}
+%
+usage
+-----
+USAGE
+      rowan add <url> (--from=<x.y.z> | --upToNextMinor=<x.y.z> | --exact=<x.y.z> |
+                       --branch=<branch> | --commit=<sha>)
+                [--loadSpec=<spec-name>] [--project=<project-directory>]
+      rowan add --localPath=<directory> [--loadSpec=<spec-name>] [--project=<project-directory>]
+      rowan resolve [--project=<project-directory>]
+      rowan update [<identity>...] [--project=<project-directory>]
+      rowan outdated [--project=<project-directory>]
+
+      $basename [--help | -h] [--debug | -D] (add|resolve|update|outdated) ...
+
+DESCRIPTION
+  The rowan commands that run solo, without a stone (see bin/rowan). Each works on the
+  Rowan project in <project-directory> (the directory holding rowan/project.ston or
+  project.ston; by default, the current directory) through Rowan projectTools dependencies.
+
+  add       Add a dependency on <url> to the #dependencies of project.ston, resolve,
+            and write the lock file, rowan/resolved.ston. Prints what changed in it.
+            If the add fails, project.ston and the lock file are left as they were.
+  resolve   Resolve the dependencies the lock file does not pin yet, and write it,
+            without loading. Prints what changed in it.
+  update    Resolve again, letting the dependencies named by <identity> (all of them
+            when none is named) move to the newest versions their requirements allow,
+            and rewrite the lock file. Prints what changed in it.
+  outdated  Print the dependencies the lock file pins at a version older than the
+            newest their requirements allow, or than the newest overall.
+
+  A change is printed as: <identity> <before> -> <after>, where (none) is no pin.
+
+OPTIONS
+  -h, --help           display usage message
+  -D, --debug          bring up topaz debugger in the event of a script error
+  --project=<project-directory>
+                       The directory of the project. By default, the current directory.
+  --from=<x.y.z>       add: any version from x.y.z up to the next major version.
+  --upToNextMinor=<x.y.z>
+                       add: any version from x.y.z up to the next minor version.
+  --exact=<x.y.z>      add: exactly version x.y.z.
+  --branch=<branch>    add: the head of <branch>.
+  --commit=<sha>       add: the commit <sha>.
+  --localPath=<directory>
+                       add: the project in <directory>, used as it is (no <url>). A
+                       relative path is relative to the project directory.
+  --loadSpec=<spec-name>
+                       add: load the dependency with its load spec <spec-name>, rather
+                       than its default one.
+
+EXAMPLES
+  rowan add https://github.com/GemTalk/Money.git --from=1.0.0
+  rowan add --localPath=../Money --project=$ROWAN_PROJECTS_HOME/Invoices
+  rowan resolve
+  rowan update money
+  rowan outdated --project=$ROWAN_PROJECTS_HOME/Invoices
+-----
+%
+method
+printChanges: changes
+	"changes are { identity. before. after }, as Rowan projectTools dependencies answers them"
+
+	changes isEmpty
+		ifTrue: [
+			self stdout
+				nextPutAll: 'The lock file did not change.';
+				lf ].
+	changes
+		do: [ :change |
+			self stdout
+				nextPutAll: (change at: 1) , ' ' , ((change at: 2) ifNil: [ '(none)' ]) , ' -> ' , ((change at: 3) ifNil: [ '(none)' ]);
+				lf ].
+	^ self noResult
+%
+method
+printOutdated: outdated
+	"outdated are { identity. pinned. newestAllowed. newestOverall }, as Rowan projectTools dependencies answers them; print them as a table"
+
+	| rows widths |
+	outdated isEmpty
+		ifTrue: [
+			self stdout
+				nextPutAll: 'No dependency is outdated.';
+				lf.
+			^ self noResult ].
+	rows := {#('Dependency' 'Locked' 'Allowed' 'Newest')} , (outdated collect: [ :each | each collect: [ :field | field ifNil: [ '-' ] ] ]).
+	widths := (1 to: 4) collect: [ :column | rows inject: 0 into: [ :width :row | width max: (row at: column) size ] ].
+	rows
+		do: [ :row |
+			1 to: 4 do: [ :column |
+				self stdout nextPutAll: (row at: column).
+				column < 4
+					ifTrue: [ self stdout nextPutAll: (String new: (widths at: column) - (row at: column) size + 2 withAll: $ ) ] ].
+			self stdout lf ].
+	^ self noResult
+%
+method
+requirement
+	"The requirement of rowan add, from its options"
+
+	| requirement |
+	requirement := Dictionary new.
+	#(#from #upToNextMinor #exact #branch #commit #localPath #loadSpec)
+		do: [ :key | (self perform: key) ifNotNil: [ :value | requirement at: key put: value ] ].
+	^ requirement
+%
+doit
+	[
+	| args command projectRoot tool |
+	(Rowan projectTools respondsTo: #dependencies)
+		ifFalse: [
+			self
+				error:
+					'This Rowan has no project dependencies (Rowan projectTools dependencies): rowan needs a solo extent ($GEMSTONE/bin/extent0.rowan3.dbf) whose Rowan has them' ].
+	args := self positionalArgs asOrderedCollection.
+	args isEmpty
+		ifTrue: [ self error: 'Missing command: add, resolve, update or outdated' ].
+	command := args removeFirst.
+	projectRoot := self project ifNil: [ FileSystem workingDirectory ].
+	tool := Rowan projectTools dependencies.
+	command = 'add'
+		ifTrue: [
+			args size > 1
+				ifTrue: [ self error: 'rowan add takes one <url>, not ' , args size printString ].
+			^ self printChanges: (tool add: (args isEmpty ifTrue: [ nil ] ifFalse: [ args first ]) requirement: self requirement in: projectRoot) ].
+	(args notEmpty and: [ command ~= 'update' ])
+		ifTrue: [ self error: 'rowan ' , command , ' takes no arguments, not ' , args first printString ].
+	command = 'resolve'
+		ifTrue: [ ^ self printChanges: (tool resolveIn: projectRoot) ].
+	command = 'update'
+		ifTrue: [ ^ self printChanges: (tool update: (args isEmpty ifTrue: [ nil ] ifFalse: [ args asArray ]) in: projectRoot) ].
+	command = 'outdated'
+		ifTrue: [ ^ self printOutdated: (tool outdatedIn: projectRoot) ].
+	self error: 'Unknown command ' , command printString , ': use add, resolve, update or outdated' ]
+		on: Error
+		do: [ :ex |
+			((self respondsTo: #'debug') and: [ self debug ])
+				ifTrue: [ ex pass ].
+			self exit: (ex messageText ifNil: [ ex description ]) withStatus: 1 ]
+%

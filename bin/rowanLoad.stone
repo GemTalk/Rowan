@@ -1,0 +1,66 @@
+#!/usr/bin/env superdoit_stone
+options
+{
+SuperDoitOptionalOptionWithRequiredArg long: 'project'.
+}
+%
+usage
+-----
+USAGE
+      rowan load [--project=<project-directory>] [-- <topaz-args>]
+
+      $basename [--help | -h] [--debug | -D] [--project=<project-directory>] [-- <topaz-args>]
+
+DESCRIPTION
+  The rowan command that loads into a stone (see bin/rowan). Loads the Rowan project in
+  <project-directory> (the directory holding rowan/project.ston or project.ston; by
+  default, the current directory) and its dependencies, as its lock file
+  (rowan/resolved.ston) pins them, through Rowan projectTools dependencies, and commits.
+  If the lock file does not pin every dependency, they are resolved and it is written
+  first. Prints the dependencies whose loaded version changed, as:
+  <identity> <before> -> <after>, where (none) is not loaded.
+
+OPTIONS
+  -h, --help           display usage message
+  -D, --debug          bring up topaz debugger in the event of a script error
+  --project=<project-directory>
+                       The directory of the project. By default, the current directory
+                       (of the gem: give it when the gem is not linked).
+
+EXAMPLES
+  rowan load -- -L -I .topazini
+  rowan load --project=$ROWAN_PROJECTS_HOME/Invoices -- -L -I .topazini
+-----
+%
+method
+printChanges: changes
+	"changes are { identity. before. after }, as Rowan projectTools dependencies answers them"
+
+	changes isEmpty
+		ifTrue: [
+			self stdout
+				nextPutAll: 'No dependency changed.';
+				lf ].
+	changes
+		do: [ :change |
+			self stdout
+				nextPutAll: (change at: 1) , ' ' , ((change at: 2) ifNil: [ '(none)' ]) , ' -> ' , ((change at: 3) ifNil: [ '(none)' ]);
+				lf ].
+	^ self noResult
+%
+doit
+	[
+	| changes |
+	self positionalArgs isEmpty
+		ifFalse: [ self error: 'rowan load takes no arguments, not ' , self positionalArgs first printString ].
+	(Rowan projectTools respondsTo: #dependencies)
+		ifFalse: [ self error: 'This Rowan has no project dependencies (Rowan projectTools dependencies)' ].
+	changes := Rowan projectTools dependencies loadIn: (self project ifNil: [ FileSystem workingDirectory ]).
+	System commit.
+	^ self printChanges: changes ]
+		on: Error
+		do: [ :ex |
+			((self respondsTo: #'debug') and: [ self debug ])
+				ifTrue: [ ex pass ].
+			self exit: (ex messageText ifNil: [ ex description ]) withStatus: 1 ]
+%
