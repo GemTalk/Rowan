@@ -189,7 +189,10 @@ RwUrlTest >> testUrlPathDecodesUtf8Escapes [
 		equals: { 'caf' , eAcute . 'x' }.
 	self
 		assert: ('file:/' , eAcute , '%C3%A9') asRwUrl segments asArray
-		equals: { eAcute , eAcute }
+		equals: { eAcute , eAcute }.
+	self
+		assert: 'file:/a%F0%9F%98%80b' asRwUrl segments asArray
+		equals: { 'a' , (String with: (Character withValue: 16r1F600)) , 'b' }
 ]
 
 { #category : 'tests' }
@@ -198,6 +201,24 @@ RwUrlTest >> testUrlPathKeepsInvalidUtf8Escapes [
 	self
 		assert: 'file:/a%FFb/c%C3/%C3%28/d%20%FF' asRwUrl segments asArray
 		equals: { 'a%FFb' . 'c%C3' . '%C3(' . 'd %FF' }.
+	"a lone continuation byte"
+	self assert: 'file:/x%A9' asRwUrl segments asArray equals: { 'x%A9' }.
+	"overlong encodings of /"
+	self
+		assert: 'file:/%C0%AF/%E0%80%AF/%F0%80%80%AF' asRwUrl segments asArray
+		equals: { '%C0%AF' . '%E0%80%AF' . '%F0%80%80%AF' }.
+	"an encoded surrogate, and a code point above U+10FFFF"
+	self
+		assert: 'file:/%ED%A0%80/%F4%90%80%80' asRwUrl segments asArray
+		equals: { '%ED%A0%80' . '%F4%90%80%80' }.
+	"lead bytes that never start a sequence, followed by three continuation bytes"
+	self
+		assert: 'file:/%F5%80%80%80/%F8%80%80%80/%FF%80%80%80' asRwUrl segments asArray
+		equals: { '%F5%80%80%80' . '%F8%80%80%80' . '%FF%80%80%80' }.
+	"an invalid third or fourth byte"
+	self
+		assert: 'file:/%E2%82%41/%F0%9F%98%41' asRwUrl segments asArray
+		equals: { '%E2%82A' . '%F0%9F%98A' }.
 	self
 		assert: 'https://example.com/a%FFb/x' asRwUrl segments asArray
 		equals: { 'a%FFb' . 'x' }

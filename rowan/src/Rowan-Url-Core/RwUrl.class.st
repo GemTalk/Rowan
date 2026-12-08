@@ -252,8 +252,9 @@ RwUrl >> unescapePathSegment: aString [
 	"Answer the path segment aString with each %XX escape decoded. A run of
 	escapes is decoded as UTF-8, so %C3%A9 is one character. An escape that is
 	not part of a well-formed UTF-8 sequence is kept as it is, as is a % not
-	followed by two hex digits. Unlike #unescapePercents, which decodes form
-	data, a + is left as it is: in a path it is a literal character."
+	followed by two hex digits. So a%FFb and a%25FFb both decode to a%FFb, by
+	design. Unlike #unescapePercents, which decodes form data, a + is left as it
+	is: in a path it is a literal character."
 
 	| ans pos runStart |
 	ans := WriteStream on: String new.
