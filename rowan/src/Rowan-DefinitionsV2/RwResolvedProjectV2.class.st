@@ -83,22 +83,6 @@ RwResolvedProjectV2 class >> requiredLoadSpecs: anRwLoadSpecificationV2 platform
 ]
 
 { #category : 'private' }
-RwResolvedProjectV2 >> _activePackageNames [
-	"the names of the packages in the components that are active under the project's platform and custom conditional attributes"
-
-	| activeNames |
-	activeNames := Set new.
-	self _projectComponents
-		conditionalComponentsStartingWith: self componentNames
-		customConditionalAttributes: self customConditionalAttributes
-		platformConditionalAttributes:
-			(self _projectDefinitionPlatformConditionalAttributes
-				ifNil: [ self platformConditionalAttributes ])
-		do: [ :aComponent | activeNames addAll: aComponent packageNames ].
-	^ activeNames
-]
-
-{ #category : 'private' }
 RwResolvedProjectV2 >> _addPackageNames: somePackageNames for: aComponent [
 	self addPackages: somePackageNames forComponent: aComponent
 ]
@@ -135,6 +119,16 @@ RwResolvedProjectV2 >> _checkProjectDirectoryStructure [
 ]
 
 { #category : 'private' }
+RwResolvedProjectV2 >> _componentPackageNames [
+	"the names of the packages that the project's components list, under any condition"
+
+	| names |
+	names := Set new.
+	self _projectComponents do: [ :aComponent | names addAll: aComponent packageNames ].
+	^ names
+]
+
+{ #category : 'private' }
 RwResolvedProjectV2 >> _packageFormatNamed: formatName [
 	"Rowan has always read and written any format other than tonel and topaz as filetree"
 
@@ -145,13 +139,13 @@ RwResolvedProjectV2 >> _packageFormatNamed: formatName [
 
 { #category : 'private' }
 RwResolvedProjectV2 >> _packageOrderAndWaitingNames [
-	"Answer an Array: the active package names, each after the active packages it requires, taking the alphabetically
+	"Answer an Array: the names of the packages read, each after the packages it requires, taking the alphabetically
 		first ready package at each step; and the names (alphabetically) of the packages left waiting on each other, or
-		on a cycle. A requirement on a package that is not active is ignored here (see #checkPackageRequirements)."
+		on a cycle. A requirement on a package that was not read is ignored here (see #checkPackageRequirements)."
 
 	| remaining ordered placed thePackages next |
 	thePackages := self packages.
-	remaining := self _activePackageNames asArray sort.
+	remaining := self packageNames asArray sort.
 	ordered := OrderedCollection new.
 	placed := Set new.
 	[ 
@@ -724,29 +718,32 @@ RwResolvedProjectV2 >> checkout: aCommittish [
 
 { #category : 'actions' }
 RwResolvedProjectV2 >> checkPackageRequirements [
-	"Signal an Error naming the packages involved when the active packages' requires (RwPackageDefinition>>requires)
-		name a package the project does not have, name a package that is not active under the project's conditional
-		attributes, or form a cycle. Answer the receiver otherwise. A load checks this before it changes the image."
+	"Signal an Error naming the packages involved when the requires (RwPackageDefinition>>requires) of the packages read
+		name a package that no component of the project lists, name a package that was not read (one whose component is
+		not active under the conditional attributes the project was read with), or form a cycle. Answer the receiver
+		otherwise. A load checks this before it changes the image, and loads the packages read."
 
-	| thePackages activeNames problems cycle notRequired |
+	| thePackages readNames componentPackageNames problems cycle notRequired |
 	thePackages := self packages.
 	(thePackages values anySatisfy: [ :package | package requires notEmpty ])
 		ifFalse: [ ^ self ].
-	activeNames := self _activePackageNames.
+	readNames := self packageNames asArray sort.
+	componentPackageNames := self _componentPackageNames.
 	problems := OrderedCollection new.
-	activeNames asArray sort
+	readNames
 		do: [ :packageName | 
 			(thePackages at: packageName) requires
 				do: [ :required | 
-					(activeNames includes: required)
+					(readNames includes: required)
 						ifFalse: [ 
 							problems
 								add:
 									'the package ' , packageName printString , ' requires '
 										, required printString , ', which is '
 										,
-											((thePackages includesKey: required)
-												ifTrue: [ 'not active under the conditional attributes of the load' ]
+											((componentPackageNames includes: required)
+												ifTrue: [ 
+													'not among the packages read for the load (its component is not active under the conditional attributes it was read with)' ]
 												ifFalse: [ 'not a package of the project' ]) ] ] ].
 	"the packages that could not be ordered wait on a cycle; keep those that another waiting package requires:
 		the packages of the cycles, and any between them"
@@ -1287,7 +1284,7 @@ RwResolvedProjectV2 >> packageNames [
 
 { #category : 'project definition' }
 RwResolvedProjectV2 >> packageNamesInRequiredOrder [
-	"The names of the packages active under the project's conditional attributes, each after the packages it requires
+	"The names of the packages read (the packages a load loads), each after the packages it requires
 		(RwPackageDefinition>>requires); the alphabetically first of the packages that are ready comes first. Packages
 		that wait on a cycle (see #checkPackageRequirements) come last, alphabetically."
 
