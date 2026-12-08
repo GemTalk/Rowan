@@ -1,5 +1,5 @@
 "
-Signalled by RwDependencyResolver when no set of pins satisfies every dependency. Its #explanation names the requirements that conflict: the dependencies that declared them and the versions they need.
+Signalled by RwDependencyResolver when no set of pins satisfies every dependency. Its #explanation names the requirements that conflict: the dependencies that declared them and the versions they need. For version requirements it is PubGrub's derivation of the conflict, one line per step (see RwPubGrubExplainer).
 "
 Class {
 	#name : 'RwDependencyConflict',

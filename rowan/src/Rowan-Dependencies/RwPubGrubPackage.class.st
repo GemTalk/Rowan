@@ -3,7 +3,7 @@ A package the PubGrub solver (RwPubGrubSolver) reasons about: a dependency ident
 
 A set of the package's versions is an Integer used as a bit set, so that set operations are exact (see RwPubGrubTerm). With n published versions, bits 1 to n are the published versions; the next n + 1 bits are the gaps of unpublished versions below the first, between each two, and above the last; and the last bit is the package not being selected at all.
 
-Unpublished versions can never be chosen, so which gaps a set holds does not change which solutions there are. A requirement holds the gaps its range overlaps: so a requirement that no published version meets is not an empty set, which would make its negation always true, and two requirements that share no version do not overlap, which keeps explanations short.
+Unpublished versions can never be chosen, so which gaps a set holds does not change which solutions there are. A requirement holds the gaps its range overlaps: so a requirement that no published version meets is not an empty set, which would make its negation always true, and two requirements that share no version do not overlap, which keeps explanations short. The versions of a package that depend on a dependency hold the gaps up to the next published version, as dart-lang/pub's ranges do.
 "
 Class {
 	#name : 'RwPubGrubPackage',
@@ -11,7 +11,9 @@ Class {
 	#instVars : [
 		'name',
 		'versions',
-		'isRoot'
+		'isRoot',
+		'dependency',
+		'declarer'
 	],
 	#category : 'Rowan-Dependencies'
 }
@@ -89,6 +91,44 @@ RwPubGrubPackage >> bitsForRequirement: anRwVersionRequirement [
 RwPubGrubPackage >> commitAt: anIndex [
 
 	^ (versions at: anIndex) last
+
+]
+
+{ #category : 'accessing' }
+RwPubGrubPackage >> declarer [
+	"The identity of the dependency that first declared the receiver's dependency, nil for the top-level project"
+
+	^ declarer
+
+]
+
+{ #category : 'accessing' }
+RwPubGrubPackage >> dependency [
+	"The first RwProjectDependency met for the receiver's identity, which says where its versions come from"
+
+	^ dependency
+
+]
+
+{ #category : 'accessing' }
+RwPubGrubPackage >> dependency: anRwProjectDependency declarer: declarerOrNil [
+
+	dependency := anRwProjectDependency.
+	declarer := declarerOrNil
+
+]
+
+{ #category : 'accessing' }
+RwPubGrubPackage >> dependerBitsFrom: firstIndex to: lastIndex [
+	"The published versions from firstIndex to lastIndex, which have the same dependency, and the unpublished versions up to the next published version; with those below when firstIndex is the first"
+
+	| bits |
+	bits := 0.
+	firstIndex to: lastIndex do: [ :index | 
+		bits := (bits bitOr: (self bitForVersionAt: index)) bitOr: (self bitForGap: index) ].
+	firstIndex = 1
+		ifTrue: [ bits := bits bitOr: (self bitForGap: 0) ].
+	^ bits
 
 ]
 

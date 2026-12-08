@@ -1,5 +1,5 @@
 "
-Tests for RwDependencyResolver (step 1: exact versions, branches, commits and local paths) against an RwFakeDependencySource.
+Tests for RwDependencyResolver (exact versions, branches, commits and local paths, and the rules around them) against an RwFakeDependencySource. Ranges are tested in RwPubGrubSolverTest.
 "
 Class {
 	#name : 'RwDependencyResolverTest',
@@ -294,19 +294,23 @@ RwDependencyResolverTest >> testPreviousPinNotSatisfyingIsReplaced [
 ]
 
 { #category : 'tests' }
-RwDependencyResolverTest >> testRangeRefused [
+RwDependencyResolverTest >> testRangeResolved [
+	"Ranges are resolved by PubGrub (see RwPubGrubSolverTest)"
 
-	| source description |
+	| source resolved |
 	source := RwFakeDependencySource new
 		addIdentity: 'Money' version: '1.0.0' commit: 'mon100' dependencies: #();
 		yourself.
-	description := self
-		descriptionOfErrorIn: [ 
-			(RwDependencyResolver source: source)
-				resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #from '1.0.0')) }
-				previous: nil ].
-	self assert: description notNil.
-	self assert: (description includesString: 'ranges need the PubGrub resolver')
+	self
+		assert:
+			(self
+				descriptionOfErrorIn: [ 
+					resolved := (RwDependencyResolver source: source)
+						resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #from '1.0.0')) }
+						previous: nil ])
+		equals: nil.
+	self assert: (self pinIn: resolved for: 'Money') version equals: '1.0.0'.
+	self assert: (self pinIn: resolved for: 'Money') commit equals: 'mon100'
 
 ]
 

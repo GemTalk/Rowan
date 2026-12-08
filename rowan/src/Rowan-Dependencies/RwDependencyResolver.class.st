@@ -1,15 +1,13 @@
 "
 Resolves the dependencies of a project to pins: an RwResolvedDependencies, the lock file rowan/resolved.ston.
 
-The top-level dependencies are resolved first, then the dependencies each resolved dependency declares (asked of the source at the commit it was resolved to), and so on. Every declared dependency is resolved, whatever the conditions of the components that use it. There is one pin per identity: a dependency reached again must agree with the pin already made for it, or the resolve signals an RwDependencyConflict that names both requirements and who declared them. The exception is a top-level #branch, #commit or #localPath, which overrides what other dependencies need for that identity, as the root project may in SwiftPM.
+Every declared dependency is resolved, whatever the conditions of the components that use it, and there is one pin per identity. Version requirements (#exact and ranges) are resolved by PubGrub (RwPubGrubSolver): the newest versions that satisfy every requirement of the top-level project and of each dependency chosen, asked of the source at the commit chosen. If there are none, the resolve signals an RwDependencyConflict whose explanation is PubGrub's derivation, naming the requirements and who declared them.
 
-A previous pin (from the lock file) is kept while it still satisfies its dependency, unless #update: names it (nil names them all).
+A top-level #branch, #commit or #localPath is pinned as it says, and overrides what other dependencies need for that identity, as the root project may in SwiftPM; the dependencies it declares are requirements of the top-level project's, declared by it. #branch, #commit and #localPath are allowed only in the top-level project. Pins for dependencies that only other dependencies need are transitive.
 
-#branch, #commit and #localPath are allowed only in the top-level project. Pins for dependencies that only other dependencies need are transitive.
+A previous pin (from the lock file) is kept while it still satisfies its dependency, unless #update: names it (nil names them all): a #branch or #commit pin while it names the same branch or commit, and a version pin while the requirements allow its version, which PubGrub then prefers to the newest.
 
 A dependency that the fixed: block claims, a project the GemStone product ships, is left to that block: it is neither pinned nor followed.
-
-This is step 1 of the resolver: a version requirement must be #exact. Ranges need the PubGrub resolver.
 
 Use one source for a whole resolve: RwGitDependencySource fetches each repository once per instance.
 "
@@ -20,7 +18,9 @@ Class {
 		'source',
 		'updateAll',
 		'updateIdentities',
-		'fixed'
+		'fixed',
+		'previous',
+		'overriddenIdentities'
 	],
 	#category : 'Rowan-Dependencies'
 }
@@ -42,41 +42,15 @@ RwDependencyResolver class >> source: anRwDependencySource [
 ]
 
 { #category : 'private' }
-RwDependencyResolver >> check: aDependency declaredBy: declarerOrNil against: anArray [
-	"anArray holds the pin already made for aDependency's identity, the dependency it was made for, and who declared that. A top-level #branch, #commit or #localPath overrides what other dependencies need (top-level dependencies are resolved first)."
-
-	(anArray last isNil and: [ (anArray at: 2) requirement isNil ])
-		ifTrue: [ ^ self ].
-	(anArray first satisfies: aDependency)
-		ifTrue: [ ^ self ].
-	self
-		signalConflict:
-			'Conflicting requirements for ' , aDependency identity printString , ': '
-				, (self describe: (anArray at: 2) declaredBy: anArray last) , ', but '
-				, (self describe: aDependency declaredBy: declarerOrNil)
-
-]
-
-{ #category : 'private' }
 RwDependencyResolver >> checkKindOf: aDependency declaredBy: declarerOrNil [
+	"Signal an Error for a #branch, #commit or #localPath that a dependency declares"
 
-	| requirement |
-	requirement := aDependency requirement.
-	requirement
-		ifNil: [ 
-			declarerOrNil
-				ifNotNil: [ 
-					self
-						error:
-							declarerOrNil printString , ' declares ' , aDependency identity printString , ' by '
-								, (self kindNameOf: aDependency) , ', which only the top-level project may use' ].
-			^ self ].
-	requirement isExact
-		ifFalse: [ 
+	(aDependency requirement isNil and: [ declarerOrNil notNil ])
+		ifTrue: [ 
 			self
 				error:
-					'Cannot resolve ' , aDependency identity printString , ' (' , requirement printString
-						, '): ranges need the PubGrub resolver' ]
+					declarerOrNil printString , ' declares ' , aDependency identity printString , ' by '
+						, (self kindNameOf: aDependency) , ', which only the top-level project may use' ]
 
 ]
 
@@ -168,9 +142,10 @@ RwDependencyResolver >> kindNameOf: aDependency [
 ]
 
 { #category : 'private' }
-RwDependencyResolver >> newPinFor: aDependency declaredBy: declarerOrNil [
+RwDependencyResolver >> newPinFor: aDependency [
+	"A spec for a pin of a #branch, #commit or #localPath dependency"
 
-	| spec version pair |
+	| spec |
 	spec := Dictionary new.
 	aDependency url ifNil: [ ^ spec at: #localPath put: aDependency localPath; yourself ].
 	spec at: #url put: aDependency url.
@@ -180,39 +155,38 @@ RwDependencyResolver >> newPinFor: aDependency declaredBy: declarerOrNil [
 				at: #branch put: branch;
 				at: #commit put: (source commitFor: aDependency ref: branch);
 				yourself ].
-	aDependency commit
-		ifNotNil: [ :commit | 
-			^ spec
-				at: #commit put: (source commitFor: aDependency ref: commit);
-				yourself ].
-	version := aDependency requirement lower.
-	pair := (source versionsFor: aDependency)
-		detect: [ :each | each first = version ]
-		ifNone: [ 
-			self
-				signalConflict:
-					'There is no version ' , version printString , ' of ' , aDependency identity printString , ': '
-						, (self describe: aDependency declaredBy: declarerOrNil) ].
 	^ spec
-		at: #version put: version printString;
-		at: #commit put: pair last;
+		at: #commit put: (source commitFor: aDependency ref: aDependency commit);
 		yourself
 
 ]
 
 { #category : 'private' }
-RwDependencyResolver >> pinFor: aDependency declaredBy: declarerOrNil previous: anRwResolvedDependencies [
-	"Answer the previous pin if it is kept, else a new one; transitive when another dependency declared aDependency"
+RwDependencyResolver >> overridePinFor: aDependency [
+	"The pin for a top-level #branch, #commit or #localPath: the previous pin if it is kept, else a new one"
 
 	| spec |
 	spec := Dictionary new.
-	(self keptPinFor: aDependency previous: anRwResolvedDependencies)
+	(self keptPinFor: aDependency previous: previous)
 		ifNotNil: [ :kept | kept asSpec keysAndValuesDo: [ :key :value | spec at: key put: value ] ]
-		ifNil: [ spec := self newPinFor: aDependency declaredBy: declarerOrNil ].
+		ifNil: [ spec := self newPinFor: aDependency ].
 	spec at: #identity put: aDependency identity.
 	spec removeKey: #transitive ifAbsent: [  ].
-	declarerOrNil ifNotNil: [ spec at: #transitive put: true ].
 	^ RwDependencyPin fromSpec: spec
+
+]
+
+{ #category : 'private' }
+RwDependencyResolver >> previousVersionPinFor: aDependency [
+	"The previous pin for aDependency if it pins a version at aDependency's url and #update: does not name it, else nil"
+
+	| pin |
+	(self isUpdating: aDependency identity)
+		ifTrue: [ ^ nil ].
+	pin := previous pinFor: aDependency identity.
+	^ (pin notNil and: [ pin version notNil and: [ pin url = aDependency url ] ])
+		ifTrue: [ pin ]
+		ifFalse: [ nil ]
 
 ]
 
@@ -220,31 +194,55 @@ RwDependencyResolver >> pinFor: aDependency declaredBy: declarerOrNil previous: 
 RwDependencyResolver >> resolve: topLevelDependencies previous: anRwResolvedDependenciesOrNil [
 	"Answer an RwResolvedDependencies with a pin for each of topLevelDependencies and for each dependency they need. Signal an RwDependencyConflict if no set of pins satisfies them all."
 
-	| previous resolved chosen queue |
+	| resolved queue requirements topLevelIdentities |
 	previous := anRwResolvedDependenciesOrNil ifNil: [ RwResolvedDependencies new ].
 	resolved := RwResolvedDependencies new.
-	chosen := Dictionary new.
+	overriddenIdentities := Set new.
+	topLevelDependencies
+		do: [ :each | 
+			each requirement
+				ifNil: [ overriddenIdentities add: each identity asLowercase ] ].
+	requirements := OrderedCollection new.
+	topLevelIdentities := Set new.
 	queue := OrderedCollection new.
 	topLevelDependencies do: [ :each | queue add: { each. nil } ].
 	[ queue isEmpty ]
 		whileFalse: [ 
-			| entry dependency declarer key |
+			| entry dependency declarer |
 			entry := queue removeFirst.
 			dependency := entry first.
 			declarer := entry last.
-			(fixed value: dependency value: declarer)
-				ifFalse: [ 
-					self checkKindOf: dependency declaredBy: declarer.
-					key := dependency identity asLowercase.
-					(chosen at: key ifAbsent: [ nil ])
-						ifNotNil: [ :choice | self check: dependency declaredBy: declarer against: choice ]
+			(self solverAdmits: dependency declaredBy: declarer)
+				ifTrue: [ 
+					dependency requirement
 						ifNil: [ 
-							| pin |
-							pin := self pinFor: dependency declaredBy: declarer previous: previous.
-							chosen at: key put: { pin. dependency. declarer }.
-							resolved addPin: pin.
-							(source projectDependenciesFor: dependency commit: pin commit)
-								do: [ :each | queue add: { each. dependency identity } ] ] ] ].
+							(resolved pinFor: dependency identity)
+								ifNil: [ 
+									| pin |
+									pin := resolved addPin: (self overridePinFor: dependency).
+									(source projectDependenciesFor: dependency commit: pin commit)
+										do: [ :each | queue add: { each. dependency identity } ] ] ]
+						ifNotNil: [ 
+							requirements add: { dependency. declarer }.
+							declarer ifNil: [ topLevelIdentities add: dependency identity asLowercase ] ] ] ].
+	requirements notEmpty
+		ifTrue: [ 
+			((RwPubGrubSolver provider: self) solve: requirements asArray)
+				do: [ :each | 
+					| package index |
+					package := each first.
+					index := each last.
+					resolved
+						addPin:
+							(RwDependencyPin
+								fromSpec:
+									(Dictionary new
+										at: #identity put: package dependency identity;
+										at: #url put: package dependency url;
+										at: #version put: (package versionAt: index) printString;
+										at: #commit put: (package commitAt: index);
+										at: #transitive put: (topLevelIdentities includes: package dependency identity asLowercase) not;
+										yourself)) ] ].
 	self checkUpdatedIdentitiesIn: resolved previous: previous.
 	^ resolved
 
@@ -263,6 +261,64 @@ RwDependencyResolver >> signalConflict: explanationString [
 	^ RwDependencyConflict new
 		explanation: explanationString;
 		signal: explanationString
+
+]
+
+{ #category : 'solving' }
+RwDependencyResolver >> solverAdmits: aDependency declaredBy: declarerOrNil [
+	"True when aDependency, declared by declarerOrNil (nil for the top-level project), is to be resolved: unless the fixed: block claims it, or the top-level project overrides its identity. Signal an Error for a #branch, #commit or #localPath declared by a dependency."
+
+	(fixed value: aDependency value: declarerOrNil)
+		ifTrue: [ ^ false ].
+	self checkKindOf: aDependency declaredBy: declarerOrNil.
+	^ aDependency requirement isNil or: [ (overriddenIdentities includes: aDependency identity asLowercase) not ]
+
+]
+
+{ #category : 'solving' }
+RwDependencyResolver >> solverConflictBetween: aDependency declaredBy: declarerOrNil and: anotherDependency declaredBy: anotherDeclarerOrNil [
+
+	^ self
+		signalConflict:
+			'Conflicting requirements for ' , aDependency identity printString , ': '
+				, (self describe: aDependency declaredBy: declarerOrNil) , ', but '
+				, (self describe: anotherDependency declaredBy: anotherDeclarerOrNil)
+
+]
+
+{ #category : 'solving' }
+RwDependencyResolver >> solverDependenciesOf: aDependency commit: aCommitString [
+
+	^ source projectDependenciesFor: aDependency commit: aCommitString
+
+]
+
+{ #category : 'solving' }
+RwDependencyResolver >> solverPreferredVersionFor: aDependency [
+	"The version of the previous pin for aDependency, if it is kept while allowed"
+
+	^ (self previousVersionPinFor: aDependency) ifNotNil: [ :pin | pin version asRwSemanticVersionNumber ]
+
+]
+
+{ #category : 'solving' }
+RwDependencyResolver >> solverVersionsFor: aDependency [
+	"The source's versions of aDependency, oldest first, with the previous pin's version at the pin's commit"
+
+	| versions pin version index |
+	versions := (source versionsFor: aDependency) asOrderedCollection.
+	pin := self previousVersionPinFor: aDependency.
+	pin ifNil: [ ^ versions asArray ].
+	version := pin version asRwSemanticVersionNumber.
+	index := versions findFirst: [ :each | each first = version ].
+	index = 0
+		ifTrue: [ 
+			index := versions findFirst: [ :each | version < each first ].
+			index = 0
+				ifTrue: [ versions addLast: { version. pin commit } ]
+				ifFalse: [ versions add: { version. pin commit } beforeIndex: index ] ]
+		ifFalse: [ versions at: index put: { version. pin commit } ].
+	^ versions asArray
 
 ]
 
