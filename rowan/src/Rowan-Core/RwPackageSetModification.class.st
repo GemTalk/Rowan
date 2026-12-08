@@ -30,7 +30,12 @@ RwPackageSetModification >> addMethodsAddedByClassesOrExtensionsModification: cl
 						ifNil: 
 							[| newMethod |
 							newMethod := methodModification after.
-							dictionary at: classModification key -> true -> newMethod key
+							dictionary
+								at:
+									(RwMethodMoveKey
+										className: classModification key
+										isMeta: true
+										selector: newMethod key)
 								put: (RwMethodAdditionOrRemoval
 										packageDefinition: package
 										classDefinitionOrExtension: classModification after
@@ -43,7 +48,12 @@ RwPackageSetModification >> addMethodsAddedByClassesOrExtensionsModification: cl
 						ifNil: 
 							[| newMethod |
 							newMethod := methodModification after.
-							dictionary at: classModification key -> false -> newMethod key
+							dictionary
+								at:
+									(RwMethodMoveKey
+										className: classModification key
+										isMeta: false
+										selector: newMethod key)
 								put: (RwMethodAdditionOrRemoval
 										packageDefinition: package
 										classDefinitionOrExtension: classModification after
@@ -82,7 +92,12 @@ RwPackageSetModification >> addMethodsRemovedByClassesOrExtensionsModification: 
 						ifNil: 
 							[| oldMethod |
 							oldMethod := methodModification before.
-							dictionary at: classModification key -> true -> oldMethod key
+							dictionary
+								at:
+									(RwMethodMoveKey
+										className: classModification key
+										isMeta: true
+										selector: oldMethod key)
 								put: (RwMethodAdditionOrRemoval
 										packageDefinition: package
 										classDefinitionOrExtension: classModification before
@@ -95,7 +110,12 @@ RwPackageSetModification >> addMethodsRemovedByClassesOrExtensionsModification: 
 						ifNil: 
 							[| oldMethod |
 							oldMethod := methodModification before.
-							dictionary at: classModification key -> false -> oldMethod key
+							dictionary
+								at:
+									(RwMethodMoveKey
+										className: classModification key
+										isMeta: false
+										selector: oldMethod key)
 								put: (RwMethodAdditionOrRemoval
 										packageDefinition: package
 										classDefinitionOrExtension: classModification after

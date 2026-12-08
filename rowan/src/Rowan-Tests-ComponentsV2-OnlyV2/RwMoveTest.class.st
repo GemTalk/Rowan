@@ -4,6 +4,123 @@ Class {
 	#category : 'Rowan-Tests-ComponentsV2-OnlyV2'
 }
 
+{ #category : 'private' }
+RwMoveTest >> _moveKeysProjectSetWithMethodsInPackageNamed: packageName count: n [
+	"a project set of the project MoveKeys, not loaded: its class MoveKeysClass is in the package
+		MoveKeys-Core and has an extension in MoveKeys-Ext; the instance and class methods #m1 to
+		#m<n> are in the class or in its extension, whichever is in the package named packageName"
+
+	| resolvedProject classDef extensionDef methodsDef protocol |
+	resolvedProject := RwResolvedProjectV2 new
+		projectName: 'MoveKeys';
+		projectsHome: self _testRowanProjectsSandbox;
+		gemstoneSetDefaultSymbolDictNameTo: self _symbolDictionaryName1;
+		addLoadComponentNamed: 'Core';
+		addPackagesNamed: #('MoveKeys-Core' 'MoveKeys-Ext') toComponentNamed: 'Core';
+		yourself.
+	classDef := RwClassDefinition
+		newForClassNamed: 'MoveKeysClass'
+		super: 'Object'
+		instvars: #()
+		classinstvars: #()
+		classvars: #()
+		category: 'MoveKeys-Core'
+		comment: ''
+		pools: #()
+		type: 'normal'.
+	(resolvedProject packageNamed: 'MoveKeys-Core') addClassDefinition: classDef.
+	extensionDef := RwClassExtensionDefinition newForClassNamed: 'MoveKeysClass'.
+	(resolvedProject packageNamed: 'MoveKeys-Ext') addClassExtensionDefinition: extensionDef.
+	packageName = 'MoveKeys-Core'
+		ifTrue: [
+			methodsDef := classDef.
+			protocol := 'accessing' ]
+		ifFalse: [
+			methodsDef := extensionDef.
+			protocol := '*movekeys-ext' ].
+	1 to: n do: [ :i |
+		| selector |
+		selector := 'm' , i printString.
+		methodsDef
+			addInstanceMethodDefinition:
+					(RwMethodDefinition newForSource: selector , ' ^1' protocol: protocol);
+			addClassMethodDefinition:
+					(RwMethodDefinition newForSource: selector , ' ^2' protocol: protocol) ].
+	resolvedProject resolveProject.
+	^ RwProjectSetDefinition new
+		addDefinition: resolvedProject;
+		yourself
+]
+
+{ #category : 'tests' }
+RwMoveTest >> testMethodMoveDetectionTimeIsLinearInMethodsOfOneClass [
+	"detecting the moves of the methods of one class takes time linear in their number, not
+		quadratic: the key of a method must not collide with the keys of the other methods of its
+		class. Twice the methods take about twice the time, well short of the four times of
+		quadratic time; the best of three runs, and a floor, keep a busy machine from deciding"
+
+	| bestTime timeN time2N |
+	bestTime := [ :n |
+	| before after |
+	before := self _moveKeysProjectSetWithMethodsInPackageNamed: 'MoveKeys-Core' count: n.
+	after := self _moveKeysProjectSetWithMethodsInPackageNamed: 'MoveKeys-Ext' count: n.
+	((1 to: 3)
+		collect: [ :ignored | System millisecondsToRun: [ after compareAgainstBaseForLoader: before ] ])
+		asSortedCollection first ].
+	timeN := bestTime value: 1000.
+	time2N := bestTime value: 2000.
+	self
+		assert: time2N <= (timeN * 3 max: 250)
+		description:
+			'moving 4000 methods of one class took ' , time2N printString , ' ms, 2000 took '
+				, timeN printString , ' ms'
+]
+
+{ #category : 'tests' }
+RwMoveTest >> testMethodMoveKeysOfOneClassHashApart [
+	"the keys under which the added and the removed methods of one class are matched, to find
+		moves, differ in hash for each selector on each side"
+
+	| withMethods withoutMethods |
+	withMethods := self _moveKeysProjectSetWithMethodsInPackageNamed: 'MoveKeys-Core' count: 50.
+	withoutMethods := self _moveKeysProjectSetWithMethodsInPackageNamed: 'MoveKeys-Core' count: 0.
+	{((withMethods compareAgainstBase: withoutMethods) findAddedMethods).
+	((withoutMethods compareAgainstBase: withMethods) findRemovedMethods)}
+		do: [ :methods |
+			self
+				assert: methods size equals: 100;
+				assert: (methods keys collect: [ :each | each hash ]) asSet size equals: 100 ]
+]
+
+{ #category : 'tests' }
+RwMoveTest >> testMethodMovesOfOneClassDetectedOnBothSides [
+	"methods moved from a class to an extension of it in another package, or back, are detected
+		as moves, on the instance and the class side"
+
+	| core ext |
+	core := self _moveKeysProjectSetWithMethodsInPackageNamed: 'MoveKeys-Core' count: 3.
+	ext := self _moveKeysProjectSetWithMethodsInPackageNamed: 'MoveKeys-Ext' count: 3.
+	{{core. ext. 'MoveKeys-Core>MoveKeys-Ext '}.
+	{ext. core. 'MoveKeys-Ext>MoveKeys-Core '}}
+		do: [ :beforeAfterPrefix |
+			| moves |
+			moves := ((beforeAfterPrefix at: 2)
+				compareAgainstBaseForLoader: (beforeAfterPrefix at: 1)) movedMethods.
+			self
+				assert:
+					(moves
+						collect: [ :each |
+							each packageBefore name , '>' , each packageAfter name , ' '
+								,
+									(each isMeta
+										ifTrue: [ 'class>>' ]
+										ifFalse: [ '>>' ]) , each methodAfter selector ])
+						asSortedCollection asArray
+				equals:
+					(#('>>m1' '>>m2' '>>m3' 'class>>m1' 'class>>m2' 'class>>m3')
+						collect: [ :each | (beforeAfterPrefix at: 3) , each ]) ]
+]
+
 { #category : 'tests - issue 254' }
 RwMoveTest >> testProjectSet_move_modified_class_structure_between_packages [
 

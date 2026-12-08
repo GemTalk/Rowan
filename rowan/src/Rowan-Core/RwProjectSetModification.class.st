@@ -30,7 +30,12 @@ RwProjectSetModification >> addMethodsAddedByClassesOrExtensionsModification: cl
 						ifNil: 
 							[| newMethod |
 							newMethod := methodModification after.
-							dictionary at: classModification key -> true -> newMethod key
+							dictionary
+								at:
+									(RwMethodMoveKey
+										className: classModification key
+										isMeta: true
+										selector: newMethod key)
 								put: (RwMethodAdditionOrRemoval
 										projectDefinition: project
 										packageDefinition: package
@@ -44,7 +49,12 @@ RwProjectSetModification >> addMethodsAddedByClassesOrExtensionsModification: cl
 						ifNil: 
 							[| newMethod |
 							newMethod := methodModification after.
-							dictionary at: classModification key -> false -> newMethod key
+							dictionary
+								at:
+									(RwMethodMoveKey
+										className: classModification key
+										isMeta: false
+										selector: newMethod key)
 								put: (RwMethodAdditionOrRemoval
 										projectDefinition: project
 										packageDefinition: package
@@ -91,7 +101,12 @@ RwProjectSetModification >> addMethodsRemovedByClassesOrExtensionsModification: 
 						ifNil: 
 							[| oldMethod |
 							oldMethod := methodModification before.
-							dictionary at: classModification key -> true -> oldMethod key
+							dictionary
+								at:
+									(RwMethodMoveKey
+										className: classModification key
+										isMeta: true
+										selector: oldMethod key)
 								put: (RwMethodAdditionOrRemoval
 										projectDefinition: project
 										packageDefinition: package
@@ -105,7 +120,12 @@ RwProjectSetModification >> addMethodsRemovedByClassesOrExtensionsModification: 
 						ifNil: 
 							[| oldMethod |
 							oldMethod := methodModification before.
-							dictionary at: classModification key -> false -> oldMethod key
+							dictionary
+								at:
+									(RwMethodMoveKey
+										className: classModification key
+										isMeta: false
+										selector: oldMethod key)
 								put: (RwMethodAdditionOrRemoval
 										projectDefinition: project
 										packageDefinition: package
@@ -154,7 +174,12 @@ RwProjectSetModification >> addTraitMethodsAddedByPackageModification: packageMo
 						ifNil: 
 							[| newMethod |
 							newMethod := methodModification after.
-							dictionary at: traitModification key -> true -> newMethod key
+							dictionary
+								at:
+									(RwMethodMoveKey
+										className: traitModification key
+										isMeta: true
+										selector: newMethod key)
 								put: (RwTraitMethodAdditionOrRemoval
 										projectDefinition: projectModification after
 										packageDefinition: packageModification after
@@ -168,7 +193,12 @@ RwProjectSetModification >> addTraitMethodsAddedByPackageModification: packageMo
 						ifNil: 
 							[| newMethod |
 							newMethod := methodModification after.
-							dictionary at: traitModification key -> false -> newMethod key
+							dictionary
+								at:
+									(RwMethodMoveKey
+										className: traitModification key
+										isMeta: false
+										selector: newMethod key)
 								put: (RwTraitMethodAdditionOrRemoval
 										projectDefinition: projectModification after
 										packageDefinition: packageModification after
@@ -208,7 +238,12 @@ RwProjectSetModification >> addTraitMethodsRemovedByTraitsModification: traitsMo
 						ifNil: 
 							[| oldMethod |
 							oldMethod := methodModification before.
-							dictionary at: traitModification key -> true -> oldMethod key
+							dictionary
+								at:
+									(RwMethodMoveKey
+										className: traitModification key
+										isMeta: true
+										selector: oldMethod key)
 								put: (RwTraitMethodAdditionOrRemoval
 										projectDefinition: project
 										packageDefinition: package
@@ -222,7 +257,12 @@ RwProjectSetModification >> addTraitMethodsRemovedByTraitsModification: traitsMo
 						ifNil: 
 							[| oldMethod |
 							oldMethod := methodModification before.
-							dictionary at: traitModification key -> false -> oldMethod key
+							dictionary
+								at:
+									(RwMethodMoveKey
+										className: traitModification key
+										isMeta: false
+										selector: oldMethod key)
 								put: (RwTraitMethodAdditionOrRemoval
 										projectDefinition: project
 										packageDefinition: package
@@ -607,7 +647,7 @@ RwProjectSetModification >> updateForMethodMoves [
 			[:key :addition |
 			| removal |
 			removal := methodRemovals at: key ifAbsent: [nil].
-			removal ifNotNil: [ self updateForMethodMoveFrom: removal to: addition isMeta: key key value]]
+			removal ifNotNil: [ self updateForMethodMoveFrom: removal to: addition isMeta: addition isMeta]]
 ]
 
 { #category : 'private - moves' }
@@ -711,7 +751,7 @@ RwProjectSetModification >> updateForTraitMethodMoves [
 			| removal |
 			removal := methodRemovals at: key ifAbsent: [ nil ].
 			removal
-				ifNotNil: [ self updateForTraitMethodMoveFrom: removal to: addition isMeta: key key value ] ]
+				ifNotNil: [ self updateForTraitMethodMoveFrom: removal to: addition isMeta: addition isMeta ] ]
 ]
 
 { #category : 'private - moves' }
