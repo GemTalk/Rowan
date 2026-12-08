@@ -7,7 +7,8 @@ RwPlatformNestedProjectLoadComponentV2 {
 		'AST-Kernel-Tests-Core',
 		'AST-Tests-Core',
 		'Rowan-DataCurator-Tests',
-		'Rowan-Tests-GemStone'
+		'Rowan-Tests-GemStone',
+		'Rowan-Tests-GemStone-Dependencies'
 	],
 	#comment : 'Tests gemstone test packages'
 }

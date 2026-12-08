@@ -1,0 +1,227 @@
+"
+Tests for RwGitDependencySource, against bare git repositories built in the test sandbox: a project Money tagged 1.0.0, v1.1.0 (annotated), archive/x and latest, whose project.ston names different dependencies at each tag. No network is used; everything is removed in tearDown.
+"
+Class {
+	#name : 'RwGitDependencySourceTest',
+	#superclass : 'TestCase',
+	#instVars : [
+		'sandbox',
+		'source',
+		'commit100',
+		'commit110',
+		'commitLatest'
+	],
+	#category : 'Rowan-Tests-GemStone-Dependencies'
+}
+
+{ #category : 'private' }
+RwGitDependencySourceTest >> dependencyFrom: pairs [
+	"pairs is an Array of key, value, key, value ..."
+
+	| spec |
+	spec := Dictionary new.
+	1 to: pairs size by: 2 do: [ :i | spec at: (pairs at: i) put: (pairs at: i + 1) ].
+	^ RwProjectDependency fromSpec: spec
+
+]
+
+{ #category : 'private' }
+RwGitDependencySourceTest >> git: argsString in: aDirectory [
+
+	^ Rowan gitTools performOnServer: 'set -e; cd ' , aDirectory pathString , '; git ' , argsString
+
+]
+
+{ #category : 'private' }
+RwGitDependencySourceTest >> money [
+
+	^ self dependencyFrom: { #url. (sandbox / 'remotes' / 'Money.git') pathString. #from. '1.0.0' }
+
+]
+
+{ #category : 'private' }
+RwGitDependencySourceTest >> projectSpecWithDependencies: dependenciesString [
+
+	^ 'RwProjectSpecificationV2 {
+	#specName : ''project'',
+	#projectSpecPath : ''rowan'',
+	#componentsPath : ''rowan/components'',
+	#packagesPath : ''rowan/src'',
+	#projectsPath : ''rowan/projects'',
+	#specsPath : ''rowan/specs'',
+	#packageFormat : ''tonel'',
+	#dependencies : [ ' , dependenciesString
+		,
+			' ]
+}'
+
+]
+
+{ #category : 'private' }
+RwGitDependencySourceTest >> revParse: aString in: aDirectory [
+
+	^ (self git: 'rev-parse ' , aString in: aDirectory) trimBoth
+
+]
+
+{ #category : 'running' }
+RwGitDependencySourceTest >> setUp [
+	"Build work/Money with a project.ston at each tag, and its bare clone remotes/Money.git"
+
+	| work |
+	super setUp.
+	sandbox := RwAbstractV2Test _testRowanProjectsSandbox / 'RwGitDependencySourceTest'.
+	sandbox ensureDeleteAll.
+	work := sandbox / 'work' / 'Money'.
+	(work / 'rowan') ensureCreateDirectory.
+	(sandbox / 'remotes') ensureCreateDirectory.
+	(sandbox / 'home') ensureCreateDirectory.
+	self git: 'init -q' in: work.
+	self git: 'symbolic-ref HEAD refs/heads/trunk' in: work.
+	self
+		git:
+			'config user.name RowanTest; git config user.email rowan@example.com; git config commit.gpgsign false; git config tag.gpgsign false'
+		in: work.
+	self
+		write: (self projectSpecWithDependencies: '{ #url : ''https://example.com/acme/HttpClient.git'', #from : ''1.0.0'' }')
+		to: work / 'rowan' / 'project.ston'.
+	self git: 'add -A; git commit -q -m one; git tag 1.0.0' in: work.
+	commit100 := self revParse: 'HEAD' in: work.
+	self
+		write:
+			(self
+				projectSpecWithDependencies:
+					'{ #url : ''https://example.com/acme/HttpClient.git'', #from : ''2.0.0'' }, { #url : ''https://example.com/acme/Json.git'', #from : ''1.0.0'' }')
+		to: work / 'rowan' / 'project.ston'.
+	self git: 'add -A; git commit -q -m two; git tag -a v1.1.0 -m release' in: work.
+	commit110 := self revParse: 'HEAD' in: work.
+	self git: 'mv rowan/project.ston project.ston' in: work.
+	self
+		write: (self projectSpecWithDependencies: '{ #url : ''https://example.com/acme/Json.git'', #from : ''1.0.0'' }')
+		to: work / 'project.ston'.
+	self git: 'add -A; git commit -q -m three; git tag archive/x; git tag latest' in: work.
+	commitLatest := self revParse: 'HEAD' in: work.
+	self git: 'clone -q --bare ' , work pathString , ' Money.git' in: sandbox / 'remotes'.
+	source := RwGitDependencySource new
+		cacheRoot: sandbox / 'home' / '.rowan-dependencies';
+		projectRoot: sandbox / 'top';
+		yourself
+
+]
+
+{ #category : 'running' }
+RwGitDependencySourceTest >> tearDown [
+
+	sandbox ifNotNil: [ sandbox ensureDeleteAll ].
+	super tearDown
+
+]
+
+{ #category : 'tests' }
+RwGitDependencySourceTest >> testCheckoutIsExactCommit [
+
+	| checkout contents |
+	checkout := source checkoutFor: self money commit: commit100.
+	self
+		assert: checkout pathString
+		equals: (sandbox / 'home' / '.rowan-dependencies' / 'checkouts' / ('Money-' , (commit100 copyFrom: 1 to: 12))) pathString.
+	self assert: (sandbox / 'home' / '.rowan-dependencies' / 'repos' / 'Money.git') isDirectory.
+	self assert: (self revParse: 'HEAD' in: checkout) equals: commit100.
+	contents := (checkout / 'rowan' / 'project.ston') readStreamDo: [ :stream | stream contents ].
+	self assert: (contents indexOfSubCollection: 'HttpClient') > 0.
+	self assert: (contents indexOfSubCollection: 'Json') equals: 0.
+	self assert: (self git: 'status --porcelain' in: checkout) trimBoth equals: ''.
+	self assert: (source checkoutFor: self money commit: commit100) pathString equals: checkout pathString.
+	self assert: (self revParse: 'HEAD' in: (source checkoutFor: self money commit: commit110)) equals: commit110
+
+]
+
+{ #category : 'tests' }
+RwGitDependencySourceTest >> testCommitForRef [
+
+	self assert: (source commitFor: self money ref: 'trunk') equals: commitLatest.
+	self assert: (source commitFor: self money ref: 'v1.1.0') equals: commit110.
+	self assert: (source commitFor: self money ref: (commit100 copyFrom: 1 to: 10)) equals: commit100.
+	self should: [ source commitFor: self money ref: 'nonexistent' ] raise: Error
+
+]
+
+{ #category : 'tests' }
+RwGitDependencySourceTest >> testDevelopersCloneUntouched [
+	"A developer's own clone under ROWAN_PROJECTS_HOME, with a local change, is neither read nor changed"
+
+	| clone state before |
+	self git: 'clone -q ' , (sandbox / 'remotes' / 'Money.git') pathString , ' Money' in: sandbox / 'home'.
+	clone := sandbox / 'home' / 'Money'.
+	self git: 'checkout -q 1.0.0' in: clone.
+	self write: 'local change' to: clone / 'NOTES'.
+	state := [
+	{(self git: 'rev-parse HEAD' in: clone).
+	(self git: 'status --porcelain' in: clone).
+	(self git: 'for-each-ref' in: clone).
+	(self git: 'worktree list --porcelain' in: clone).
+	(self git: 'config --list --local' in: clone).
+	((clone / 'NOTES') readStreamDo: [ :stream | stream contents ])} ].
+	before := state value.
+	source versionsFor: self money.
+	source checkoutFor: self money commit: commit110.
+	source projectDependenciesFor: self money commit: commitLatest.
+	self assert: state value equals: before
+
+]
+
+{ #category : 'tests' }
+RwGitDependencySourceTest >> testLocalPathIsRelativeToProjectRoot [
+
+	| local absolute |
+	self
+		write: (self projectSpecWithDependencies: '{ #url : ''https://example.com/acme/Json.git'', #from : ''1.0.0'' }')
+		to: sandbox / 'HttpClient' / 'rowan' / 'project.ston'.
+	local := self dependencyFrom: #(#localPath '../HttpClient').
+	self assert: (source checkoutFor: local commit: nil) pathString equals: (sandbox / 'HttpClient') pathString.
+	self
+		assert: ((source projectDependenciesFor: local commit: nil) collect: [ :each | each identity ]) asArray
+		equals: #('Json').
+	absolute := self dependencyFrom: { #localPath. (sandbox / 'HttpClient') pathString }.
+	self assert: (source checkoutFor: absolute commit: nil) pathString equals: (sandbox / 'HttpClient') pathString.
+	self deny: (sandbox / 'home' / '.rowan-dependencies') exists
+
+]
+
+{ #category : 'tests' }
+RwGitDependencySourceTest >> testProjectDependenciesAtTag [
+
+	| at100 at110 atLatest |
+	at100 := source projectDependenciesFor: self money commit: commit100.
+	at110 := source projectDependenciesFor: self money commit: commit110.
+	atLatest := source projectDependenciesFor: self money commit: commitLatest.
+	self assert: (at100 collect: [ :each | each identity ]) asArray equals: #('HttpClient').
+	self assert: at100 first requirement printString equals: (RwVersionRequirement fromDependencySpec: (Dictionary new at: #from put: '1.0.0'; yourself)) printString.
+	self assert: (at110 collect: [ :each | each identity ]) asArray equals: #('HttpClient' 'Json').
+	self assert: at110 first requirement printString equals: (RwVersionRequirement fromDependencySpec: (Dictionary new at: #from put: '2.0.0'; yourself)) printString.
+	self assert: (atLatest collect: [ :each | each identity ]) asArray equals: #('Json')
+
+]
+
+{ #category : 'tests' }
+RwGitDependencySourceTest >> testVersionsIgnoreOtherTags [
+	"Only 1.0.0 and v1.1.0 name versions; archive/x and latest are ignored. The annotated tag answers its commit."
+
+	| versions |
+	versions := source versionsFor: self money.
+	self assert: (versions collect: [ :pair | pair first printString ]) asArray equals: #('1.0.0' '1.1.0').
+	self assert: (versions collect: [ :pair | pair last ]) asArray equals: {commit100. commit110}
+
+]
+
+{ #category : 'private' }
+RwGitDependencySourceTest >> write: aString to: aFileReference [
+
+	aFileReference parent ensureCreateDirectory.
+	aFileReference
+		writeStreamDo: [ :stream |
+			stream
+				truncate;
+				nextPutAll: aString ]
+
+]
