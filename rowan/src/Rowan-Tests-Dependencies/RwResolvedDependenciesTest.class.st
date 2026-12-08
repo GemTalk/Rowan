@@ -130,6 +130,33 @@ RwResolvedDependenciesTest >> testPinForIgnoresCase [
 ]
 
 { #category : 'tests' }
+RwResolvedDependenciesTest >> testPinRequiredByIsSortedLastAndRoundTrips [
+	"#requiredBy is written last, its names sorted without regard to case and without duplicates; a pin without it lists no one"
+
+	| pin local file copy |
+	pin := self pinFrom: #(#identity 'WebGS' #url 'u/WebGS.git' #version '1.7.0' #commit 'ccc333' #requiredBy #('Tidewater' 'loupe' 'Tidewater')).
+	self assert: pin requiredBy equals: #('loupe' 'Tidewater').
+	self assert: pin asSpec keys asArray equals: #(#identity #url #version #commit #requiredBy).
+	self assert: (pin asSpec at: #requiredBy) equals: #('loupe' 'Tidewater').
+	local := self pinFrom: #(#identity 'HttpClient' #localPath '../HttpClient' #requiredBy #('Loupe')).
+	self assert: local asSpec keys asArray equals: #(#identity #localPath #requiredBy).
+	self assert: (self pinFrom: #(#identity 'Money' #url 'u/Money.git' #version '1.5.0' #commit 'aaa111')) requiredBy equals: #().
+	file := self lockFileDirectory / 'resolved.ston'.
+	self lockFileDirectory ensureDeleteAll.
+	[ 
+	self lockFileDirectory ensureCreateDirectory.
+	(RwResolvedDependencies new
+		addPin: pin;
+		addPin: local;
+		yourself) writeTo: file.
+	copy := RwResolvedDependencies readFrom: file ]
+		ensure: [ self lockFileDirectory ensureDeleteAll ].
+	self assert: (copy pinFor: 'WebGS') requiredBy equals: #('loupe' 'Tidewater').
+	self assert: (copy pinFor: 'HttpClient') requiredBy equals: #('Loupe')
+
+]
+
+{ #category : 'tests' }
 RwResolvedDependenciesTest >> testPinSatisfies [
 
 	| remote branch commit local |

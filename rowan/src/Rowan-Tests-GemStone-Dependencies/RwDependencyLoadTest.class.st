@@ -299,6 +299,8 @@ RwDependencyLoadTest >> testLoadResolvesAndWritesLock [
 	self deny: (lock pinFor: 'lib') isTransitive.
 	self assert: (lock pinFor: 'base') commit equals: baseCommit.
 	self assert: (lock pinFor: 'base') isTransitive.
+	self assert: (lock pinFor: 'lib') requiredBy equals: #('DepTestApp').
+	self assert: (lock pinFor: 'base') requiredBy equals: #('lib').
 	self assert: (self classNamed: 'DepTestApp') notNil.
 	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.0.0'.
 	self assert: (self classNamed: 'DepTestLibExtra') notNil.

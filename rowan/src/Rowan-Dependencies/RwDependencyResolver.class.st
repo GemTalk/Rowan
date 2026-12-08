@@ -5,6 +5,8 @@ Every declared dependency is resolved, whatever the conditions of the components
 
 A top-level #branch, #commit or #localPath is pinned as it says, and overrides what other dependencies need for that identity, as the root project may in SwiftPM; the dependencies it declares are requirements of the top-level project's, declared by it. #branch, #commit and #localPath are allowed only in the top-level project. Pins for dependencies that only other dependencies need are transitive.
 
+Each pin lists who requires it (RwDependencyPin>>requiredBy): the top-level project, by the name given with projectName:, and each pinned dependency that declares it, by identity. What a dependency declares is asked of the source once per commit.
+
 A previous pin (from the lock file) is kept while it still satisfies its dependency, unless #update: names it (nil names them all): a #branch or #commit pin while it names the same branch or commit, and a version pin while the requirements allow its version, which PubGrub then prefers to the newest.
 
 A dependency that the fixed: block claims, a project the GemStone product ships, is left to that block: it is neither pinned nor followed.
@@ -20,7 +22,9 @@ Class {
 		'updateIdentities',
 		'fixed',
 		'previous',
-		'overriddenIdentities'
+		'overriddenIdentities',
+		'projectName',
+		'dependenciesByCommit'
 	],
 	#category : 'Rowan-Dependencies'
 }
@@ -66,6 +70,32 @@ RwDependencyResolver >> checkUpdatedIdentitiesIn: resolvedDependencies previous:
 ]
 
 { #category : 'private' }
+RwDependencyResolver >> dependenciesOf: aDependency commit: aCommitStringOrNil [
+	"aDependency's own dependencies at aCommitStringOrNil (nil for a local dependency), asked of the source once"
+
+	^ dependenciesByCommit
+		at: aDependency identity asLowercase , '@' , (aCommitStringOrNil ifNil: [ '' ])
+		ifAbsentPut: [ source projectDependenciesFor: aDependency commit: aCommitStringOrNil ]
+
+]
+
+{ #category : 'private' }
+RwDependencyResolver >> dependencyForPin: aPin [
+	"A dependency on exactly what aPin pins, to ask the source about"
+
+	| spec |
+	spec := Dictionary new.
+	aPin isLocal
+		ifTrue: [ spec at: #localPath put: aPin localPath ]
+		ifFalse: [ 
+			spec
+				at: #url put: aPin url;
+				at: #commit put: aPin commit ].
+	^ RwProjectDependency fromSpec: spec
+
+]
+
+{ #category : 'private' }
 RwDependencyResolver >> describe: aDependency declaredBy: declarerOrNil [
 
 	^ (self describeDeclarer: declarerOrNil) , ' needs ' , (self describeRequirementOf: aDependency)
@@ -105,6 +135,7 @@ RwDependencyResolver >> fixed: aBlock [
 RwDependencyResolver >> initialize [
 
 	updateAll := false.
+	dependenciesByCommit := Dictionary new.
 	updateIdentities := OrderedCollection new.
 	fixed := [ :dependency :declarer | false ]
 
@@ -190,11 +221,51 @@ RwDependencyResolver >> previousVersionPinFor: aDependency [
 
 ]
 
+{ #category : 'accessing' }
+RwDependencyResolver >> projectName: aString [
+	"The name of the top-level project, which the pins of its own dependencies list as requiring them"
+
+	projectName := aString
+
+]
+
+{ #category : 'private' }
+RwDependencyResolver >> requiredByIn: resolvedDependencies topLevel: topLevelDependencies [
+	"resolvedDependencies with each pin listing who requires it: projectName for those of topLevelDependencies, and the identity of each pin whose dependency declares it"
+
+	| names result |
+	names := Dictionary new.
+	topLevelDependencies
+		do: [ :each | 
+			(resolvedDependencies pinFor: each identity)
+				ifNotNil: [ :pin | (names at: pin identity asLowercase ifAbsentPut: [ OrderedCollection new ]) add: projectName ] ].
+	resolvedDependencies pins
+		do: [ :requirer | 
+			(self dependenciesOf: (self dependencyForPin: requirer) commit: requirer commit)
+				do: [ :each | 
+					(resolvedDependencies pinFor: each identity)
+						ifNotNil: [ :pin | (names at: pin identity asLowercase ifAbsentPut: [ OrderedCollection new ]) add: requirer identity ] ] ].
+	result := RwResolvedDependencies new.
+	resolvedDependencies pins
+		do: [ :pin | 
+			result
+				addPin:
+					(RwDependencyPin
+						fromSpec:
+							(pin asSpec
+								at: #requiredBy put: (names at: pin identity asLowercase ifAbsent: [ #() ]) asArray;
+								yourself)) ].
+	^ result
+
+]
+
 { #category : 'resolving' }
 RwDependencyResolver >> resolve: topLevelDependencies previous: anRwResolvedDependenciesOrNil [
 	"Answer an RwResolvedDependencies with a pin for each of topLevelDependencies and for each dependency they need. Signal an RwDependencyConflict if no set of pins satisfies them all."
 
 	| resolved queue requirements topLevelIdentities |
+	projectName
+		ifNil: [ self error: 'Cannot resolve without the name of the top-level project (projectName:), which the pins of its dependencies list as requiring them' ].
 	previous := anRwResolvedDependenciesOrNil ifNil: [ RwResolvedDependencies new ].
 	resolved := RwResolvedDependencies new.
 	overriddenIdentities := Set new.
@@ -220,7 +291,7 @@ RwDependencyResolver >> resolve: topLevelDependencies previous: anRwResolvedDepe
 								ifNil: [ 
 									| pin |
 									pin := resolved addPin: (self overridePinFor: dependency).
-									(source projectDependenciesFor: dependency commit: pin commit)
+									(self dependenciesOf: dependency commit: pin commit)
 										do: [ :each | queue add: { each. dependency identity } ] ] ]
 						ifNotNil: [ 
 							requirements add: { dependency. declarer }.
@@ -244,7 +315,7 @@ RwDependencyResolver >> resolve: topLevelDependencies previous: anRwResolvedDepe
 										at: #transitive put: (topLevelIdentities includes: package dependency identity asLowercase) not;
 										yourself)) ] ].
 	self checkUpdatedIdentitiesIn: resolved previous: previous.
-	^ resolved
+	^ self requiredByIn: resolved topLevel: topLevelDependencies
 
 ]
 
@@ -289,7 +360,7 @@ RwDependencyResolver >> solverConflictBetween: aDependency declaredBy: declarerO
 { #category : 'solving' }
 RwDependencyResolver >> solverDependenciesOf: aDependency commit: aCommitString [
 
-	^ source projectDependenciesFor: aDependency commit: aCommitString
+	^ self dependenciesOf: aDependency commit: aCommitString
 
 ]
 

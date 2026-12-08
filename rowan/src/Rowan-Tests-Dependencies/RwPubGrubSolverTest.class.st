@@ -52,11 +52,21 @@ RwPubGrubSolverTest >> resolve: dependencies in: source previous: previous updat
 	"Answer the resolved dependencies, failing the test if resolving signals an Error"
 
 	^ [
-	(RwDependencyResolver source: source)
+	(self resolverOn: source)
 		update: identitiesOrNil;
 		resolve: dependencies previous: previous ]
 		on: Error
 		do: [ :ex | self assert: false description: 'Resolving signalled: ' , ex description ]
+
+]
+
+{ #category : 'private' }
+RwPubGrubSolverTest >> resolverOn: aSource [
+	"A resolver for the top-level project named App"
+
+	^ (RwDependencyResolver source: aSource)
+		projectName: 'App';
+		yourself
 
 ]
 
@@ -97,7 +107,7 @@ RwPubGrubSolverTest >> testBranchingErrorReporting [
 			{ { 'foo'. '1.0.0'. { (self from: 'a'). (self from: 'b') } }. { 'foo'. '1.1.0'. { (self from: 'x'). (self from: 'y') } }.
 			{ 'a'. '1.0.0'. { (self dependencyOn: 'b' key: #from version: '2.0.0') } }. { 'b'. '1.0.0'. #() }. { 'b'. '2.0.0'. #() }.
 			{ 'x'. '1.0.0'. { (self dependencyOn: 'y' key: #from version: '2.0.0') } }. { 'y'. '1.0.0'. #() }. { 'y'. '2.0.0'. #() } }.
-	explanation := self explanationOfConflictIn: [ (RwDependencyResolver source: source) resolve: { (self from: 'foo') } previous: nil ].
+	explanation := self explanationOfConflictIn: [ (self resolverOn: source) resolve: { (self from: 'foo') } previous: nil ].
 	#('foo >= 1.0.0, < 2.0.0' 'a >= 1.0.0, < 2.0.0' 'b >= 1.0.0, < 2.0.0' 'b >= 2.0.0, < 3.0.0' 'x >= 1.0.0, < 2.0.0' 'y >= 1.0.0, < 2.0.0' 'y >= 2.0.0, < 3.0.0' '(1)')
 		do: [ :each | self assert: (explanation includesString: each) description: 'Expected ' , each printString , ' in ' , explanation ]
 
@@ -131,7 +141,7 @@ RwPubGrubSolverTest >> testLinearErrorReporting [
 			{ { 'foo'. '1.0.0'. { (self dependencyOn: 'bar' key: #from version: '2.0.0') } }.
 			{ 'bar'. '2.0.0'. { (self dependencyOn: 'baz' key: #from version: '3.0.0') } }. { 'baz'. '1.0.0'. #() }. { 'baz'. '3.0.0'. #() } }.
 	explanation := self
-		explanationOfConflictIn: [ (RwDependencyResolver source: source) resolve: { (self from: 'foo'). (self from: 'baz') } previous: nil ].
+		explanationOfConflictIn: [ (self resolverOn: source) resolve: { (self from: 'foo'). (self from: 'baz') } previous: nil ].
 	#('foo >= 1.0.0, < 2.0.0' 'bar >= 2.0.0, < 3.0.0' 'baz >= 3.0.0, < 4.0.0' 'baz >= 1.0.0, < 2.0.0' 'the top-level project')
 		do: [ :each | self assert: (explanation includesString: each) description: 'Expected ' , each printString , ' in ' , explanation ].
 	self deny: (explanation includesString: '(1)')

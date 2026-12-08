@@ -578,6 +578,7 @@ RwDependencyLoad >> resolveFrom: previousPins update: identitiesOrNil [
 	"Resolve the top-level dependencies, keeping previousPins (an RwResolvedDependencies) but for those identitiesOrNil names (all of them when nil)"
 
 	^ (RwDependencyResolver source: source)
+		projectName: project projectName;
 		fixed: [ :dependency :declarer | (self checkProduct: dependency declaredBy: declarer) notNil ];
 		update: identitiesOrNil;
 		resolve: self topLevelDependencies previous: previousPins

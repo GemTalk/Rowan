@@ -4,6 +4,8 @@ One entry of the #pins of rowan/resolved.ston: where a dependency was resolved t
 A pin names the dependency by its identity (see RwProjectDependency) and its #url, with the #version (a semantic version, when picked by a requirement), the #branch (for a branch dependency) and the #commit it was resolved at. A pin for a #localPath dependency has the #localPath and no url, version, branch or commit.
 
 A pin for a project that only another dependency needs is transitive and is written with #transitive : true; a pin without it is for a dependency of the top-level project.
+
+#requiredBy, written last, lists who requires the pinned project: the top-level project's name if it depends on it directly, and the #identity of each pinned dependency that requires it, sorted without regard to case and without duplicates.
 "
 Class {
 	#name : 'RwDependencyPin',
@@ -15,7 +17,8 @@ Class {
 		'version',
 		'branch',
 		'commit',
-		'transitive'
+		'transitive',
+		'requiredBy'
 	],
 	#category : 'Rowan-Dependencies'
 }
@@ -51,6 +54,8 @@ RwDependencyPin >> asSpec [
 	commit ifNotNil: [ map at: #commit put: commit ].
 	transitive
 		ifTrue: [ map at: #transitive put: true ].
+	requiredBy isEmpty
+		ifFalse: [ map at: #requiredBy put: requiredBy ].
 	^ map
 
 ]
@@ -80,7 +85,8 @@ RwDependencyPin >> identity [
 { #category : 'initialization' }
 RwDependencyPin >> initialize [
 
-	transitive := false
+	transitive := false.
+	requiredBy := #()
 
 ]
 
@@ -109,6 +115,14 @@ RwDependencyPin >> localPath [
 RwDependencyPin >> printOn: aStream [
 
 	aStream nextPutAll: 'RwDependencyPin('; nextPutAll: identity printString; nextPut: $)
+
+]
+
+{ #category : 'accessing' }
+RwDependencyPin >> requiredBy [
+	"The names of who requires the pinned project, sorted without regard to case: the top-level project's name, and the identities of pinned dependencies"
+
+	^ requiredBy
 
 ]
 
@@ -141,6 +155,7 @@ RwDependencyPin >> setSpec: aDictionary [
 	branch := spec at: #branch ifAbsent: [ nil ].
 	commit := spec at: #commit ifAbsent: [ nil ].
 	transitive := (spec at: #transitive ifAbsent: [ false ]) == true.
+	requiredBy := self sortedNames: (spec at: #requiredBy ifAbsent: [ #() ]).
 	(identity isString and: [ identity notEmpty ])
 		ifFalse: [ self error: 'A pin needs an #identity' ].
 	(url isNil and: [ localPath isNil ])
@@ -149,6 +164,22 @@ RwDependencyPin >> setSpec: aDictionary [
 		ifTrue: [ self error: 'The pin for ' , identity printString , ' is local, so has no #url, #version, #branch or #commit' ].
 	(localPath isNil and: [ commit isNil ])
 		ifTrue: [ self error: 'The pin for ' , identity printString , ' needs a #commit' ]
+
+]
+
+{ #category : 'private' }
+RwDependencyPin >> sortedNames: aCollection [
+	"aCollection of names, without duplicates (compared without regard to case), sorted without regard to case. Signal an Error unless each is a non-empty String."
+
+	| names |
+	((aCollection isKindOf: SequenceableCollection) and: [ aCollection allSatisfy: [ :each | each isString and: [ each notEmpty ] ] ])
+		ifFalse: [ self error: 'The #requiredBy of the pin for ' , identity printString , ' is not a list of names' ].
+	names := OrderedCollection new.
+	aCollection
+		do: [ :each | 
+			(names anySatisfy: [ :name | name asLowercase = each asLowercase ])
+				ifFalse: [ names add: each ] ].
+	^ (names asSortedCollection: [ :a :b | a asLowercase <= b asLowercase ]) asArray
 
 ]
 
