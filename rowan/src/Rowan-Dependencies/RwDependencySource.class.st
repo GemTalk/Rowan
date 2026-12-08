@@ -27,6 +27,14 @@ RwDependencySource >> commitFor: aDependency ref: aBranchOrCommitString [
 
 ]
 
+{ #category : 'testing' }
+RwDependencySource >> holdsCheckout: aDirectory [
+	"True when aDirectory is a checkout the receiver made (see checkoutFor:commit:), so a project loaded from it was loaded as a dependency"
+
+	^ false
+
+]
+
 { #category : 'accessing' }
 RwDependencySource >> projectDependenciesFor: aDependency commit: aCommitString [
 	"Answer aDependency's own dependencies at aCommitString: an Array of RwProjectDependency, empty when it declares none"

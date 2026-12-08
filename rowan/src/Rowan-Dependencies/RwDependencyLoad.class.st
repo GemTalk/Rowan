@@ -5,6 +5,8 @@ The pins come from the top-level project's lock file, rowan/resolved.ston beside
 
 A stone holds one version of each dependency. A dependency already loaded (as a dependency) at the pinned commit is used as it is, and so is one at another version that the new load allows when another loaded top-level project requires it. When another loaded top-level project requires it and the new load does not allow the version it is loaded at, the load is refused (RwDependencyConflict) before the image changes, naming both projects, both requirements and the loaded version.
 
+A project the GemStone product ships (Rowan itself, say) is fixed: a dependency on it is checked against the version loaded, and never resolved, fetched, pinned or replaced. Rowan takes a loaded project to be one the product ships when it was not loaded as a dependency (it has no dependencyPinSpec) and was not loaded from a checkout the dependency source made, and it has the name of the dependency's identity.
+
 Each pinned commit is checked out by the dependency source (asked for once per load with RwDependencySourceNotification), into its cache, and RwDependencyLoadSpecBuilder makes the load spec that loads the dependency from that checkout. A pinned version whose tag now names another commit is refused.
 
 One project reached both through #projectNames (the old way, a load spec in rowan/projects) and through #dependencies within one load is an error: noteProjectNamesRoute: is told of each project reached the old way.
@@ -24,7 +26,8 @@ Class {
 		'dependencyRoute',
 		'lockFileIsStale',
 		'handled',
-		'loadedDependencies'
+		'loadedDependencies',
+		'fixedProjects'
 	],
 	#category : 'Rowan-Dependencies'
 }
@@ -80,7 +83,7 @@ RwDependencyLoad >> addLoadSpecFor: pin reference: reference dependency: depende
 				ifAbsentPut: [ 
 					{(loadSpec projectName).
 					(pin asSpec).
-					(self describe: dependency declaredBy: aResolvedProject)} ].
+					(self describe: dependency declaredBy: aResolvedProject projectName)} ].
 			byIdentity at: key put: loadSpec.
 			loadSpecs add: loadSpec ]
 		ifNotNil: [ :existing | existing addComponentNames: loadSpec componentNames ]
@@ -93,6 +96,39 @@ RwDependencyLoad >> attachTo: aProjectSetDefinition [
 
 	(aProjectSetDefinition _attributes at: #'dependencyLoads' ifAbsentPut: [ OrderedCollection new ]) add: self.
 	^ aProjectSetDefinition
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> checkFixed: aDependency declaredBy: aProjectNameOrNil [
+	"Answer the loaded project aDependency is on if the GemStone product shipped it, else nil. Such a project is fixed: signal an RwDependencyConflict if aDependency (declared by the project named aProjectNameOrNil, the top-level project when nil) does not allow the version loaded."
+
+	| loadedProject declarerName version explanation |
+	loadedProject := self fixedProjectFor: aDependency.
+	loadedProject
+		ifNil: [ ^ nil ].
+	declarerName := aProjectNameOrNil ifNil: [ project projectName ].
+	version := self versionOfFixedProject: loadedProject.
+	(aDependency requirement notNil and: [ version notNil and: [ aDependency requirement allows: version ] ])
+		ifFalse: [ 
+			explanation := 'Cannot load ' , project projectName printString , ': '
+				, (self describe: aDependency declaredBy: declarerName) , ', but the GemStone product has the wrong version of '
+				, loadedProject name printString , ': '
+				,
+					(version
+						ifNil: [ 'its version is not known' ]
+						ifNotNil: [ 'it has ' , version printString ])
+				, '. A project the product ships is checked against the version loaded, and never fetched or replaced'.
+			^ RwDependencyConflict new
+				explanation: explanation;
+				signal: explanation ].
+	handled
+		at: aDependency identity asLowercase
+		ifAbsentPut: [ 
+			{(loadedProject name).
+			nil.
+			(self describe: aDependency declaredBy: declarerName)} ].
+	^ loadedProject
 
 ]
 
@@ -147,8 +183,8 @@ RwDependencyLoad >> dependencyForPin: aPin [
 ]
 
 { #category : 'private' }
-RwDependencyLoad >> describe: aDependency declaredBy: aResolvedProject [
-	"What aResolvedProject (the top-level project or a dependency) requires of aDependency, in words"
+RwDependencyLoad >> describe: aDependency declaredBy: aProjectName [
+	"What the project named aProjectName (the top-level project or a dependency) requires of aDependency, in words"
 
 	| what |
 	what := aDependency requirement
@@ -160,7 +196,7 @@ RwDependencyLoad >> describe: aDependency declaredBy: aResolvedProject [
 					aDependency commit
 						ifNotNil: [ :commit | 'commit ' , commit printString ]
 						ifNil: [ 'the local checkout ' , aDependency localPath printString ] ] ].
-	^ aResolvedProject projectName printString , ' needs ' , what , ' of ' , aDependency identity printString
+	^ aProjectName printString , ' needs ' , what , ' of ' , aDependency identity printString
 
 ]
 
@@ -173,6 +209,35 @@ RwDependencyLoad >> describePin: aPin [
 	^ aPin version
 		ifNil: [ 'commit ' , aPin commit ]
 		ifNotNil: [ :version | version , ' (commit ' , aPin commit , ')' ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> fixedProjectFor: aDependency [
+	"The loaded project the GemStone product shipped that aDependency is on, or nil"
+
+	| loadedProject |
+	loadedProject := self fixedProjects at: aDependency identity asLowercase ifAbsent: [ ^ nil ].
+	^ (source holdsCheckout: loadedProject repositoryRoot)
+		ifTrue: [ 
+			"loaded as a dependency, before dependencies were recorded"
+			nil ]
+		ifFalse: [ loadedProject ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> fixedProjects [
+	"The loaded projects that were not loaded as dependencies, by name (lowercase), as they were before this load"
+
+	fixedProjects
+		ifNil: [ 
+			fixedProjects := Dictionary new.
+			Rowan image loadedProjects
+				do: [ :loadedProject | 
+					loadedProject dependencyPinSpec
+						ifNil: [ fixedProjects at: loadedProject name asLowercase put: loadedProject ] ] ].
+	^ fixedProjects
 
 ]
 
@@ -222,7 +287,7 @@ RwDependencyLoad >> loadedProjectToUseFor: aPin dependency: aDependency declared
 	explanation := WriteStream on: String new.
 	explanation
 		nextPutAll: 'Cannot load ' , project projectName printString , ': ';
-		nextPutAll: (self describe: aDependency declaredBy: aResolvedProject);
+		nextPutAll: (self describe: aDependency declaredBy: aResolvedProject projectName);
 		nextPutAll: ', but ' , loadedProject name printString , ' is loaded at ';
 		nextPutAll: (self describePin: loadedPin);
 		nextPutAll: ' and required by '.
@@ -246,43 +311,25 @@ RwDependencyLoad >> loadedProjectToUseFor: aPin dependency: aDependency declared
 
 { #category : 'loading' }
 RwDependencyLoad >> loadSpecsFor: references declaredBy: aResolvedProject [
-	"Answer the load specs, one per dependency, that load what references (RwComponentDependencyReferences used by the components of aResolvedProject, the top-level project or a dependency) name, at the pins of the lock file. References to one dependency are loaded by one load spec, with the components of each."
+	"Answer the load specs, one per dependency, that load what references (RwComponentDependencyReferences used by the components of aResolvedProject, the top-level project or a dependency) name, at the pins of the lock file. References to one dependency are loaded by one load spec, with the components of each. A dependency on a project the product ships, or one used as it is, has none."
 
 	| loadSpecs byIdentity |
 	loadSpecs := OrderedCollection new.
 	byIdentity := Dictionary new.
 	references
 		do: [ :reference | 
-			| key pin dependency |
-			key := reference identity asLowercase.
-			pin := pins pinFor: reference identity.
-			pin
-				ifNil: [ 
-					^ self
-						error:
-							aResolvedProject projectName printString , ' uses the dependency ' , reference identity printString
-								, ', which the lock file ' , self lockFile pathString , ' does not pin' ].
+			| dependency |
 			dependency := aResolvedProject dependencies
-				detect: [ :each | each identity asLowercase = key ]
+				detect: [ :each | each identity asLowercase = reference identity asLowercase ]
 				ifNone: [ nil ].
-			((byIdentity includesKey: key) ifTrue: [ nil ] ifFalse: [ self loadedProjectToUseFor: pin dependency: dependency declaredBy: aResolvedProject ])
-				ifNil: [ 
+			(dependency notNil and: [ (self checkFixed: dependency declaredBy: aResolvedProject projectName) notNil ])
+				ifFalse: [ 
 					self
-						addLoadSpecFor: pin
-						reference: reference
+						useOrLoad: reference
 						dependency: dependency
 						declaredBy: aResolvedProject
-						to: loadSpecs
-						byIdentity: byIdentity ]
-				ifNotNil: [ :loadedProject | 
-					"used as it is"
-					self noteDependency: pin identity projectName: loadedProject name.
-					handled
-						at: key
-						ifAbsentPut: [ 
-							{(loadedProject name).
-							nil.
-							(self describe: dependency declaredBy: aResolvedProject)} ] ] ].
+						into: loadSpecs
+						byIdentity: byIdentity ] ].
 	^ loadSpecs asArray
 
 ]
@@ -357,7 +404,7 @@ RwDependencyLoad >> recordLoad [
 { #category : 'private' }
 RwDependencyLoad >> setProject: aResolvedProject source: anRwDependencySource [
 
-	| previous |
+	| previous dependencies |
 	project := aResolvedProject.
 	source := anRwDependencySource.
 	checkouts := Dictionary new.
@@ -365,10 +412,15 @@ RwDependencyLoad >> setProject: aResolvedProject source: anRwDependencySource [
 	projectNamesRoute := Set new.
 	dependencyRoute := Dictionary new.
 	builder := RwDependencyLoadSpecBuilder new.
+	"a dependency on a project the product ships is checked here, and is not in the lock file"
+	dependencies := project dependencies reject: [ :each | (self checkFixed: each declaredBy: nil) notNil ].
 	previous := RwResolvedDependencies readFrom: self lockFile.
-	lockFileIsStale := (previous isSatisfiedBy: project dependencies) not.
+	lockFileIsStale := (previous isSatisfiedBy: dependencies) not.
 	pins := lockFileIsStale
-		ifTrue: [ (RwDependencyResolver source: source) resolve: project dependencies previous: previous ]
+		ifTrue: [ 
+			(RwDependencyResolver source: source)
+				fixed: [ :dependency :declarer | (self checkFixed: dependency declaredBy: declarer) notNil ];
+				resolve: dependencies previous: previous ]
 		ifFalse: [ previous ]
 
 ]
@@ -389,6 +441,52 @@ RwDependencyLoad >> source [
 	"The RwDependencySource the dependencies are resolved and checked out with"
 
 	^ source
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> useOrLoad: reference dependency: dependency declaredBy: aResolvedProject into: loadSpecs byIdentity: byIdentity [
+	"Use the dependency reference names as it is loaded, or add to loadSpecs what loads it at its pin"
+
+	| key pin |
+	key := reference identity asLowercase.
+	pin := pins pinFor: reference identity.
+	pin
+		ifNil: [ 
+			^ self
+				error:
+					aResolvedProject projectName printString , ' uses the dependency ' , reference identity printString
+						, ', which the lock file ' , self lockFile pathString , ' does not pin' ].
+	((byIdentity includesKey: key)
+		ifTrue: [ nil ]
+		ifFalse: [ self loadedProjectToUseFor: pin dependency: dependency declaredBy: aResolvedProject ])
+		ifNil: [ 
+			self
+				addLoadSpecFor: pin
+				reference: reference
+				dependency: dependency
+				declaredBy: aResolvedProject
+				to: loadSpecs
+				byIdentity: byIdentity ]
+		ifNotNil: [ :loadedProject | 
+			"used as it is"
+			self noteDependency: pin identity projectName: loadedProject name.
+			handled
+				at: key
+				ifAbsentPut: [ 
+					{(loadedProject name).
+					nil.
+					(self describe: dependency declaredBy: aResolvedProject projectName)} ] ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> versionOfFixedProject: aLoadedProject [
+	"The version of a project the GemStone product shipped, an RwSemanticVersionNumber, or nil if it is not known"
+
+	aLoadedProject name = 'Rowan'
+		ifTrue: [ ^ Rowan version ].
+	^ aLoadedProject projectVersion ifNotNil: [ :version | version asRwSemanticVersionNumber ]
 
 ]
 

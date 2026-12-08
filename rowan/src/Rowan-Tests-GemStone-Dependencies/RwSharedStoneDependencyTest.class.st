@@ -1,5 +1,5 @@
 "
-Tests for several top-level projects (applications) sharing one stone, with the fixtures of RwDependencyLoadTest: a second application, DepTestApp2, is written beside DepTestApp. Each loaded dependency records the applications that require it. A stone holds one version of each dependency: one already loaded at a version that satisfies a new load is used as it is, and a load that needs another version of a dependency some other loaded application uses is refused before the image changes.
+Tests for several top-level projects (applications) sharing one stone, with the fixtures of RwDependencyLoadTest: a second application, DepTestApp2, is written beside DepTestApp. Each loaded dependency records the applications that require it. A stone holds one version of each dependency: one already loaded at a version that satisfies a new load is used as it is, and a load that needs another version of a dependency some other loaded application uses is refused before the image changes. A project the GemStone product ships (Rowan, here) is checked against its loaded version, never fetched or replaced.
 "
 Class {
 	#name : 'RwSharedStoneDependencyTest',
@@ -61,11 +61,41 @@ RwSharedStoneDependencyTest >> requiredByOf: projectName [
 ]
 
 { #category : 'private' }
+RwSharedStoneDependencyTest >> rowanRequirement: aString [
+	"A dependency on Rowan, whose url names a repository that does not exist: Rowan must never be fetched"
+
+	^ '{ #url : ''' , (sandbox / 'remotes' / 'Rowan.git') pathString , ''', #from : ''' , aString , ''' }'
+
+]
+
+{ #category : 'private' }
 RwSharedStoneDependencyTest >> symbolDictionaryNameFor: projectName [
 
 	projectName = 'DepTestApp2'
 		ifTrue: [ ^ self _symbolDictionaryName ].
 	^ super symbolDictionaryNameFor: projectName
+
+]
+
+{ #category : 'tests' }
+RwSharedStoneDependencyTest >> testProductProjectChecked [
+	"Rowan came with the product: a requirement on it is checked against the loaded version, and Rowan is neither fetched nor pinned"
+
+	| loaded above within description |
+	loaded := Rowan version normalVersion.
+	above := (loaded first + 1) printString , '.0.0'.
+	within := loaded first printString , '.' , (loaded at: 2) printString , '.0'.
+	self writeApp: 'DepTestApp' dependencies: (self rowanRequirement: above) uses: #('Rowan').
+	description := self errorDescriptionOf: [ self load: 'DepTestApp' ].
+	self assert: (description includesString: 'the GemStone product has the wrong version of').
+	self assert: (description includesString: 'Rowan').
+	self assert: (description includesString: above).
+	self assert: (self classNamed: 'DepTestApp') isNil.
+	self writeApp: 'DepTestApp' dependencies: (self rowanRequirement: within) uses: #('Rowan').
+	self load: 'DepTestApp'.
+	self assert: (self classNamed: 'DepTestApp') notNil.
+	self assert: ((RwResolvedDependencies readFrom: self lockFile) pinFor: 'Rowan') isNil.
+	self deny: (sandbox / 'cache') exists
 
 ]
 

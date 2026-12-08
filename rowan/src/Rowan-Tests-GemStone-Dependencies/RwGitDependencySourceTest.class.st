@@ -244,6 +244,20 @@ RwGitDependencySourceTest >> testDuplicateVersionTags [
 ]
 
 { #category : 'tests' }
+RwGitDependencySourceTest >> testHoldsItsCheckoutsOnly [
+	"A project loaded from a directory the source checked out is a dependency, whatever else is known of it"
+
+	| checkout |
+	checkout := source checkoutFor: self money commit: commit100.
+	self assert: (source holdsCheckout: checkout).
+	self assert: (source holdsCheckout: checkout pathString).
+	self deny: (source holdsCheckout: sandbox / 'home').
+	self deny: (source holdsCheckout: sandbox / 'home' / '.rowan-dependencies' / 'checkouts-other' / 'Money').
+	self deny: (source holdsCheckout: sandbox / 'HttpClient')
+
+]
+
+{ #category : 'tests' }
 RwGitDependencySourceTest >> testLocalPathIsRelativeToProjectRoot [
 
 	| local absolute |

@@ -115,6 +115,14 @@ RwGitDependencySource >> git: argsString workTree: aDirectory [
 
 ]
 
+{ #category : 'testing' }
+RwGitDependencySource >> holdsCheckout: aDirectory [
+	"True when aDirectory is under <cacheRoot>/checkouts"
+
+	^ aDirectory asFileReference pathString beginsWith: (self cacheRoot / 'checkouts') pathString , '/'
+
+]
+
 { #category : 'initialization' }
 RwGitDependencySource >> initialize [
 

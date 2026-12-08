@@ -7,6 +7,8 @@ A previous pin (from the lock file) is kept while it still satisfies its depende
 
 #branch, #commit and #localPath are allowed only in the top-level project. Pins for dependencies that only other dependencies need are transitive.
 
+A dependency that the fixed: block claims, a project the GemStone product ships, is left to that block: it is neither pinned nor followed.
+
 This is step 1 of the resolver: a version requirement must be #exact. Ranges need the PubGrub resolver.
 
 Use one source for a whole resolve: RwGitDependencySource fetches each repository once per instance.
@@ -17,7 +19,8 @@ Class {
 	#instVars : [
 		'source',
 		'updateAll',
-		'updateIdentities'
+		'updateIdentities',
+		'fixed'
 	],
 	#category : 'Rowan-Dependencies'
 }
@@ -116,11 +119,20 @@ RwDependencyResolver >> describeRequirementOf: aDependency [
 
 ]
 
+{ #category : 'accessing' }
+RwDependencyResolver >> fixed: aBlock [
+	"aBlock is evaluated with each dependency met and who declared it (nil for the top-level project), and answers true for a dependency on a project the GemStone product ships, which the resolver neither pins nor follows: aBlock checks it"
+
+	fixed := aBlock
+
+]
+
 { #category : 'initialization' }
 RwDependencyResolver >> initialize [
 
 	updateAll := false.
-	updateIdentities := OrderedCollection new
+	updateIdentities := OrderedCollection new.
+	fixed := [ :dependency :declarer | false ]
 
 ]
 
@@ -220,17 +232,19 @@ RwDependencyResolver >> resolve: topLevelDependencies previous: anRwResolvedDepe
 			entry := queue removeFirst.
 			dependency := entry first.
 			declarer := entry last.
-			self checkKindOf: dependency declaredBy: declarer.
-			key := dependency identity asLowercase.
-			(chosen at: key ifAbsent: [ nil ])
-				ifNotNil: [ :choice | self check: dependency declaredBy: declarer against: choice ]
-				ifNil: [ 
-					| pin |
-					pin := self pinFor: dependency declaredBy: declarer previous: previous.
-					chosen at: key put: { pin. dependency. declarer }.
-					resolved addPin: pin.
-					(source projectDependenciesFor: dependency commit: pin commit)
-						do: [ :each | queue add: { each. dependency identity } ] ] ].
+			(fixed value: dependency value: declarer)
+				ifFalse: [ 
+					self checkKindOf: dependency declaredBy: declarer.
+					key := dependency identity asLowercase.
+					(chosen at: key ifAbsent: [ nil ])
+						ifNotNil: [ :choice | self check: dependency declaredBy: declarer against: choice ]
+						ifNil: [ 
+							| pin |
+							pin := self pinFor: dependency declaredBy: declarer previous: previous.
+							chosen at: key put: { pin. dependency. declarer }.
+							resolved addPin: pin.
+							(source projectDependenciesFor: dependency commit: pin commit)
+								do: [ :each | queue add: { each. dependency identity } ] ] ] ].
 	self checkUpdatedIdentitiesIn: resolved previous: previous.
 	^ resolved
 

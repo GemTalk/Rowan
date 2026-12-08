@@ -205,6 +205,27 @@ RwDependencyResolverTest >> testExactVersionMissingConflicts [
 ]
 
 { #category : 'tests' }
+RwDependencyResolverTest >> testFixedDependencyIsNeitherPinnedNorFollowed [
+	"A dependency the fixed: block claims (on a project the GemStone product ships) is left to the block, with who declared it: it is not pinned, and the source is not asked about it"
+
+	| source claimed resolved |
+	source := RwFakeDependencySource new
+		addIdentity: 'Invoices' version: '1.0.0' commit: 'inv100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Rowan.git' #from '9.0.0')) };
+		yourself.
+	claimed := OrderedCollection new.
+	resolved := (RwDependencyResolver source: source)
+		fixed: [ :dependency :declarer | 
+			dependency identity = 'Rowan'
+				and: [ 
+					claimed add: declarer.
+					true ] ];
+		resolve: { (self dependencyFrom: #(#url 'https://example.com/Invoices.git' #exact '1.0.0')) } previous: nil.
+	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('Invoices').
+	self assert: claimed asArray equals: #('Invoices')
+
+]
+
+{ #category : 'tests' }
 RwDependencyResolverTest >> testLocalPinHasNoVersion [
 
 	| source resolved pin |
