@@ -231,6 +231,25 @@ RwDependencyLoadTest >> testLoadUsesExistingLock [
 ]
 
 { #category : 'tests' }
+RwDependencyLoadTest >> testMovedTagIsRefused [
+
+	| description |
+	self
+		writeAppDependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
+		uses: #('lib')
+		projectNames: #().
+	self writeLock.
+	self git: 'tag -f 1.0.0 ' , libCommit110 in: sandbox / 'remotes' / 'lib.git'.
+	description := self errorDescriptionOf: [ self loadApp ].
+	self assert: (description includesString: 'lib').
+	self assert: (description includesString: '1.0.0').
+	self assert: (description includesString: libCommit100).
+	self assert: (description includesString: libCommit110).
+	self assert: (self classNamed: 'DepTestLibCore') isNil
+
+]
+
+{ #category : 'tests' }
 RwDependencyLoadTest >> testProjectNameDiffersFromIdentity [
 	"mcp_server holds the project Mcp: it loads as Mcp, and the lock file records the identity mcp_server"
 

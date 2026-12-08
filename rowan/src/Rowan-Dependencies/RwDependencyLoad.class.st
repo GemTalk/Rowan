@@ -3,7 +3,7 @@ The dependencies of one load of a top-level project: the pins they are loaded at
 
 The pins come from the top-level project's lock file, rowan/resolved.ston beside its project.ston. When there is none, or it no longer satisfies the project's #dependencies, the dependencies are resolved first and the lock file is written, as bundle install does. Only the top-level project's lock file counts: a dependency's own dependencies are loaded at the pins the top-level lock file has for them.
 
-Each pinned commit is checked out by the dependency source (asked for once per load with RwDependencySourceNotification), into its cache, and RwDependencyLoadSpecBuilder makes the load spec that loads the dependency from that checkout.
+Each pinned commit is checked out by the dependency source (asked for once per load with RwDependencySourceNotification), into its cache, and RwDependencyLoadSpecBuilder makes the load spec that loads the dependency from that checkout. A pinned version whose tag now names another commit is refused.
 "
 Class {
 	#name : 'RwDependencyLoad',
@@ -47,7 +47,31 @@ RwDependencyLoad >> checkoutFor: aPin [
 
 	^ checkouts
 		at: aPin identity asLowercase
-		ifAbsentPut: [ source checkoutFor: (self dependencyForPin: aPin) commit: aPin commit ]
+		ifAbsentPut: [ 
+			| dependency |
+			dependency := self dependencyForPin: aPin.
+			self checkTagOf: aPin in: dependency.
+			source checkoutFor: dependency commit: aPin commit ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> checkTagOf: aPin in: aDependency [
+	"Refuse a pinned version whose tag now names another commit than the pinned one: a published version was moved, and loading either commit silently would be wrong"
+
+	| version |
+	aPin version ifNil: [ ^ self ].
+	version := aPin version asRwSemanticVersionNumber.
+	(source versionsFor: aDependency)
+		do: [ :pair | 
+			(pair first = version and: [ pair last ~= aPin commit ])
+				ifTrue: [ 
+					^ self
+						error:
+							'The lock file ' , self lockFile pathString , ' pins version ' , aPin version , ' of the dependency '
+								, aPin identity printString , ' at commit ' , aPin commit , ', but the tag for ' , aPin version
+								, ' now names commit ' , pair last
+								, '. A published version was moved: check the dependency, then update it to resolve it again' ] ]
 
 ]
 
