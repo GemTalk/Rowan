@@ -1,6 +1,8 @@
 "
 A dependency source that answers from an in-memory table instead of git, for resolver tests: for each identity, the versions it has and the commit each names, other refs (such as branches) and the commit each names, and what the dependency depends on at each commit.
 
+A #localPath dependency has no versions or commits; what it depends on is set with #addIdentity:localDependencies:.
+
 Identities are compared without regard to case. Checkouts are not made: #checkoutFor:commit: answers where one would be, under #checkoutRoot.
 "
 Class {
@@ -17,6 +19,14 @@ Class {
 RwFakeDependencySource class >> new [
 
 	^ self basicNew initialize
+
+]
+
+{ #category : 'adding' }
+RwFakeDependencySource >> addIdentity: identityString localDependencies: aCollection [
+	"A #localPath dependency with this identity depends on aCollection (of RwProjectDependency, or Dictionaries describing them). A local dependency has no commits; its dependencies are asked for with a nil commit."
+
+	(self entryFor: identityString) at: #local put: (self dependenciesFrom: aCollection)
 
 ]
 
@@ -113,6 +123,7 @@ RwFakeDependencySource >> initialize [
 { #category : 'accessing' }
 RwFakeDependencySource >> projectDependenciesFor: aDependency commit: aCommitString [
 
+	aDependency url ifNil: [ ^ (self entryFor: aDependency identity) at: #local ifAbsent: [ #() ] ].
 	^ ((self entryFor: aDependency identity) at: #commits)
 		at: aCommitString
 		ifAbsent: [ self error: aCommitString printString , ' is not a commit of ' , aDependency identity printString ]

@@ -1,0 +1,314 @@
+"
+Tests for RwDependencyResolver (step 1: exact versions, branches, commits and local paths) against an RwFakeDependencySource.
+"
+Class {
+	#name : 'RwDependencyResolverTest',
+	#superclass : 'TestCase',
+	#category : 'Rowan-Tests-Dependencies'
+}
+
+{ #category : 'private' }
+RwDependencyResolverTest >> dependencyFrom: pairs [
+	"pairs is an Array of key, value, key, value ..."
+
+	| spec |
+	spec := Dictionary new.
+	1 to: pairs size by: 2 do: [ :i | spec at: (pairs at: i) put: (pairs at: i + 1) ].
+	^ RwProjectDependency fromSpec: spec
+
+]
+
+{ #category : 'private' }
+RwDependencyResolverTest >> descriptionOfErrorIn: aBlock [
+	"Answer the description of the Error aBlock signals, or nil if it signals none"
+
+	aBlock
+		on: Error
+		do: [ :ex | ^ ex description ].
+	^ nil
+
+]
+
+{ #category : 'private' }
+RwDependencyResolverTest >> explanationOfConflictIn: aBlock [
+	"Answer the explanation of the RwDependencyConflict aBlock signals, or nil if it signals none"
+
+	aBlock
+		on: RwDependencyConflict
+		do: [ :ex | ^ ex explanation ].
+	^ nil
+
+]
+
+{ #category : 'private' }
+RwDependencyResolverTest >> pinFrom: pairs [
+
+	| spec |
+	spec := Dictionary new.
+	1 to: pairs size by: 2 do: [ :i | spec at: (pairs at: i) put: (pairs at: i + 1) ].
+	^ RwDependencyPin fromSpec: spec
+
+]
+
+{ #category : 'private' }
+RwDependencyResolverTest >> pinIn: anRwResolvedDependencies for: identity [
+	"Answer the pin for identity, failing the test if there is none"
+
+	| pin |
+	pin := anRwResolvedDependencies pinFor: identity.
+	self assert: pin notNil description: 'No pin for ' , identity.
+	^ pin
+
+]
+
+{ #category : 'private' }
+RwDependencyResolverTest >> sourceWithBranches [
+	"Money and Decimal each have a main branch that has moved on from an older commit"
+
+	^ RwFakeDependencySource new
+		addIdentity: 'Money' ref: 'main' commit: 'mon2' dependencies: #();
+		addIdentity: 'Money' ref: 'mon1' commit: 'mon1' dependencies: #();
+		addIdentity: 'Decimal' ref: 'main' commit: 'dec2' dependencies: #();
+		addIdentity: 'Decimal' ref: 'dec1' commit: 'dec1' dependencies: #();
+		yourself
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testBranchOnlyAtTopLevel [
+
+	| source resolved money decimal |
+	source := RwFakeDependencySource new
+		addIdentity: 'Money' ref: 'main' commit: 'mon1' dependencies: #();
+		addIdentity: 'Decimal' ref: 'dec1' commit: 'dec1' dependencies: #();
+		addIdentity: 'Invoices' version: '1.0.0' commit: 'inv1' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #branch 'main')) };
+		addIdentity: 'Reports' version: '1.0.0' commit: 'rep1' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #commit 'mon1')) };
+		addIdentity: 'Ledger' version: '1.0.0' commit: 'led1' dependencies: { (self dependencyFrom: #(#localPath '../Money')) };
+		yourself.
+	resolved := (RwDependencyResolver source: source)
+		resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #branch 'main')). (self dependencyFrom: #(#url 'https://example.com/Decimal.git' #commit 'dec1')) }
+		previous: nil.
+	money := self pinIn: resolved for: 'Money'.
+	self assert: money branch equals: 'main'.
+	self assert: money commit equals: 'mon1'.
+	self assert: money version isNil.
+	self deny: money isTransitive.
+	decimal := self pinIn: resolved for: 'Decimal'.
+	self assert: decimal branch isNil.
+	self assert: decimal commit equals: 'dec1'.
+	self assert: decimal version isNil.
+	#('Invoices' 'Reports' 'Ledger')
+		do: [ :declarer | 
+			| description |
+			description := self
+				descriptionOfErrorIn: [ 
+					(RwDependencyResolver source: source)
+						resolve: { (self dependencyFrom: { #url. 'https://example.com/' , declarer , '.git'. #exact. '1.0.0' }) }
+						previous: nil ].
+			self assert: description notNil.
+			self assert: (description includesString: declarer).
+			self assert: (description includesString: 'top-level') ]
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testExactConflictExplains [
+
+	| source explanation |
+	source := RwFakeDependencySource new
+		addIdentity: 'Invoices' version: '1.0.0' commit: 'inv100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '1.5.0')) };
+		addIdentity: 'Reports' version: '1.0.0' commit: 'rep100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '2.5.0')) };
+		addIdentity: 'Money' version: '1.5.0' commit: 'mon150' dependencies: #();
+		addIdentity: 'Money' version: '2.5.0' commit: 'mon250' dependencies: #();
+		yourself.
+	explanation := self
+		explanationOfConflictIn: [ 
+			(RwDependencyResolver source: source)
+				resolve: { (self dependencyFrom: #(#url 'https://example.com/Invoices.git' #exact '1.0.0')). (self dependencyFrom: #(#url 'https://example.com/Reports.git' #exact '1.0.0')) }
+				previous: nil ].
+	self assert: explanation notNil.
+	#('Money' 'Invoices' 'Reports' '1.5.0' '2.5.0') do: [ :each | self assert: (explanation includesString: each) ]
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testExactTransitive [
+
+	| source resolved pins |
+	source := RwFakeDependencySource new
+		addIdentity: 'Invoices' version: '1.0.0' commit: 'inv100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '1.0.0')) };
+		addIdentity: 'Money' version: '1.0.0' commit: 'mon100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Decimal.git' #exact '2.0.0')) };
+		addIdentity: 'Money' version: '1.1.0' commit: 'mon110' dependencies: #();
+		addIdentity: 'Decimal' version: '2.0.0' commit: 'dec200' dependencies: #();
+		addIdentity: 'Decimal' version: '2.1.0' commit: 'dec210' dependencies: #();
+		yourself.
+	resolved := (RwDependencyResolver source: source)
+		resolve: { (self dependencyFrom: #(#url 'https://example.com/Invoices.git' #exact '1.0.0')) }
+		previous: nil.
+	pins := resolved pins asArray.
+	self assert: (pins collect: [ :each | each identity ]) equals: #('Decimal' 'Invoices' 'Money').
+	self assert: (pins collect: [ :each | each version ]) equals: #('2.0.0' '1.0.0' '1.0.0').
+	self assert: (pins collect: [ :each | each commit ]) equals: #('dec200' 'inv100' 'mon100').
+	self
+		assert: (pins collect: [ :each | each url ])
+		equals: #('https://example.com/Decimal.git' 'https://example.com/Invoices.git' 'https://example.com/Money.git').
+	self assert: (pins collect: [ :each | each isTransitive ]) equals: #(true false true).
+	self assert: (pins collect: [ :each | each branch ]) equals: #(nil nil nil)
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testExactVersionMissingConflicts [
+
+	| source explanation |
+	source := RwFakeDependencySource new
+		addIdentity: 'Money' version: '1.0.0' commit: 'mon100' dependencies: #();
+		yourself.
+	explanation := self
+		explanationOfConflictIn: [ 
+			(RwDependencyResolver source: source)
+				resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '9.9.9')) }
+				previous: nil ].
+	self assert: explanation notNil.
+	#('Money' '9.9.9') do: [ :each | self assert: (explanation includesString: each) ]
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testLocalPinHasNoVersion [
+
+	| source resolved pin |
+	source := RwFakeDependencySource new
+		addIdentity: 'Money' localDependencies: { (self dependencyFrom: #(#url 'https://example.com/Decimal.git' #exact '2.0.0')) };
+		addIdentity: 'Decimal' version: '2.0.0' commit: 'dec200' dependencies: #();
+		yourself.
+	resolved := (RwDependencyResolver source: source)
+		resolve: { (self dependencyFrom: #(#localPath '../Money')) }
+		previous: nil.
+	pin := self pinIn: resolved for: 'Money'.
+	self assert: pin isLocal.
+	self assert: pin localPath equals: '../Money'.
+	self assert: pin version isNil.
+	self assert: pin commit isNil.
+	self assert: pin url isNil.
+	self deny: pin isTransitive.
+	self assert: (self pinIn: resolved for: 'Decimal') commit equals: 'dec200'.
+	self assert: (self pinIn: resolved for: 'Decimal') isTransitive
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testPreviousPinKept [
+
+	| source previous resolved ledger |
+	source := self sourceWithBranches.
+	source
+		addIdentity: 'Ledger' version: '2.0.0' commit: 'led200b' dependencies: #();
+		addIdentity: 'Ledger' ref: 'led200' commit: 'led200' dependencies: #().
+	previous := RwResolvedDependencies new
+		addPin: (self pinFrom: #(#identity 'Money' #url 'https://example.com/Money.git' #branch 'main' #commit 'mon1'));
+		addPin: (self pinFrom: #(#identity 'Ledger' #url 'https://example.com/Ledger.git' #version '2.0.0' #commit 'led200' #transitive true));
+		yourself.
+	resolved := (RwDependencyResolver source: source)
+		resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #branch 'main')). (self dependencyFrom: #(#url 'https://example.com/Ledger.git' #exact '2.0.0')) }
+		previous: previous.
+	self assert: (self pinIn: resolved for: 'Money') commit equals: 'mon1'.
+	self assert: (self pinIn: resolved for: 'Money') branch equals: 'main'.
+	ledger := self pinIn: resolved for: 'Ledger'.
+	self assert: ledger commit equals: 'led200'.
+	self assert: ledger version equals: '2.0.0'.
+	self deny: ledger isTransitive
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testPreviousPinNotSatisfyingIsReplaced [
+
+	| source previous resolved |
+	source := self sourceWithBranches.
+	previous := RwResolvedDependencies new
+		addPin: (self pinFrom: #(#identity 'Money' #url 'https://example.com/Money.git' #branch 'develop' #commit 'mon1'));
+		yourself.
+	resolved := (RwDependencyResolver source: source)
+		resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #branch 'main')) }
+		previous: previous.
+	self assert: (self pinIn: resolved for: 'Money') commit equals: 'mon2'.
+	self assert: (self pinIn: resolved for: 'Money') branch equals: 'main'
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testRangeRefused [
+
+	| source description |
+	source := RwFakeDependencySource new
+		addIdentity: 'Money' version: '1.0.0' commit: 'mon100' dependencies: #();
+		yourself.
+	description := self
+		descriptionOfErrorIn: [ 
+			(RwDependencyResolver source: source)
+				resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #from '1.0.0')) }
+				previous: nil ].
+	self assert: description notNil.
+	self assert: (description includesString: 'ranges need the PubGrub resolver')
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testSharedExactGivesOnePin [
+
+	| source resolved |
+	source := RwFakeDependencySource new
+		addIdentity: 'Invoices' version: '1.0.0' commit: 'inv100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '1.5.0')) };
+		addIdentity: 'Reports' version: '1.0.0' commit: 'rep100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '1.5.0')) };
+		addIdentity: 'Money' version: '1.5.0' commit: 'mon150' dependencies: #();
+		yourself.
+	resolved := (RwDependencyResolver source: source)
+		resolve: { (self dependencyFrom: #(#url 'https://example.com/Invoices.git' #exact '1.0.0')). (self dependencyFrom: #(#url 'https://example.com/Reports.git' #exact '1.0.0')) }
+		previous: nil.
+	self assert: (resolved pins collect: [ :each | each identity ]) asArray equals: #('Invoices' 'Money' 'Reports').
+	self assert: (self pinIn: resolved for: 'Money') commit equals: 'mon150'
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testTransitiveDisagreeingWithTopLevelConflicts [
+
+	| source explanation |
+	source := RwFakeDependencySource new
+		addIdentity: 'Money' ref: 'main' commit: 'mon2' dependencies: #();
+		addIdentity: 'Money' version: '1.5.0' commit: 'mon150' dependencies: #();
+		addIdentity: 'Invoices' version: '1.0.0' commit: 'inv100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #exact '1.5.0')) };
+		yourself.
+	explanation := self
+		explanationOfConflictIn: [ 
+			(RwDependencyResolver source: source)
+				resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #branch 'main')). (self dependencyFrom: #(#url 'https://example.com/Invoices.git' #exact '1.0.0')) }
+				previous: nil ].
+	self assert: explanation notNil.
+	#('Money' 'Invoices' '1.5.0' 'main') do: [ :each | self assert: (explanation includesString: each) ]
+
+]
+
+{ #category : 'tests' }
+RwDependencyResolverTest >> testUpdateDropsPin [
+
+	| previous resolved |
+	previous := RwResolvedDependencies new
+		addPin: (self pinFrom: #(#identity 'Money' #url 'https://example.com/Money.git' #branch 'main' #commit 'mon1'));
+		addPin: (self pinFrom: #(#identity 'Decimal' #url 'https://example.com/Decimal.git' #branch 'main' #commit 'dec1'));
+		yourself.
+	resolved := (RwDependencyResolver source: self sourceWithBranches)
+		update: #('money');
+		resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #branch 'main')). (self dependencyFrom: #(#url 'https://example.com/Decimal.git' #branch 'main')) }
+			previous: previous.
+	self assert: (self pinIn: resolved for: 'Money') commit equals: 'mon2'.
+	self assert: (self pinIn: resolved for: 'Decimal') commit equals: 'dec1'.
+	resolved := (RwDependencyResolver source: self sourceWithBranches)
+		update: nil;
+		resolve: { (self dependencyFrom: #(#url 'https://example.com/Money.git' #branch 'main')). (self dependencyFrom: #(#url 'https://example.com/Decimal.git' #branch 'main')) }
+			previous: previous.
+	self assert: (self pinIn: resolved for: 'Money') commit equals: 'mon2'.
+	self assert: (self pinIn: resolved for: 'Decimal') commit equals: 'dec2'
+
+]

@@ -19,6 +19,23 @@ RwFakeDependencySourceTest >> dependencyFrom: pairs [
 ]
 
 { #category : 'tests' }
+RwFakeDependencySourceTest >> testFakeAnswersLocalDependencies [
+	"A local dependency has no commits: its own dependencies are asked for with a nil commit"
+
+	| source local |
+	source := RwFakeDependencySource new.
+	source addIdentity: 'Money' localDependencies: { (self dependencyFrom: #(#url 'u/HttpClient.git' #exact '2.0.0')) }.
+	local := self dependencyFrom: #(#localPath '../Money').
+	self
+		assert: ((source projectDependenciesFor: local commit: nil) collect: [ :each | each identity ]) asArray
+		equals: #('HttpClient').
+	self
+		assert: (source projectDependenciesFor: (self dependencyFrom: #(#localPath '../Decimal')) commit: nil) asArray
+		equals: #()
+
+]
+
+{ #category : 'tests' }
 RwFakeDependencySourceTest >> testFakeAnswersTable [
 
 	| source money versions |
