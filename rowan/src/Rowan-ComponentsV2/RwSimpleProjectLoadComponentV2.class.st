@@ -70,7 +70,12 @@ RwSimpleProjectLoadComponentV2 >> dependencies: anArrayOfStrings [
 
 { #category : 'comparing' }
 RwSimpleProjectLoadComponentV2 >> hash [
-	^ (super hash bitXor: self projectNames hash) bitXor: self dependencies hash
+	| hashValue |
+	hashValue := super hash bitXor: self projectNames hash.
+	"only when present, so that a component without dependencies hashes as it always did (Sets of components iterate in hash order)"
+	^ dependencies isNil
+		ifTrue: [ hashValue ]
+		ifFalse: [ hashValue bitXor: dependencies hash ]
 ]
 
 { #category : 'initialization' }

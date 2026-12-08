@@ -75,6 +75,23 @@ RwComponentDependenciesTest >> testComponentWithoutDependenciesUnchanged [
 ]
 
 { #category : 'tests' }
+RwComponentDependenciesTest >> testHashWithoutDependenciesUnchanged [
+	"Sets of components iterate in hash order, which decides the order preload doits run in (see RwRowanSample9Test >> testSpec_0023_1), so dependencies must not change the hash of a component without any"
+
+	{RwLoadComponent.
+	RwSubcomponent.
+	RwSimpleProjectLoadComponentV2} do: [ :componentClass | 
+		| component hashBefore |
+		component := componentClass newNamed: 'Core'.
+		hashBefore := component hash.
+		component dependencies: #('Money').
+		self deny: component hash = hashBefore.
+		component dependencies: #().
+		self assert: component hash equals: hashBefore ]
+
+]
+
+{ #category : 'tests' }
 RwComponentDependenciesTest >> testOnlyActiveComponentsCount [
 
 	| project references |

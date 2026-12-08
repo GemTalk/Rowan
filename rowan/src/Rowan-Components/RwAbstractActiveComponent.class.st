@@ -304,7 +304,9 @@ RwAbstractActiveComponent >> hash [
 	hashValue := hashValue bitXor: self comment hash.
 	hashValue := hashValue bitXor: self conditionalPackageMapSpecs hash.
 	hashValue := hashValue bitXor: self packageNames hash.
-	hashValue := hashValue bitXor: self dependencies hash.
+	"only when present, so that a component without dependencies hashes as it always did (Sets of components iterate in hash order)"
+	dependencies isNil
+		ifFalse: [ hashValue := hashValue bitXor: dependencies hash ].
 	^ hashValue bitXor: self componentNames hash
 ]
 
