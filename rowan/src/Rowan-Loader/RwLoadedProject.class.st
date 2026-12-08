@@ -63,6 +63,13 @@ RwLoadedProject class >> _projectUnknownDefinitionSourceValue [
 	^ #'unknown'
 ]
 
+{ #category : 'private' }
+RwLoadedProject >> _requiredByRequirements [
+	"A Dictionary from the name of each top-level project that requires the receiver to a description of what it requires, kept in the properties (see requiredBy:requirement:). A loaded project from before dependencies has none: answer an empty Dictionary, without adding it."
+
+	^ properties at: #'requiredBy' ifAbsent: [ Dictionary new ]
+]
+
 { #category : 'accessing' }
 RwLoadedProject >> addLoadedPackage: aLoadedPackage [
 
@@ -89,6 +96,19 @@ RwLoadedProject >> auditOn: logStreamOrNil [
 RwLoadedProject >> commitLog: logLimit [
 
 	self subclassResponsibility: #commitLog:
+]
+
+{ #category : 'properties' }
+RwLoadedProject >> dependencyPinSpec [
+	"The pin (as in rowan/resolved.ston) the receiver was loaded at as a dependency, or nil if it was not loaded as a dependency"
+
+	^ properties at: #'dependencyPin' ifAbsent: [ nil ]
+]
+
+{ #category : 'properties' }
+RwLoadedProject >> dependencyPinSpec: aDictionary [
+
+	properties at: #'dependencyPin' put: aDictionary
 ]
 
 { #category : 'initialization' }
@@ -264,6 +284,35 @@ RwLoadedProject >> removeLoadedPackage: aLoadedPackage [
 
 	self markDirty.
 	loadedPackages removeKey: aLoadedPackage key
+]
+
+{ #category : 'properties' }
+RwLoadedProject >> removeRequiredBy: aProjectName [
+	"aProjectName no longer requires the receiver"
+
+	self _requiredByRequirements removeKey: aProjectName ifAbsent: [  ]
+]
+
+{ #category : 'properties' }
+RwLoadedProject >> requiredBy [
+	"The names of the loaded top-level projects that loaded the receiver as a dependency, or depend on it through another; empty when none does"
+
+	^ (self _requiredByRequirements keys
+		select: [ :each | (Rowan image loadedProjectNamed: each ifAbsent: [ nil ]) notNil ]) asSet
+]
+
+{ #category : 'properties' }
+RwLoadedProject >> requiredBy: aProjectName requirement: aString [
+	"Record that the top-level project aProjectName requires the receiver, as aString describes. This changes no code, so the receiver is not marked dirty."
+
+	(properties at: #'requiredBy' ifAbsentPut: [ Dictionary new ]) at: aProjectName put: aString
+]
+
+{ #category : 'properties' }
+RwLoadedProject >> requirementOf: aProjectName [
+	"The description of what aProjectName requires of the receiver, or nil"
+
+	^ self _requiredByRequirements at: aProjectName ifAbsent: [ nil ]
 ]
 
 { #category : 'properties' }

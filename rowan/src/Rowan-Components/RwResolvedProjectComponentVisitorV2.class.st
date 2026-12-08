@@ -47,13 +47,18 @@ RwResolvedProjectComponentVisitorV2 class >> _dependencyLoadForProject: resolved
 { #category : 'read load specs' }
 RwResolvedProjectComponentVisitorV2 class >> _readProjectsForProject: resolvedProject platformConditionalAttributes: platformConditionalAttributes intoProjectSet: intoProjectSet [
 	| entitySetDefinition visitor projectVisitorQueue projectVisitedQueue processedProjects dependencyLoad |
+	dependencyLoad := self _dependencyLoadForProject: resolvedProject.
 	entitySetDefinition := intoProjectSet
 		ifTrue: [ RwProjectSetDefinition new ]
-		ifFalse: [ RwLoadSpecSet new ].
+		ifFalse: [ 
+			dependencyLoad
+				ifNil: [ RwLoadSpecSet new ]
+				ifNotNil: [ :load | 
+					"attaches the load to the project set it reads"
+					RwDependencyLoadSpecSet forLoad: load ] ].
 	projectVisitedQueue := {}.
 	projectVisitorQueue := {resolvedProject}.
 	processedProjects := Dictionary new.
-	dependencyLoad := self _dependencyLoadForProject: resolvedProject.
 	[ projectVisitorQueue isEmpty ]
 		whileFalse: [ 
 			| pp dependencyLoadSpecs |
@@ -112,7 +117,11 @@ RwResolvedProjectComponentVisitorV2 class >> _readProjectsForProject: resolvedPr
 			intoProjectSet
 				ifTrue: [ entitySetDefinition addProject: theLoadSpec read ]
 				ifFalse: [ entitySetDefinition addLoadSpec: theLoadSpec ] ].
-	dependencyLoad ifNotNil: [ :load | load writeLockFile ].
+	dependencyLoad
+		ifNotNil: [ :load | 
+			load writeLockFile.
+			intoProjectSet
+				ifTrue: [ load attachTo: entitySetDefinition ] ].
 	^ entitySetDefinition
 ]
 
@@ -296,7 +305,10 @@ RwResolvedProjectComponentVisitorV2 class >> readProjectSetForProject: resolvedP
 			theResolvedProject := ndf at: 1.
 			theResolvedProject readPackageNames: theResolvedProject packageNames.
 			projectSetDefinition addProject: theResolvedProject ].
-	dependencyLoad ifNotNil: [ :load | load writeLockFile ].
+	dependencyLoad
+		ifNotNil: [ :load | 
+			load writeLockFile.
+			load attachTo: projectSetDefinition ].
 	^ projectSetDefinition
 ]
 

@@ -6,6 +6,8 @@ The pins come from the top-level project's lock file, rowan/resolved.ston beside
 Each pinned commit is checked out by the dependency source (asked for once per load with RwDependencySourceNotification), into its cache, and RwDependencyLoadSpecBuilder makes the load spec that loads the dependency from that checkout. A pinned version whose tag now names another commit is refused.
 
 One project reached both through #projectNames (the old way, a load spec in rowan/projects) and through #dependencies within one load is an error: noteProjectNamesRoute: is told of each project reached the old way.
+
+The load is attached (attachTo:) to the project set it reads, and once that project set has changed the image, recordLoad records in the loaded project of each dependency that the top-level project requires it (RwLoadedProject>>requiredBy) and the pin it was loaded at.
 "
 Class {
 	#name : 'RwDependencyLoad',
@@ -18,7 +20,8 @@ Class {
 		'checkouts',
 		'projectNamesRoute',
 		'dependencyRoute',
-		'lockFileIsStale'
+		'lockFileIsStale',
+		'handled'
 	],
 	#category : 'Rowan-Dependencies'
 }
@@ -44,6 +47,23 @@ RwDependencyLoad class >> forProject: aResolvedProject source: anRwDependencySou
 	^ self basicNew
 		setProject: aResolvedProject source: anRwDependencySource;
 		yourself
+
+]
+
+{ #category : 'loading' }
+RwDependencyLoad class >> recordLoadOf: aProjectSetDefinition [
+	"aProjectSetDefinition has changed the image: record what the dependency loads attached to it loaded"
+
+	(aProjectSetDefinition _attributes at: #'dependencyLoads' ifAbsent: [ #() ]) do: [ :each | each recordLoad ]
+
+]
+
+{ #category : 'loading' }
+RwDependencyLoad >> attachTo: aProjectSetDefinition [
+	"Attach the receiver to aProjectSetDefinition, read for it, so that its load is recorded (recordLoad) once the project set has changed the image. Answer aProjectSetDefinition."
+
+	(aProjectSetDefinition _attributes at: #'dependencyLoads' ifAbsentPut: [ OrderedCollection new ]) add: self.
+	^ aProjectSetDefinition
 
 ]
 
@@ -97,6 +117,24 @@ RwDependencyLoad >> dependencyForPin: aPin [
 
 ]
 
+{ #category : 'private' }
+RwDependencyLoad >> describe: aDependency declaredBy: aResolvedProject [
+	"What aResolvedProject (the top-level project or a dependency) requires of aDependency, in words"
+
+	| what |
+	what := aDependency requirement
+		ifNotNil: [ :requirement | requirement printString ]
+		ifNil: [ 
+			aDependency branch
+				ifNotNil: [ :branch | 'branch ' , branch printString ]
+				ifNil: [ 
+					aDependency commit
+						ifNotNil: [ :commit | 'commit ' , commit printString ]
+						ifNil: [ 'the local checkout ' , aDependency localPath printString ] ] ].
+	^ aResolvedProject projectName printString , ' needs ' , what , ' of ' , aDependency identity printString
+
+]
+
 { #category : 'testing' }
 RwDependencyLoad >> includesDependencyNamed: aProjectName [
 	"True when aProjectName is the project name or identity of a dependency this load has made a load spec for"
@@ -134,6 +172,12 @@ RwDependencyLoad >> loadSpecsFor: references declaredBy: aResolvedProject [
 			(byIdentity at: key ifAbsent: [ nil ])
 				ifNil: [ 
 					self noteDependency: pin identity projectName: loadSpec projectName.
+					handled
+						at: key
+						ifAbsentPut: [ 
+							{(loadSpec projectName).
+							(pin asSpec).
+							(self describe: dependency declaredBy: aResolvedProject)} ].
 					byIdentity at: key put: loadSpec.
 					loadSpecs add: loadSpec ]
 				ifNotNil: [ :existing | existing addComponentNames: loadSpec componentNames ] ].
@@ -180,6 +224,21 @@ RwDependencyLoad >> pins [
 
 ]
 
+{ #category : 'loading' }
+RwDependencyLoad >> recordLoad [
+	"The project set read for this load has changed the image: record in the loaded project of each dependency that the top-level project requires it, and the pin it was loaded at"
+
+	| projectName |
+	projectName := project projectName.
+	handled
+		do: [ :entry | 
+			(Rowan image loadedProjectNamed: (entry at: 1) ifAbsent: [ nil ])
+				ifNotNil: [ :loadedProject | 
+					(entry at: 2) ifNotNil: [ :pinSpec | loadedProject dependencyPinSpec: pinSpec ].
+					loadedProject requiredBy: projectName requirement: (entry at: 3) ] ]
+
+]
+
 { #category : 'private' }
 RwDependencyLoad >> setProject: aResolvedProject source: anRwDependencySource [
 
@@ -187,6 +246,7 @@ RwDependencyLoad >> setProject: aResolvedProject source: anRwDependencySource [
 	project := aResolvedProject.
 	source := anRwDependencySource.
 	checkouts := Dictionary new.
+	handled := Dictionary new.
 	projectNamesRoute := Set new.
 	dependencyRoute := Dictionary new.
 	builder := RwDependencyLoadSpecBuilder new.

@@ -329,6 +329,8 @@ RwPrjLoadToolV2 >> _loadProjectSetDefinition: projectSetDefinitionToLoad instanc
 						markNotDirty.
 					theLoadedProject loadedPackages
 						valuesDo: [ :loadedPackage | loadedPackage markNotDirty ] ] ].
+	"record which top-level projects require the dependencies just loaded"
+	RwDependencyLoad recordLoadOf: projectSetDefinitionToLoad.
 	^ loadedProjects
 ]
 
