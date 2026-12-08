@@ -2,7 +2,8 @@ Class {
 	#name : 'RwSimpleProjectLoadComponentV2',
 	#superclass : 'RwAbstractRowanProjectLoadComponentV2',
 	#instVars : [
-		'projectNames'
+		'projectNames',
+		'dependencies'
 	],
 	#category : 'Rowan-ComponentsV2'
 }
@@ -17,7 +18,9 @@ RwSimpleProjectLoadComponentV2 >> _validatedPackageNames [
 { #category : 'comparing' }
 RwSimpleProjectLoadComponentV2 >> = aRwSimpleProjectLoadComponentV2 [
 	^ super = aRwSimpleProjectLoadComponentV2
-		and: [ self projectNames = aRwSimpleProjectLoadComponentV2 projectNames ]
+		and: [ 
+			self projectNames = aRwSimpleProjectLoadComponentV2 projectNames
+				and: [ self dependencies = aRwSimpleProjectLoadComponentV2 dependencies ] ]
 ]
 
 { #category : 'visiting' }
@@ -46,9 +49,28 @@ RwSimpleProjectLoadComponentV2 >> conditionalPropertyMatchers [
 	^ conditionalPropertyMatchers
 ]
 
+{ #category : 'accessing' }
+RwSimpleProjectLoadComponentV2 >> dependencies [
+	"The dependencies the receiver uses, an Array of Strings 'Identity' or 'Identity/ComponentName'; empty if none"
+
+	^ dependencies isNil
+		ifTrue: [ #() ]
+		ifFalse: [ dependencies copy ]
+]
+
+{ #category : 'accessing' }
+RwSimpleProjectLoadComponentV2 >> dependencies: anArrayOfStrings [
+	"Each string must be valid for RwComponentDependencyReference class >> fromString:. Nothing is written to disk for an empty collection."
+
+	anArrayOfStrings do: [ :each | RwComponentDependencyReference fromString: each ].
+	dependencies := anArrayOfStrings isEmpty
+		ifTrue: [ nil ]
+		ifFalse: [ anArrayOfStrings asArray copy ]
+]
+
 { #category : 'comparing' }
 RwSimpleProjectLoadComponentV2 >> hash [
-	^ super hash bitXor: self projectNames hash
+	^ (super hash bitXor: self projectNames hash) bitXor: self dependencies hash
 ]
 
 { #category : 'initialization' }
@@ -59,7 +81,7 @@ RwSimpleProjectLoadComponentV2 >> initialize [
 
 { #category : 'ston' }
 RwSimpleProjectLoadComponentV2 >> instVarNamesInOrderForSton [
-	^ #(#'name' #'projectName' #'condition' #'preloadDoitName' #'postloadDoitName' #'projectNames' #'componentNames' #'packageNames' #'conditionalPackageMapSpecs' #'comment')
+	^ #(#'name' #'projectName' #'condition' #'preloadDoitName' #'postloadDoitName' #'projectNames' #'dependencies' #'componentNames' #'packageNames' #'conditionalPackageMapSpecs' #'comment')
 ]
 
 { #category : 'accessing' }
@@ -71,6 +93,7 @@ RwSimpleProjectLoadComponentV2 >> label [
 RwSimpleProjectLoadComponentV2 >> postCopy [
 	super postCopy.
 	projectNames := projectNames copy.
+	dependencies := dependencies copy.
 ]
 
 { #category : 'accessing' }

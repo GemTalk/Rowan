@@ -6,7 +6,8 @@ Class {
 		'preloadDoitName',
 		'postloadDoitName',
 		'doitDict',
-		'projectNames'
+		'projectNames',
+		'dependencies'
 	],
 	#category : 'Rowan-Components'
 }
@@ -132,10 +133,11 @@ RwAbstractActiveComponent >> _validateGemStonePlatform: allDefinedPackageNames u
 RwAbstractActiveComponent >> = aRwProjectLoadComponentV2 [
 	super = aRwProjectLoadComponentV2
 		ifFalse: [ ^ false ].
-	^ (((self conditionalPackageMapSpecs
+	^ ((((self conditionalPackageMapSpecs
 		= aRwProjectLoadComponentV2 conditionalPackageMapSpecs
 		and: [ self doitDict = aRwProjectLoadComponentV2 doitDict ])
 		and: [ self projectNames = aRwProjectLoadComponentV2 projectNames ])
+		and: [ self dependencies = aRwProjectLoadComponentV2 dependencies ])
 		and: [ self postloadDoitName = aRwProjectLoadComponentV2 postloadDoitName ])
 		and: [ self preloadDoitName = aRwProjectLoadComponentV2 preloadDoitName ]
 ]
@@ -221,6 +223,25 @@ RwAbstractActiveComponent >> conditionalPropertyMatchers [
 ]
 
 { #category : 'accessing' }
+RwAbstractActiveComponent >> dependencies [
+	"The dependencies the receiver uses, an Array of Strings 'Identity' or 'Identity/ComponentName'; empty if none"
+
+	^ dependencies isNil
+		ifTrue: [ #() ]
+		ifFalse: [ dependencies copy ]
+]
+
+{ #category : 'accessing' }
+RwAbstractActiveComponent >> dependencies: anArrayOfStrings [
+	"Each string must be valid for RwComponentDependencyReference class >> fromString:. Nothing is written to disk for an empty collection."
+
+	anArrayOfStrings do: [ :each | RwComponentDependencyReference fromString: each ].
+	dependencies := anArrayOfStrings isEmpty
+		ifTrue: [ nil ]
+		ifFalse: [ anArrayOfStrings asArray copy ]
+]
+
+{ #category : 'accessing' }
 RwAbstractActiveComponent >> doitDict [
 	^doitDict
 ]
@@ -283,6 +304,7 @@ RwAbstractActiveComponent >> hash [
 	hashValue := hashValue bitXor: self comment hash.
 	hashValue := hashValue bitXor: self conditionalPackageMapSpecs hash.
 	hashValue := hashValue bitXor: self packageNames hash.
+	hashValue := hashValue bitXor: self dependencies hash.
 	^ hashValue bitXor: self componentNames hash
 ]
 
@@ -325,7 +347,7 @@ RwAbstractActiveComponent >> initializeForExport [
 
 { #category : 'ston' }
 RwAbstractActiveComponent >> instVarNamesInOrderForSton [
-	^ #(#'name' #'preloadDoitName' #'postloadDoitName' #'projectNames' #'componentNames' #'packageNames' #'conditionalPackageMapSpecs' #'comment')
+	^ #(#'name' #'preloadDoitName' #'postloadDoitName' #'projectNames' #'dependencies' #'componentNames' #'packageNames' #'conditionalPackageMapSpecs' #'comment')
 ]
 
 { #category : 'accessing' }
@@ -350,6 +372,7 @@ RwAbstractActiveComponent >> packageNamesForConditionalAttributes: conditionalAt
 RwAbstractActiveComponent >> postCopy [
 	super postCopy.
 	projectNames := projectNames copy.
+	dependencies := dependencies copy.
 	doitDict := doitDict copy.
 	conditionalPackageMapSpecs
 		ifNotNil: [ 
