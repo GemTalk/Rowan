@@ -79,6 +79,18 @@ RwGitDependencySource >> commitFor: aDependency ref: aBranchOrCommitString [
 ]
 
 { #category : 'private' }
+RwGitDependencySource >> dependenciesFromSpecification: aSpecification [
+	"The dependencies of aSpecification, read from a project.ston; signal an Error if it is not a project specification"
+
+	(aSpecification isKindOf: RwProjectSpecificationV2)
+		ifFalse: [ ^ self error: 'it is not a project specification, but ' , aSpecification printString ].
+	^ (aSpecification
+		initializeForImport;
+		yourself) dependencies asArray
+
+]
+
+{ #category : 'private' }
 RwGitDependencySource >> git: argsString repository: aDirectory [
 	"Run git on the bare repository aDirectory"
 
@@ -102,6 +114,15 @@ RwGitDependencySource >> initialize [
 ]
 
 { #category : 'private' }
+RwGitDependencySource >> isBareRepository: aDirectory [
+
+	^ [ (self git: 'rev-parse --is-bare-repository' repository: aDirectory) trimBoth = 'true' ]
+		on: Error
+		do: [ :ex | ex return: false ]
+
+]
+
+{ #category : 'private' }
 RwGitDependencySource >> localDirectoryFor: aDependency [
 
 	| path |
@@ -118,27 +139,39 @@ RwGitDependencySource >> localDirectoryFor: aDependency [
 RwGitDependencySource >> projectDependenciesFor: aDependency commit: aCommitString [
 	"Read from rowan/project.ston, else project.ston, at aCommitString (or, for a local dependency, in its directory). Answer an empty Array if there is neither."
 
-	| repository commit names specFile |
-	aDependency url ifNil: [ ^ self projectDependenciesIn: (self localDirectoryFor: aDependency) ].
+	| repository commit names specFile failure dependencies |
+	aDependency url ifNil: [ ^ self projectDependenciesIn: (self localDirectoryFor: aDependency) of: aDependency ].
 	repository := self repositoryFor: aDependency.
 	commit := self commitFor: aDependency ref: aCommitString.
 	names := (self git: 'ls-tree --name-only ' , commit , ' -- rowan/project.ston project.ston' repository: repository)
 		subStrings: (String with: Character lf with: Character cr).
 	specFile := #('rowan/project.ston' 'project.ston') detect: [ :each | names includes: each ] ifNone: [ ^ #() ].
-	^ ((STON fromString: (self git: 'show ' , (self quoted: commit , ':' , specFile) repository: repository))
-		initializeForImport;
-		yourself) dependencies asArray
+	failure := nil.
+	dependencies := [ self dependenciesFromSpecification: (STON fromString: (self git: 'show ' , (self quoted: commit , ':' , specFile) repository: repository)) ]
+		on: Error
+		do: [ :ex | 
+			failure := ex description.
+			ex return: nil ].
+	failure ifNotNil: [ ^ self error: 'Cannot read ' , specFile , ' of ' , aDependency identity , ' at ' , commit , ': ' , failure ].
+	^ dependencies
 
 ]
 
 { #category : 'private' }
-RwGitDependencySource >> projectDependenciesIn: aDirectory [
+RwGitDependencySource >> projectDependenciesIn: aDirectory of: aDependency [
 
-	| specFile |
+	| specFile failure dependencies |
 	specFile := { (aDirectory / 'rowan' / 'project.ston'). (aDirectory / 'project.ston') }
 		detect: [ :each | each exists ]
 		ifNone: [ ^ #() ].
-	^ (RwSpecification fromFile: specFile pathString) dependencies asArray
+	failure := nil.
+	dependencies := [ self dependenciesFromSpecification: (RwSpecification fromFile: specFile pathString) ]
+		on: Error
+		do: [ :ex | 
+			failure := ex description.
+			ex return: nil ].
+	failure ifNotNil: [ ^ self error: 'Cannot read ' , specFile pathString , ' of ' , aDependency identity , ': ' , failure ].
+	^ dependencies
 
 ]
 
@@ -169,22 +202,37 @@ RwGitDependencySource >> quoted: aString [
 RwGitDependencySource >> repositoryFor: aDependency [
 	"Answer the bare clone of aDependency, cloning it if there is none, and fetching its branches and tags the first time it is asked for"
 
-	| repository |
+	| repository key temporary failure |
 	repository := self cacheRoot / 'repos' / (aDependency identity , '.git').
+	key := aDependency identity asLowercase.
+	(fetched includes: key)
+		ifTrue: [ ^ repository ].
+	(repository exists and: [ (self isBareRepository: repository) not ])
+		ifTrue: [ repository ensureDeleteAll ].
+	temporary := repository parent / (repository basename , '.tmp').
+	failure := nil.
+	[ 
 	repository exists
-		ifFalse: [
-			repository parent ensureCreateDirectory.
-			Rowan gitTools
-				performOnServer:
-					'set -e; git clone --quiet --bare -- ' , (self quoted: aDependency url) , ' ' , (self quoted: repository pathString).
-			fetched add: aDependency identity asLowercase ].
-	(fetched includes: aDependency identity asLowercase)
-		ifFalse: [
+		ifTrue: [ 
 			self
 				git:
 					'fetch --quiet --prune --tags --force -- ' , (self quoted: aDependency url) , ' ' , (self quoted: '+refs/heads/*:refs/heads/*')
-				repository: repository.
-			fetched add: aDependency identity asLowercase ].
+				repository: repository ]
+		ifFalse: [ 
+			"clone beside the repository and rename it when done, so that an interrupted clone is not mistaken for one"
+			temporary ensureDeleteAll.
+			repository parent ensureCreateDirectory.
+			Rowan gitTools
+				performOnServer:
+					'set -e; git clone --quiet --bare -- ' , (self quoted: aDependency url) , ' ' , (self quoted: temporary pathString).
+			temporary copy renameTo: repository basename	"renameTo: changes its receiver to the new name" ] ]
+		on: Error
+		do: [ :ex | 
+			failure := ex description.
+			ex return: nil ].
+	temporary ensureDeleteAll.
+	failure ifNotNil: [ ^ self error: 'Cannot fetch dependency ' , aDependency identity , ' from ' , aDependency url , ': ' , failure ].
+	fetched add: key.
 	^ repository
 
 ]

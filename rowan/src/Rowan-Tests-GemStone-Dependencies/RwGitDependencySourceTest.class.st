@@ -26,6 +26,15 @@ RwGitDependencySourceTest >> dependencyFrom: pairs [
 ]
 
 { #category : 'private' }
+RwGitDependencySourceTest >> errorDescriptionOf: aBlock [
+	"Answer the description of the Error aBlock signals; fail if it signals none"
+
+	aBlock on: Error do: [ :ex | ^ ex description ].
+	self assert: false description: 'Expected an Error'
+
+]
+
+{ #category : 'private' }
 RwGitDependencySourceTest >> git: argsString in: aDirectory [
 
 	^ Rowan gitTools performOnServer: 'set -e; cd ' , aDirectory pathString , '; git ' , argsString
@@ -54,6 +63,18 @@ RwGitDependencySourceTest >> projectSpecWithDependencies: dependenciesString [
 		,
 			' ]
 }'
+
+]
+
+{ #category : 'private' }
+RwGitDependencySourceTest >> pushToRemote: aString [
+	"Commit the spec aString as project.ston in work/Money and push it to the bare remote as the branch broken; answer the commit"
+
+	| work |
+	work := sandbox / 'work' / 'Money'.
+	self write: aString to: work / 'project.ston'.
+	self git: 'add -A; git commit -q -m broken; git push -q -f ' , (sandbox / 'remotes' / 'Money.git') pathString , ' HEAD:refs/heads/broken' in: work.
+	^ self revParse: 'HEAD' in: work
 
 ]
 
@@ -147,6 +168,24 @@ RwGitDependencySourceTest >> testCommitForRef [
 ]
 
 { #category : 'tests' }
+RwGitDependencySourceTest >> testCorruptCacheRepositoryIsRecovered [
+	"A cached bare clone that is not a repository (after an interrupted clone, say) is cloned again. One that is, is fetched."
+
+	| repository |
+	repository := sandbox / 'home' / '.rowan-dependencies' / 'repos' / 'Money.git'.
+	self write: 'not a repository' to: repository / 'HEAD'.
+	self assert: ((source versionsFor: self money) collect: [ :pair | pair first printString ]) asArray equals: #('1.0.0' '1.1.0').
+	self git: 'tag 1.2.0 ' , commitLatest in: sandbox / 'remotes' / 'Money.git'.
+	source := RwGitDependencySource new
+		cacheRoot: sandbox / 'home' / '.rowan-dependencies';
+		yourself.
+	self
+		assert: ((source versionsFor: self money) collect: [ :pair | pair first printString ]) asArray
+		equals: #('1.0.0' '1.1.0' '1.2.0')
+
+]
+
+{ #category : 'tests' }
 RwGitDependencySourceTest >> testDevelopersCloneUntouched [
 	"A developer's own clone under ROWAN_PROJECTS_HOME, with a local change, is neither read nor changed"
 
@@ -218,6 +257,34 @@ RwGitDependencySourceTest >> testProjectDependenciesAtTag [
 	self assert: (at110 collect: [ :each | each identity ]) asArray equals: #('HttpClient' 'Json').
 	self assert: at110 first requirement printString equals: (RwVersionRequirement fromDependencySpec: (Dictionary new at: #from put: '2.0.0'; yourself)) printString.
 	self assert: (atLatest collect: [ :each | each identity ]) asArray equals: #('Json')
+
+]
+
+{ #category : 'tests' }
+RwGitDependencySourceTest >> testUnreachableUrlNamesDependency [
+
+	| nowhere description |
+	nowhere := self dependencyFrom: { #url. (sandbox / 'remotes' / 'Nowhere.git') pathString. #from. '1.0.0' }.
+	description := self errorDescriptionOf: [ source versionsFor: nowhere ].
+	self assert: (description indexOfSubCollection: 'Cannot fetch dependency Nowhere from ') > 0.
+	self deny: (sandbox / 'home' / '.rowan-dependencies' / 'repos' / 'Nowhere.git') exists.
+	self deny: (sandbox / 'home' / '.rowan-dependencies' / 'repos' / 'Nowhere.git.tmp') exists
+
+]
+
+{ #category : 'tests' }
+RwGitDependencySourceTest >> testUnreadableProjectSpecNamesDependencyAndCommit [
+
+	| commit description |
+	commit := self pushToRemote: 'RwProjectSpecificationV2 { #specName : '.
+	description := self errorDescriptionOf: [ source projectDependenciesFor: self money commit: commit ].
+	self assert: (description indexOfSubCollection: 'Cannot read project.ston of Money at ' , commit) > 0.
+	commit := self pushToRemote: '''just a string'''.
+	source := RwGitDependencySource new
+		cacheRoot: sandbox / 'home' / '.rowan-dependencies';
+		yourself.
+	description := self errorDescriptionOf: [ source projectDependenciesFor: self money commit: commit ].
+	self assert: (description indexOfSubCollection: 'Cannot read project.ston of Money at ' , commit) > 0
 
 ]
 
