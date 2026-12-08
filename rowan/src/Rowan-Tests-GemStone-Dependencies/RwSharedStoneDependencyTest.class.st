@@ -71,20 +71,28 @@ RwSharedStoneDependencyTest >> projectNames [
 ]
 
 { #category : 'private' }
-RwSharedStoneDependencyTest >> reportsDuring: aBlock [
-	"Answer the descriptions of the dependencies reported, while evaluating aBlock, as no longer required"
+RwSharedStoneDependencyTest >> reports: aString during: aBlock [
+	"Answer the texts of the notifications whose text includes aString, signalled while evaluating aBlock"
 
 	| reports |
 	reports := OrderedCollection new.
 	aBlock
 		on: Notification
 		do: [ :notification |
-			((notification messageText ifNil: [ '' ]) includesString: 'no longer required')
+			((notification messageText ifNil: [ '' ]) includesString: aString)
 				ifTrue: [
 					reports add: notification messageText.
 					notification resume: nil ]
 				ifFalse: [ notification pass ] ].
 	^ reports
+
+]
+
+{ #category : 'private' }
+RwSharedStoneDependencyTest >> reportsDuring: aBlock [
+	"Answer the descriptions of the dependencies reported, while evaluating aBlock, as no longer required"
+
+	^ self reports: 'no longer required' during: aBlock
 
 ]
 
@@ -109,6 +117,26 @@ RwSharedStoneDependencyTest >> symbolDictionaryNameFor: projectName [
 	projectName = 'DepTestApp2'
 		ifTrue: [ ^ self _symbolDictionaryName ].
 	^ super symbolDictionaryNameFor: projectName
+
+]
+
+{ #category : 'tests' }
+RwSharedStoneDependencyTest >> testAppUpdatesItsOwnLibrary [
+	"No other application requires lib, so when DepTestApp's lock file moves lib to 1.1.0, lib 1.1.0 is loaded"
+
+	| lockFile |
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #from : ''1.0.0'' }'
+		uses: #('lib').
+	lockFile := (self appDirectoryNamed: 'DepTestApp') / 'rowan' / 'resolved.ston'.
+	self writeLockTo: lockFile libVersion: '1.0.0' commit: libCommit100.
+	self load: 'DepTestApp'.
+	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.0.0'.
+	self writeLockTo: lockFile libVersion: '1.1.0' commit: libCommit110.
+	self load: 'DepTestApp'.
+	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.1.0'.
+	self assert: (self requiredByOf: 'Lib') asArray equals: #('DepTestApp')
 
 ]
 
@@ -324,6 +352,32 @@ RwSharedStoneDependencyTest >> testSecondAppReusesSatisfyingVersion [
 
 ]
 
+{ #category : 'tests' }
+RwSharedStoneDependencyTest >> testSharedDependencyKeptAtLoadedVersionIsReported [
+	"DepTestApp and DepTestApp2 share lib 1.0.0. DepTestApp's lock file moves lib to 1.1.0, which its requirement allows, but so does 1.0.0, which DepTestApp2 requires: lib stays at 1.0.0, and that is reported"
+
+	| lockFile reports |
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #from : ''1.0.0'' }'
+		uses: #('lib').
+	self
+		writeApp: 'DepTestApp2'
+		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
+		uses: #('lib').
+	lockFile := (self appDirectoryNamed: 'DepTestApp') / 'rowan' / 'resolved.ston'.
+	self writeLockTo: lockFile libVersion: '1.0.0' commit: libCommit100.
+	self load: 'DepTestApp'.
+	self load: 'DepTestApp2'.
+	self writeLockTo: lockFile libVersion: '1.1.0' commit: libCommit110.
+	reports := self reports: 'stays at' during: [ self load: 'DepTestApp' ].
+	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.0.0'.
+	self assert: reports size equals: 1.
+	#('''Lib''' '''DepTestApp2''' '''DepTestApp''' '1.0.0' '1.1.0')
+		do: [ :each | self assert: (reports first includesString: each) description: each ]
+
+]
+
 { #category : 'private' }
 RwSharedStoneDependencyTest >> withSourceDo: aBlock [
 	"Evaluate aBlock, answering the dependency source from the sandbox to any load in it"
@@ -354,5 +408,33 @@ RwSharedStoneDependencyTest >> writeApp: appName dependencies: dependenciesStrin
 		projectNames: #()
 		packageNames: {(appName , '-Core')}.
 	self writePackage: appName , '-Core' className: appName version: '1.0.0' in: directory
+
+]
+
+{ #category : 'private' }
+RwSharedStoneDependencyTest >> writeLockTo: aFileReference libVersion: aString commit: aCommit [
+	"Write a lock file that pins lib to aString at aCommit, and base, which lib needs, to 1.0.0"
+
+	RwResolvedDependencies new
+		addPin:
+				(RwDependencyPin
+						fromSpec:
+							(Dictionary new
+								at: #identity put: 'lib';
+								at: #url put: (self remote: 'lib');
+								at: #version put: aString;
+								at: #commit put: aCommit;
+								yourself));
+		addPin:
+				(RwDependencyPin
+						fromSpec:
+							(Dictionary new
+								at: #identity put: 'base';
+								at: #url put: (self remote: 'base');
+								at: #version put: '1.0.0';
+								at: #commit put: baseCommit;
+								at: #transitive put: true;
+								yourself));
+		writeTo: aFileReference
 
 ]

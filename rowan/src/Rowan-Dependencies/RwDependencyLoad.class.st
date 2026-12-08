@@ -3,7 +3,7 @@ The dependencies of one load of a top-level project: the pins they are loaded at
 
 The pins come from the top-level project's lock file, rowan/resolved.ston beside its project.ston. When there is none, or it no longer satisfies the project's #dependencies, the dependencies are resolved first, and the lock file is written (writeLockFile) once the project set has been read and checked, as bundle install does. Only the top-level project's lock file counts: a dependency's own dependencies are loaded at the pins the top-level lock file has for them.
 
-A stone holds one version of each dependency. A dependency already loaded (as a dependency) at the pinned commit is used as it is, and so is one at another version that the new load allows when another loaded top-level project requires it. When another loaded top-level project requires it and the new load does not allow the version it is loaded at, the load is refused (RwDependencyConflict) before the image changes, naming both projects, both requirements and the loaded version.
+A stone holds one version of each dependency. A dependency already loaded (as a dependency) at the pinned commit is used as it is, and so is one at another version that the new load allows when another loaded top-level project requires it; that is reported (RwDependencyKeptAtLoadedVersionNotification). When another loaded top-level project requires it and the new load does not allow the version it is loaded at, the load is refused (RwDependencyConflict) before the image changes, naming both projects, both requirements and the loaded version.
 
 A project loaded outside dependency management (shipped with the GemStone product, as Rowan is, or loaded by hand) is fixed: a dependency on it is checked against the version loaded, and it is never resolved, fetched, pinned or replaced, nor written to (it may belong to another user). Such a project has no dependencyPinSpec, was not loaded from a checkout the dependency source made, and has the name of the dependency's identity, or, once the dependency's load spec is known, of its project. Only Rowan is refused as the GemStone product having the wrong version.
 
@@ -342,7 +342,9 @@ RwDependencyLoad >> loadedProjectToUseFor: aPin dependency: aDependency declared
 	others isEmpty
 		ifTrue: [ ^ nil ].
 	(aDependency notNil and: [ loadedPin satisfies: aDependency ])
-		ifTrue: [ ^ loadedProject ].
+		ifTrue: [ 
+			self reportKept: loadedProject at: loadedPin insteadOf: aPin requiredBy: others.
+			^ loadedProject ].
 	explanation := WriteStream on: String new.
 	explanation
 		nextPutAll: 'Cannot load ' , project projectName printString , ': ';
@@ -470,6 +472,27 @@ RwDependencyLoad >> recordLoad [
 										ifNil: [ 'pinned by the lock file of ' , projectName printString ]).
 							required add: loadedProject name ] ] ].
 	self class reportNoLongerRequiredBy: projectName except: required in: loadedProjects
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> reportKept: loadedProject at: loadedPin insteadOf: aPin requiredBy: projectNames [
+	"loadedProject stays at loadedPin, which projectNames (other loaded top-level projects) require, although the lock file pins aPin"
+
+	| text |
+	text := WriteStream on: String new.
+	text nextPutAll: loadedProject name printString , ' stays at ' , (self describePin: loadedPin) , ', which '.
+	projectNames do: [ :each | text nextPutAll: each printString ] separatedBy: [ text nextPutAll: ', ' ].
+	text
+		nextPutAll:
+			(projectNames size = 1
+				ifTrue: [ ' requires' ]
+				ifFalse: [ ' require' ]);
+		nextPutAll: ', although the lock file of ' , project projectName printString , ' pins ' , (self describePin: aPin).
+	RwDependencyKeptAtLoadedVersionNotification
+		signalFor: loadedProject name
+		requiredBy: projectNames asArray
+		text: text contents
 
 ]
 
