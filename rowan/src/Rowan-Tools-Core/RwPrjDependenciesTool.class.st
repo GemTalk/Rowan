@@ -19,10 +19,11 @@ Class {
 
 { #category : 'smalltalk api' }
 RwPrjDependenciesTool >> add: aUrlOrNil requirement: aDictionary in: projectRoot [
-	"Add to the #dependencies of the project in projectRoot a dependency on aUrlOrNil (nil for a #localPath in aDictionary), picked as aDictionary says (#from, #upToNextMinor, #exact, #range, #branch, #commit or #localPath, and optionally #loadSpec); then resolve, and write the lock file. Answer what changed in the lock file."
+	"Add to the #dependencies of the project in projectRoot a dependency on aUrlOrNil (nil for a #localPath in aDictionary), picked as aDictionary says (#from, #upToNextMinor, #exact, #range, #branch, #commit or #localPath, and optionally #loadSpec); then resolve, and write the lock file. Answer what changed in the lock file. If the add fails, project.ston and the lock file are left as they were, and the error is passed on."
 
-	| file specification spec |
+	| file original specification spec |
 	file := self projectSpecFileIn: projectRoot.
+	original := file contents.
 	specification := RwSpecification fromFile: file pathString.
 	spec := Dictionary new.
 	aDictionary keysAndValuesDo: [ :key :value | spec at: key put: value ].
@@ -32,7 +33,16 @@ RwPrjDependenciesTool >> add: aUrlOrNil requirement: aDictionary in: projectRoot
 		writeStreamDo: [ :fileStream |
 			fileStream truncate.
 			STON put: specification copy initializeForExport onStreamPretty: fileStream ].
-	^ self resolveIn: projectRoot
+	^ [ self resolveIn: projectRoot ]
+		on: Error
+		do: [ :ex | 
+			"the lock file is written only once the resolve has succeeded"
+			file
+				writeStreamDo: [ :fileStream | 
+					fileStream
+						truncate;
+						nextPutAll: original ].
+			ex pass ]
 
 ]
 

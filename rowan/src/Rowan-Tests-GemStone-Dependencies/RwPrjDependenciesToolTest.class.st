@@ -83,6 +83,32 @@ RwPrjDependenciesToolTest >> testAddWritesSpecAndLock [
 ]
 
 { #category : 'tests' }
+RwPrjDependenciesToolTest >> testFailedAddLeavesSpecAndLockUnchanged [
+	"No tag of mcp_server satisfies #from 9.0.0: the add signals the resolver's error, and leaves project.ston and the lock file byte for byte as they were"
+
+	| projectContents lockContents description |
+	self appDependencyOnLibFrom100.
+	self writeLock.
+	projectContents := self projectFile contents.
+	lockContents := self lockFile contents.
+	description := self
+		errorDescriptionOf: [ 
+			self
+				withTool: [ :tool | 
+					tool
+						add: (self remote: 'mcp_server')
+						requirement:
+							(Dictionary new
+								at: #from put: '9.0.0';
+								yourself)
+						in: self appDirectory ] ].
+	self assert: (description includesString: 'mcp_server').
+	self assert: self projectFile contents equals: projectContents.
+	self assert: self lockFile contents equals: lockContents
+
+]
+
+{ #category : 'tests' }
 RwPrjDependenciesToolTest >> testLoadLoads [
 	"The load uses the lock file, which pins lib 1.0.0 although 1.2.0 is allowed, and answers the dependencies it loaded"
 
