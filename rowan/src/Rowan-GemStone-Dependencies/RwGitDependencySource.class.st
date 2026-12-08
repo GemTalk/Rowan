@@ -1,7 +1,7 @@
 "
 The dependency source for dependencies in git repositories, shelling out to git through Rowan gitTools.
 
-Each dependency with a #url has a bare clone at <cacheRoot>/repos/<identity>.git, cloned the first time it is asked for and fetched (branches and tags) once per instance of this source. Its versions are its tags that name a version (see RwVersionRequirement class >> versionFromTag:). Its own dependencies at a commit are read from that commit's rowan/project.ston, else project.ston, with git show, without a checkout. A checkout of a commit is a detached worktree of the bare clone at <cacheRoot>/checkouts/<identity>-<first 12 of the commit>.
+Each dependency with a #url has a bare clone at <cacheRoot>/repos/<identity>-<first 12 of the sha256 of its url>.git, so that a project and its fork (one identity, two urls) never share tags. It is cloned the first time it is asked for and fetched (branches and tags, pruning those deleted upstream) once per instance of this source. Its versions are its tags that name a version (see RwVersionRequirement class >> versionFromTag:). Its own dependencies at a commit are read from that commit's rowan/project.ston, else project.ston, with git show, without a checkout. A checkout of a commit is a detached worktree of the bare clone at <cacheRoot>/checkouts/<identity>-<first 12 of the commit>.
 
 Each repository is fetched at most once per instance: use one instance for a whole resolve, so every question in it sees the same tags and branches, and a new instance to see what has been pushed since.
 
@@ -216,13 +216,20 @@ RwGitDependencySource >> quoted: aString [
 ]
 
 { #category : 'private' }
+RwGitDependencySource >> repositoryDirectoryFor: aDependency [
+	"The directory of aDependency's bare clone, named for its identity and its url"
+
+	^ self cacheRoot / 'repos' / (aDependency identity , '-' , (aDependency url asSha256String copyFrom: 1 to: 12) , '.git')
+
+]
+
+{ #category : 'private' }
 RwGitDependencySource >> repositoryFor: aDependency [
 	"Answer the bare clone of aDependency, cloning it if there is none, and fetching its branches and tags the first time it is asked for"
 
-	| repository key temporary failure |
-	repository := self cacheRoot / 'repos' / (aDependency identity , '.git').
-	key := aDependency identity asLowercase.
-	(fetched includes: key)
+	| repository temporary failure |
+	repository := self repositoryDirectoryFor: aDependency.
+	(fetched includes: aDependency url)
 		ifTrue: [ ^ repository ].
 	(repository exists and: [ (self isBareRepository: repository) not ])
 		ifTrue: [ repository ensureDeleteAll ].
@@ -233,7 +240,8 @@ RwGitDependencySource >> repositoryFor: aDependency [
 		ifTrue: [ 
 			self
 				git:
-					'fetch --quiet --prune --tags --force -- ' , (self quoted: aDependency url) , ' ' , (self quoted: '+refs/heads/*:refs/heads/*')
+					'fetch --quiet --prune --force -- ' , (self quoted: aDependency url) , ' ' , (self quoted: '+refs/heads/*:refs/heads/*') , ' '
+						, (self quoted: '+refs/tags/*:refs/tags/*')
 				repository: repository ]
 		ifFalse: [ 
 			"clone beside the repository and rename it when done, so that an interrupted clone is not mistaken for one"
@@ -249,7 +257,7 @@ RwGitDependencySource >> repositoryFor: aDependency [
 			ex return: nil ].
 	temporary ensureDeleteAll.
 	failure ifNotNil: [ ^ self error: 'Cannot fetch dependency ' , aDependency identity , ' from ' , aDependency url , ': ' , failure ].
-	fetched add: key.
+	fetched add: aDependency url.
 	^ repository
 
 ]

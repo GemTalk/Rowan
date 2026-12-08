@@ -146,7 +146,7 @@ RwGitDependencySourceTest >> testCheckoutIsExactCommit [
 	self
 		assert: checkout pathString
 		equals: (sandbox / 'home' / '.rowan-dependencies' / 'checkouts' / ('Money-' , (commit100 copyFrom: 1 to: 12))) pathString.
-	self assert: (sandbox / 'home' / '.rowan-dependencies' / 'repos' / 'Money.git') isDirectory.
+	self assert: (source repositoryDirectoryFor: self money) isDirectory.
 	self assert: (self revParse: 'HEAD' in: checkout) equals: commit100.
 	contents := (checkout / 'rowan' / 'project.ston') readStreamDo: [ :stream | stream contents ].
 	self assert: (contents indexOfSubCollection: 'HttpClient') > 0.
@@ -186,7 +186,7 @@ RwGitDependencySourceTest >> testCorruptCacheRepositoryIsRecovered [
 	"A cached bare clone that is not a repository (after an interrupted clone, say) is cloned again. One that is, is fetched."
 
 	| repository |
-	repository := sandbox / 'home' / '.rowan-dependencies' / 'repos' / 'Money.git'.
+	repository := source repositoryDirectoryFor: self money.
 	self write: 'not a repository' to: repository / 'HEAD'.
 	self assert: ((source versionsFor: self money) collect: [ :pair | pair first printString ]) asArray equals: #('1.0.0' '1.1.0').
 	self git: 'tag 1.2.0 ' , commitLatest in: sandbox / 'remotes' / 'Money.git'.
@@ -309,14 +309,27 @@ RwGitDependencySourceTest >> testProjectDependenciesAtTag [
 ]
 
 { #category : 'tests' }
+RwGitDependencySourceTest >> testTagDeletedUpstreamIsPruned [
+	"A tag deleted upstream is no longer a version after the next fetch"
+
+	self assert: ((source versionsFor: self money) collect: [ :pair | pair first printString ]) asArray equals: #('1.0.0' '1.1.0').
+	self git: 'tag -d 1.0.0' in: sandbox / 'remotes' / 'Money.git'.
+	source := RwGitDependencySource new
+		cacheRoot: sandbox / 'home' / '.rowan-dependencies';
+		yourself.
+	self assert: ((source versionsFor: self money) collect: [ :pair | pair first printString ]) asArray equals: #('1.1.0')
+
+]
+
+{ #category : 'tests' }
 RwGitDependencySourceTest >> testUnreachableUrlNamesDependency [
 
 	| nowhere description |
 	nowhere := self dependencyFrom: { #url. (sandbox / 'remotes' / 'Nowhere.git') pathString. #from. '1.0.0' }.
 	description := self errorDescriptionOf: [ source versionsFor: nowhere ].
 	self assert: (description indexOfSubCollection: 'Cannot fetch dependency Nowhere from ') > 0.
-	self deny: (sandbox / 'home' / '.rowan-dependencies' / 'repos' / 'Nowhere.git') exists.
-	self deny: (sandbox / 'home' / '.rowan-dependencies' / 'repos' / 'Nowhere.git.tmp') exists
+	self deny: (source repositoryDirectoryFor: nowhere) exists.
+	self deny: ((source repositoryDirectoryFor: nowhere) parent / ((source repositoryDirectoryFor: nowhere) basename , '.tmp')) exists
 
 ]
 
@@ -333,6 +346,27 @@ RwGitDependencySourceTest >> testUnreadableProjectSpecNamesDependencyAndCommit [
 		yourself.
 	description := self errorDescriptionOf: [ source projectDependenciesFor: self money commit: commit ].
 	self assert: (description indexOfSubCollection: 'Cannot read project.ston of Money at ' , commit) > 0
+
+]
+
+{ #category : 'tests' }
+RwGitDependencySourceTest >> testUrlsOfOneIdentityAreCachedApart [
+	"A project and its fork have the same identity, but neither sees the other's tags, in one source or the next"
+
+	| fork |
+	(sandbox / 'forks') ensureCreateDirectory.
+	self git: 'clone -q --bare ' , (sandbox / 'remotes' / 'Money.git') pathString , ' Money.git' in: sandbox / 'forks'.
+	self git: 'tag 2.5.0 ' , commitLatest in: sandbox / 'forks' / 'Money.git'.
+	fork := self dependencyFrom: { #url. (sandbox / 'forks' / 'Money.git') pathString. #from. '1.0.0' }.
+	self assert: fork identity equals: self money identity.
+	self
+		assert: ((source versionsFor: fork) collect: [ :pair | pair first printString ]) asArray
+		equals: #('1.0.0' '1.1.0' '2.5.0').
+	self assert: ((source versionsFor: self money) collect: [ :pair | pair first printString ]) asArray equals: #('1.0.0' '1.1.0').
+	source := RwGitDependencySource new
+		cacheRoot: sandbox / 'home' / '.rowan-dependencies';
+		yourself.
+	self assert: ((source versionsFor: self money) collect: [ :pair | pair first printString ]) asArray equals: #('1.0.0' '1.1.0')
 
 ]
 
