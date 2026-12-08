@@ -15,136 +15,6 @@ RwPackageSetModification >> acceptVisitor: aVisitor [
 	^aVisitor visitPackageSetModification: self
 ]
 
-{ #category : 'private - moves' }
-RwPackageSetModification >> addMethodsAddedByClassesOrExtensionsModification: classesOrExtensionsModification inPackage: package toDictionary: dictionary [
-	"A package set has no project to put a package in another method environment than 0."
-
-	classesOrExtensionsModification elementsModified do: 
-			[:classModification |
-			| classMethodsModification instanceMethodsModification |
-			classMethodsModification := classModification classMethodsModification.
-			instanceMethodsModification := classModification
-						instanceMethodsModification.
-			classMethodsModification elementsModified do: 
-					[:methodModification |
-					methodModification before
-						ifNil: 
-							[| newMethod |
-							newMethod := methodModification after.
-							dictionary
-								at:
-									(RwMethodMoveKey
-										className: classModification key
-										isMeta: true
-										environmentId: 0
-										selector: newMethod key)
-								put: (RwMethodAdditionOrRemoval
-										packageDefinition: package
-										classDefinitionOrExtension: classModification after
-										methodKey: newMethod key
-										isMeta: true
-										methodsModification: classMethodsModification)]].
-			instanceMethodsModification elementsModified do: 
-					[:methodModification |
-					methodModification before
-						ifNil: 
-							[| newMethod |
-							newMethod := methodModification after.
-							dictionary
-								at:
-									(RwMethodMoveKey
-										className: classModification key
-										isMeta: false
-										environmentId: 0
-										selector: newMethod key)
-								put: (RwMethodAdditionOrRemoval
-										packageDefinition: package
-										classDefinitionOrExtension: classModification after
-										methodKey: newMethod key
-										isMeta: false
-										methodsModification: instanceMethodsModification)]]]
-]
-
-{ #category : 'private - moves' }
-RwPackageSetModification >> addMethodsAddedByPackageModification: packageModification toDictionary: dictionary [
-
-	self
-		addMethodsAddedByClassesOrExtensionsModification: packageModification
-				classesModification
-		inPackage: packageModification after
-		toDictionary: dictionary.
-	self
-		addMethodsAddedByClassesOrExtensionsModification: packageModification
-				classExtensionsModification
-		inPackage: packageModification after
-		toDictionary: dictionary
-]
-
-{ #category : 'private - moves' }
-RwPackageSetModification >> addMethodsRemovedByClassesOrExtensionsModification: classesOrExtensionsModification inPackage: package toDictionary: dictionary [
-	"A package set has no project to put a package in another method environment than 0."
-
-	classesOrExtensionsModification elementsModified do: 
-			[:classModification |
-			| classMethodsModification instanceMethodsModification |
-			classMethodsModification := classModification classMethodsModification.
-			instanceMethodsModification := classModification
-						instanceMethodsModification.
-			classMethodsModification elementsModified do: 
-					[:methodModification |
-					methodModification after
-						ifNil: 
-							[| oldMethod |
-							oldMethod := methodModification before.
-							dictionary
-								at:
-									(RwMethodMoveKey
-										className: classModification key
-										isMeta: true
-										environmentId: 0
-										selector: oldMethod key)
-								put: (RwMethodAdditionOrRemoval
-										packageDefinition: package
-										classDefinitionOrExtension: classModification before
-										methodKey: oldMethod key
-										isMeta: true
-										methodsModification: classMethodsModification)]].
-			instanceMethodsModification elementsModified do: 
-					[:methodModification |
-					methodModification after
-						ifNil: 
-							[| oldMethod |
-							oldMethod := methodModification before.
-							dictionary
-								at:
-									(RwMethodMoveKey
-										className: classModification key
-										isMeta: false
-										environmentId: 0
-										selector: oldMethod key)
-								put: (RwMethodAdditionOrRemoval
-										packageDefinition: package
-										classDefinitionOrExtension: classModification after
-										methodKey: oldMethod key
-										isMeta: false
-										methodsModification: instanceMethodsModification)]]]
-]
-
-{ #category : 'private - moves' }
-RwPackageSetModification >> addMethodsRemovedByPackageModification: packageModification toDictionary: dictionary [
-
-	self
-		addMethodsRemovedByClassesOrExtensionsModification: packageModification
-				classesModification
-		inPackage: packageModification before
-		toDictionary: dictionary.
-	self
-		addMethodsRemovedByClassesOrExtensionsModification: packageModification
-				classExtensionsModification
-		inPackage: packageModification before
-		toDictionary: dictionary
-]
-
 { #category : 'enumerating' }
 RwPackageSetModification >> classesModificationAndPackageModificationAndProjectModificationDo: aBlock [
 
@@ -191,19 +61,6 @@ RwPackageSetModification >> findAddedClasses [
 ]
 
 { #category : 'private - moves' }
-RwPackageSetModification >> findAddedMethods [
-	"Answer a dictionary of added methods."
-
-	| addedMethods |
-	addedMethods := Dictionary new.
-	elementsModified do: 
-			[:packageModification |
-			self addMethodsAddedByPackageModification: packageModification
-				toDictionary: addedMethods].
-	^addedMethods
-]
-
-{ #category : 'private - moves' }
 RwPackageSetModification >> findRemovedClasses [
 
 	| removedTraits |
@@ -224,32 +81,6 @@ RwPackageSetModification >> findRemovedClasses [
 										traitKey: oldTrait key
 										traitModification: traitModification)]]].
 	^removedTraits
-]
-
-{ #category : 'private - moves' }
-RwPackageSetModification >> findRemovedMethods [
-	"Answer a dictionary of removed methods."
-
-	| removedMethods |
-	removedMethods := Dictionary new.
-	elementsModified do: 
-			[:packageModification |
-			self addMethodsRemovedByPackageModification: packageModification
-				toDictionary: removedMethods].
-	^removedMethods
-]
-
-{ #category : 'private - moves' }
-RwPackageSetModification >> findRemovedTraitMethods [
-	"Answer a dictionary of removed methods."
-
-	| removedMethods |
-	removedMethods := Dictionary new.
-	elementsModified do: 
-			[:packageModification |
-			self addMethodsRemovedByPackageModification: packageModification
-				toDictionary: removedMethods].
-	^removedMethods
 ]
 
 { #category : 'initialization' }
@@ -301,67 +132,6 @@ RwPackageSetModification >> updateForClassMoves [
 			| removal |
 			removal := classRemovals at: key ifAbsent: [nil].
 			removal ifNotNil: [self updateForClassMoveFrom: removal to: addition]]
-]
-
-{ #category : 'private - moves' }
-RwPackageSetModification >> updateForMethodMoveFrom: removal to: addition [
-	"Transform the given removal and addition to a move."
-
-	| oldDefinition newDefinition methodModification |
-	oldDefinition := (removal methodsModification
-				modificationOf: removal methodKey) before.
-	newDefinition := (addition methodsModification
-				modificationOf: addition methodKey) after.
-
-	"Delete the removal and the addition."
-	removal methodsModification removeModificationOf: removal methodKey.
-	addition methodsModification removeModificationOf: addition methodKey.
-
-	"Record the move."
-	movedMethods add: (RwMethodMove
-				methodBefore: oldDefinition
-				methodAfter: newDefinition
-				classOrExtensionBefore: removal classDefinitionOrExtension
-				classOrExtensionAfter: addition classDefinitionOrExtension
-				packageBefore: removal packageDefinition
-				packageAfter: addition packageDefinition
-				isMeta: addition isMeta).
-
-	"Does the method have other modifications that need to be recorded?"
-	methodModification := newDefinition compareAgainstBase: oldDefinition.
-	methodModification isEmpty
-		ifFalse: 
-			[addition methodsModification addElementModification: methodModification]
-]
-
-{ #category : 'moves' }
-RwPackageSetModification >> updateForMethodMoves [
-	"Methods that have been moved between packages will initially show up as a remove and an add rather than a move.
-	Find moved methods and correct the structure."
-
-	| methodAdditions methodRemovals |
-	methodAdditions := self findAddedMethods.
-	methodRemovals := self findRemovedMethods.	"Any keys that match between added and removed should be considered a move."
-	methodAdditions
-		keysAndValuesDo: [ :key :addition | 
-			| removal |
-			removal := methodRemovals at: key ifAbsent: [ nil ].
-			removal ifNotNil: [ self updateForMethodMoveFrom: removal to: addition ] ]
-]
-
-{ #category : 'moves' }
-RwPackageSetModification >> updateForTraitMethodMoves [
-	"Methods that have been moved between packages will initially show up as a remove and an add rather than a move.
-	Find moved methods and correct the structure."
-
-	| methodAdditions methodRemovals |
-	methodAdditions := self findAddedTraitMethods.
-	methodRemovals := self findRemovedTraitMethods.	"Any keys that match between added and removed should be considered a move."
-	methodAdditions
-		keysAndValuesDo: [ :key :addition | 
-			| removal |
-			removal := methodRemovals at: key ifAbsent: [ nil ].
-			removal ifNotNil: [ self updateForTraitMethodMoveFrom: removal to: addition ] ]
 ]
 
 { #category : 'private - moves' }
