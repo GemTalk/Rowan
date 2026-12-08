@@ -405,14 +405,6 @@ res := { } .
 ^ res
 ]
 
-{ #category : 'private - applying' }
-RwGsPatchSet_V2 >> _addedAndRecompiledMethodPatches [
-	^ addedMethods copy
-		addAll: extendedMethods;
-		addAll: methodsNeedingRecompile;
-		yourself
-]
-
 { #category : 'private - patch class accessors' }
 RwGsPatchSet_V2 >> _classAdditionPatchClass [
 
@@ -554,10 +546,24 @@ RwGsPatchSet_V2 >> _existingClassNamed: className forSymbolDictionaryNamed: symD
 ]
 
 { #category : 'private - applying' }
+RwGsPatchSet_V2 >> _initializerCandidatePatches [
+	"the method patches whose class-side initializers this load may run: not those of a project on the
+		automatic class initialization black list"
+
+	| blackList |
+	blackList := Rowan automaticClassInitializationBlackList.
+	^ (addedMethods copy
+		addAll: extendedMethods;
+		addAll: methodsNeedingRecompile;
+		yourself)
+		reject: [ :each | blackList includes: each projectDefinition name ]
+]
+
+{ #category : 'private - applying' }
 RwGsPatchSet_V2 >> _initializerPatches [
 	"the patches of the class-side initializers this load may run, once their methods are installed"
 
-	^ self _addedAndRecompiledMethodPatches select: [ :each | each isAnInitializer ]
+	^ self _initializerCandidatePatches select: [ :each | each isAnInitializer ]
 ]
 
 { #category : 'private - patch class accessors' }
@@ -1647,7 +1653,7 @@ RwGsPatchSet_V2 >> checkInitializationOrder [
 
 	| methodPatches |
 	"a patch learns its selector when it is installed, so take it from the method definition"
-	methodPatches := self _addedAndRecompiledMethodPatches
+	methodPatches := self _initializerCandidatePatches
 		select: [ :each | each isMeta and: [ each methodDefinition selector == #'initialize' ] ].
 	methodPatches isEmpty
 		ifTrue: [ ^ self ].
@@ -2181,8 +2187,7 @@ RwGsPatchSet_V2 >> runInitializers [
 
 	"run the class initialization methods as needed"
 
-	| methodPatches orderedMethodPatches blackList |
-	blackList := Rowan automaticClassInitializationBlackList.
+	| methodPatches orderedMethodPatches |
 	methodPatches := self _initializerPatches.
 	methodPatches isEmpty ifTrue: [ ^ self ].
 	orderedMethodPatches :=  (self class respondsTo: #methodPatchesInInitializationOrder:classDefinitions:)
@@ -2192,11 +2197,9 @@ RwGsPatchSet_V2 >> runInitializers [
 				classDefinitions: self _classDefinitionsByName ]
 		ifFalse: [ methodPatches ].
 	orderedMethodPatches do: [ :methodPatch | 
-		(blackList includes: methodPatch projectDefinition name)
-			ifFalse: [ 
-				(RwExecuteClassInitializeMethodsAfterLoadNotification new
-					candidateClass: methodPatch behavior thisClass) signal 
-						ifTrue: [ methodPatch runInitializer ] ] ]
+		(RwExecuteClassInitializeMethodsAfterLoadNotification new
+			candidateClass: methodPatch behavior thisClass) signal 
+				ifTrue: [ methodPatch runInitializer ] ]
 ]
 
 { #category : 'private - applying' }

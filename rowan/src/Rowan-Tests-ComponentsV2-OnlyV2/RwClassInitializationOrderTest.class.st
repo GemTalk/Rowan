@@ -157,6 +157,28 @@ RwClassInitializationOrderTest >> testBlackListedProjectStillSkips [
 ]
 
 { #category : 'tests' }
+RwClassInitializationOrderTest >> testBlackListedProjectWithDeclaredCycleLoads [
+	"no initializer of a black-listed project runs, so their order is not checked"
+
+	| projectName |
+	projectName := 'RwIoBlackListedCycle'.
+	Rowan automaticClassInitializationBlackList add: projectName.
+	[ 
+	self
+		assert:
+			(self
+				_loadAndLogProjectNamed: projectName
+				classes:
+					{{'RwIoA'. 'Object'. #('RwIoB'). ''. #()}.
+					{'RwIoB'. 'Object'. #('RwIoA'). ''. #()}})
+		equals: #().
+	self assert: (Rowan globalNamed: 'RwIoA') notNil ]
+		ensure: [ 
+			Rowan automaticClassInitializationBlackList remove: projectName ifAbsent: [  ].
+			self _unloadProjectNamed: projectName ]
+]
+
+{ #category : 'tests' }
 RwClassInitializationOrderTest >> testDeclaredCycleIsAnError [
 	| projectName resolvedProject messageText |
 	projectName := 'RwIoDeclaredCycle'.
