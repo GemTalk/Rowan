@@ -1,5 +1,5 @@
 "
-Tests for several top-level projects (applications) sharing one stone, with the fixtures of RwDependencyLoadTest: a second application, DepTestApp2, is written beside DepTestApp. Each loaded dependency records the applications that require it.
+Tests for several top-level projects (applications) sharing one stone, with the fixtures of RwDependencyLoadTest: a second application, DepTestApp2, is written beside DepTestApp. Each loaded dependency records the applications that require it. A stone holds one version of each dependency: one already loaded at a version that satisfies a new load is used as it is, and a load that needs another version of a dependency some other loaded application uses is refused before the image changes.
 "
 Class {
 	#name : 'RwSharedStoneDependencyTest',
@@ -107,6 +107,52 @@ RwSharedStoneDependencyTest >> testRequiredByRecordedByOtherLoads [
 	self withSourceDo: [ (self loadSpecNamed: 'DepTestApp2') resolveProject loadProjectSet ].
 	self assert: (self requiredByOf: 'Lib') asArray sort equals: #('DepTestApp' 'DepTestApp2').
 	self assert: (self requiredByOf: 'Base') asArray sort equals: #('DepTestApp' 'DepTestApp2')
+
+]
+
+{ #category : 'tests' }
+RwSharedStoneDependencyTest >> testSecondAppNeedingOtherVersionStops [
+	"DepTestApp uses lib 1.1.0; DepTestApp2 needs lib 1.0.0. Loading DepTestApp2 is refused before anything changes."
+
+	| description |
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.1.0'' }'
+		uses: #('lib').
+	self
+		writeApp: 'DepTestApp2'
+		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
+		uses: #('lib').
+	self load: 'DepTestApp'.
+	description := self errorDescriptionOf: [ self load: 'DepTestApp2' ].
+	self assert: (description includesString: '''DepTestApp''').
+	self assert: (description includesString: '''DepTestApp2''').
+	self assert: (description includesString: '= 1.1.0').
+	self assert: (description includesString: '= 1.0.0').
+	self assert: (description includesString: 'loaded').
+	self assert: (self classNamed: 'DepTestApp2') isNil.
+	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.1.0'.
+	self deny: ((self appDirectoryNamed: 'DepTestApp2') / 'rowan' / 'resolved.ston') exists
+
+]
+
+{ #category : 'tests' }
+RwSharedStoneDependencyTest >> testSecondAppReusesSatisfyingVersion [
+	"DepTestApp uses lib 1.1.0. DepTestApp2 needs lib from 1.0.0, and its lock file pins 1.0.0: lib stays at 1.1.0, which satisfies it, rather than change under DepTestApp."
+
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.1.0'' }'
+		uses: #('lib').
+	self
+		writeApp: 'DepTestApp2'
+		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #from : ''1.0.0'' }'
+		uses: #('lib').
+	self writeLockTo: (self appDirectoryNamed: 'DepTestApp2') / 'rowan' / 'resolved.ston'.
+	self load: 'DepTestApp'.
+	self load: 'DepTestApp2'.
+	self assert: (self classNamed: 'DepTestApp2') notNil.
+	self assert: ((self classNamed: 'DepTestLibCore') ifNotNil: [ :class | class version ]) equals: '1.1.0'
 
 ]
 

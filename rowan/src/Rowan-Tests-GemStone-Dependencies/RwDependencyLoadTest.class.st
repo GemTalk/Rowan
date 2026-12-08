@@ -530,6 +530,14 @@ RwDependencyLoadTest >> writeComponent: componentName in: aDirectory dependencie
 RwDependencyLoadTest >> writeLock [
 	"Pin lib to 1.0.0 and base, which lib needs, to 1.0.0"
 
+	self writeLockTo: self lockFile
+
+]
+
+{ #category : 'private' }
+RwDependencyLoadTest >> writeLockTo: aFileReference [
+	"Write a lock file that pins lib to 1.0.0 and base, which lib needs, to 1.0.0"
+
 	RwResolvedDependencies new
 		addPin:
 				(RwDependencyPin
@@ -550,7 +558,7 @@ RwDependencyLoadTest >> writeLock [
 								at: #commit put: baseCommit;
 								at: #transitive put: true;
 								yourself));
-		writeTo: self lockFile
+		writeTo: aFileReference
 
 ]
 

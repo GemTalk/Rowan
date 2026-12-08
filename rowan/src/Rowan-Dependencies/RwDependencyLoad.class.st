@@ -3,6 +3,8 @@ The dependencies of one load of a top-level project: the pins they are loaded at
 
 The pins come from the top-level project's lock file, rowan/resolved.ston beside its project.ston. When there is none, or it no longer satisfies the project's #dependencies, the dependencies are resolved first, and the lock file is written (writeLockFile) once the project set has been read and checked, as bundle install does. Only the top-level project's lock file counts: a dependency's own dependencies are loaded at the pins the top-level lock file has for them.
 
+A stone holds one version of each dependency. A dependency already loaded (as a dependency) at the pinned commit is used as it is, and so is one at another version that the new load allows when another loaded top-level project requires it. When another loaded top-level project requires it and the new load does not allow the version it is loaded at, the load is refused (RwDependencyConflict) before the image changes, naming both projects, both requirements and the loaded version.
+
 Each pinned commit is checked out by the dependency source (asked for once per load with RwDependencySourceNotification), into its cache, and RwDependencyLoadSpecBuilder makes the load spec that loads the dependency from that checkout. A pinned version whose tag now names another commit is refused.
 
 One project reached both through #projectNames (the old way, a load spec in rowan/projects) and through #dependencies within one load is an error: noteProjectNamesRoute: is told of each project reached the old way.
@@ -21,7 +23,8 @@ Class {
 		'projectNamesRoute',
 		'dependencyRoute',
 		'lockFileIsStale',
-		'handled'
+		'handled',
+		'loadedDependencies'
 	],
 	#category : 'Rowan-Dependencies'
 }
@@ -55,6 +58,32 @@ RwDependencyLoad class >> recordLoadOf: aProjectSetDefinition [
 	"aProjectSetDefinition has changed the image: record what the dependency loads attached to it loaded"
 
 	(aProjectSetDefinition _attributes at: #'dependencyLoads' ifAbsent: [ #() ]) do: [ :each | each recordLoad ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> addLoadSpecFor: pin reference: reference dependency: dependency declaredBy: aResolvedProject to: loadSpecs byIdentity: byIdentity [
+	"Add to loadSpecs the load spec that loads what reference names of the dependency pinned by pin, or add its components to the load spec already made for it"
+
+	| key loadSpec |
+	key := pin identity asLowercase.
+	loadSpec := builder
+		loadSpecFor: pin
+		reference: reference
+		checkout: (self checkoutFor: pin)
+		loadSpecName: (dependency ifNotNil: [ :each | each loadSpecName ]).
+	(byIdentity at: key ifAbsent: [ nil ])
+		ifNil: [ 
+			self noteDependency: pin identity projectName: loadSpec projectName.
+			handled
+				at: key
+				ifAbsentPut: [ 
+					{(loadSpec projectName).
+					(pin asSpec).
+					(self describe: dependency declaredBy: aResolvedProject)} ].
+			byIdentity at: key put: loadSpec.
+			loadSpecs add: loadSpec ]
+		ifNotNil: [ :existing | existing addComponentNames: loadSpec componentNames ]
 
 ]
 
@@ -135,11 +164,83 @@ RwDependencyLoad >> describe: aDependency declaredBy: aResolvedProject [
 
 ]
 
+{ #category : 'private' }
+RwDependencyLoad >> describePin: aPin [
+	"The version a loaded dependency is at, in words"
+
+	aPin isLocal
+		ifTrue: [ ^ 'the local checkout ' , aPin localPath printString ].
+	^ aPin version
+		ifNil: [ 'commit ' , aPin commit ]
+		ifNotNil: [ :version | version , ' (commit ' , aPin commit , ')' ]
+
+]
+
 { #category : 'testing' }
 RwDependencyLoad >> includesDependencyNamed: aProjectName [
 	"True when aProjectName is the project name or identity of a dependency this load has made a load spec for"
 
 	^ dependencyRoute includesKey: aProjectName asLowercase
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> loadedDependencies [
+	"The loaded projects that were loaded as dependencies, by identity (lowercase), as they were before this load"
+
+	^ loadedDependencies ifNil: [ loadedDependencies := self loadedDependenciesByIdentity ]
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> loadedDependenciesByIdentity [
+
+	| result |
+	result := Dictionary new.
+	Rowan image loadedProjects
+		do: [ :loadedProject | 
+			loadedProject dependencyPinSpec
+				ifNotNil: [ :pinSpec | result at: (RwDependencyPin fromSpec: pinSpec) identity asLowercase put: loadedProject ] ].
+	^ result
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> loadedProjectToUseFor: aPin dependency: aDependency declaredBy: aResolvedProject [
+	"Answer the loaded project of the dependency aPin pins if it is to be used as it is, or nil to load aPin. A dependency is used as it is when it is loaded at aPin's commit, or when another loaded top-level project requires it and aDependency (declared by aResolvedProject) allows the version it is loaded at. Signal an RwDependencyConflict when another loaded top-level project requires it and aDependency does not allow that version: Rowan never changes a dependency under another application."
+
+	| loadedProject loadedPin others explanation |
+	loadedProject := self loadedDependencies at: aPin identity asLowercase ifAbsent: [ ^ nil ].
+	loadedPin := RwDependencyPin fromSpec: loadedProject dependencyPinSpec.
+	(aPin isLocal not and: [ loadedPin isLocal not and: [ loadedPin url = aPin url and: [ loadedPin commit = aPin commit ] ] ])
+		ifTrue: [ ^ loadedProject ].
+	others := (loadedProject requiredBy reject: [ :each | each = project projectName ]) asSortedCollection.
+	others isEmpty
+		ifTrue: [ ^ nil ].
+	(aDependency notNil and: [ loadedPin satisfies: aDependency ])
+		ifTrue: [ ^ loadedProject ].
+	explanation := WriteStream on: String new.
+	explanation
+		nextPutAll: 'Cannot load ' , project projectName printString , ': ';
+		nextPutAll: (self describe: aDependency declaredBy: aResolvedProject);
+		nextPutAll: ', but ' , loadedProject name printString , ' is loaded at ';
+		nextPutAll: (self describePin: loadedPin);
+		nextPutAll: ' and required by '.
+	others
+		do: [ :each | 
+			explanation
+				nextPutAll: each printString;
+				nextPutAll: ' ('.
+			explanation
+				nextPutAll: ((loadedProject requirementOf: each) ifNil: [ 'its requirement was not recorded' ]);
+				nextPutAll: ')' ]
+		separatedBy: [ explanation nextPutAll: ', ' ].
+	explanation
+		nextPutAll:
+			'. Rowan does not change a dependency under another application: update that application''s lock file and load it again, or load into another stone'.
+	^ RwDependencyConflict new
+		explanation: explanation contents;
+		signal: explanation contents
 
 ]
 
@@ -152,7 +253,7 @@ RwDependencyLoad >> loadSpecsFor: references declaredBy: aResolvedProject [
 	byIdentity := Dictionary new.
 	references
 		do: [ :reference | 
-			| key pin dependency loadSpec |
+			| key pin dependency |
 			key := reference identity asLowercase.
 			pin := pins pinFor: reference identity.
 			pin
@@ -164,23 +265,24 @@ RwDependencyLoad >> loadSpecsFor: references declaredBy: aResolvedProject [
 			dependency := aResolvedProject dependencies
 				detect: [ :each | each identity asLowercase = key ]
 				ifNone: [ nil ].
-			loadSpec := builder
-				loadSpecFor: pin
-				reference: reference
-				checkout: (self checkoutFor: pin)
-				loadSpecName: (dependency ifNotNil: [ :each | each loadSpecName ]).
-			(byIdentity at: key ifAbsent: [ nil ])
+			((byIdentity includesKey: key) ifTrue: [ nil ] ifFalse: [ self loadedProjectToUseFor: pin dependency: dependency declaredBy: aResolvedProject ])
 				ifNil: [ 
-					self noteDependency: pin identity projectName: loadSpec projectName.
+					self
+						addLoadSpecFor: pin
+						reference: reference
+						dependency: dependency
+						declaredBy: aResolvedProject
+						to: loadSpecs
+						byIdentity: byIdentity ]
+				ifNotNil: [ :loadedProject | 
+					"used as it is"
+					self noteDependency: pin identity projectName: loadedProject name.
 					handled
 						at: key
 						ifAbsentPut: [ 
-							{(loadSpec projectName).
-							(pin asSpec).
-							(self describe: dependency declaredBy: aResolvedProject)} ].
-					byIdentity at: key put: loadSpec.
-					loadSpecs add: loadSpec ]
-				ifNotNil: [ :existing | existing addComponentNames: loadSpec componentNames ] ].
+							{(loadedProject name).
+							nil.
+							(self describe: dependency declaredBy: aResolvedProject)} ] ] ].
 	^ loadSpecs asArray
 
 ]
@@ -228,14 +330,27 @@ RwDependencyLoad >> pins [
 RwDependencyLoad >> recordLoad [
 	"The project set read for this load has changed the image: record in the loaded project of each dependency that the top-level project requires it, and the pin it was loaded at"
 
-	| projectName |
+	| projectName loaded |
 	projectName := project projectName.
 	handled
 		do: [ :entry | 
 			(Rowan image loadedProjectNamed: (entry at: 1) ifAbsent: [ nil ])
 				ifNotNil: [ :loadedProject | 
 					(entry at: 2) ifNotNil: [ :pinSpec | loadedProject dependencyPinSpec: pinSpec ].
-					loadedProject requiredBy: projectName requirement: (entry at: 3) ] ]
+					loadedProject requiredBy: projectName requirement: (entry at: 3) ] ].
+	"the pins this load did not reach, under a dependency used as it is, are required still"
+	loaded := self loadedDependenciesByIdentity.
+	pins pins
+		do: [ :pin | 
+			(handled includesKey: pin identity asLowercase)
+				ifFalse: [ 
+					(loaded at: pin identity asLowercase ifAbsent: [ nil ])
+						ifNotNil: [ :loadedProject | 
+							loadedProject
+								requiredBy: projectName
+								requirement:
+									((loadedProject requirementOf: projectName)
+										ifNil: [ 'pinned by the lock file of ' , projectName printString ]) ] ] ]
 
 ]
 
