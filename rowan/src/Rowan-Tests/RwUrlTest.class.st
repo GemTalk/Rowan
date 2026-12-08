@@ -106,3 +106,33 @@ RwUrlTest >> testAsRwUrlForFileUrls [
 					"use asFileReference to expand env vars in path"
 					self assert: (dirString asFileReference pathString) = (x :=  pathString asFileReference parent pathString) ] ]
 ]
+
+{ #category : 'tests' }
+RwUrlTest >> testFileUrlPathDecodesPercentEscapes [
+
+	| url |
+	url := 'file:/home/user/products/a%20b/c%2Bd/spec.ston' asRwUrl.
+	self assert: url pathString equals: '/home/user/products/a b/c+d/spec.ston'
+]
+
+{ #category : 'tests' }
+RwUrlTest >> testFileUrlPathKeepsPlus [
+
+	| urlString url |
+	urlString := 'file:/home/user/products/GemStone64Bit4.0.0.a4-arm64.Darwin+rowan-794c61f16/projects/superDoit/rowan/components/SuperDoit.ston'.
+	url := urlString asRwUrl.
+	self
+		assert: url pathString
+		equals: '/home/user/products/GemStone64Bit4.0.0.a4-arm64.Darwin+rowan-794c61f16/projects/superDoit/rowan/components/SuperDoit.ston'.
+	self assert: url printString equals: urlString
+]
+
+{ #category : 'tests' }
+RwUrlTest >> testFileUrlRelativePathKeepsPlus [
+
+	| url |
+	url := RwFileUrl new
+		privateInitializeFromText: 'a+b/c%20d/spec.ston'
+		relativeTo: 'file:/home/user/products/' asRwUrl.
+	self assert: url pathString equals: '/home/user/products/a+b/c d/spec.ston'
+]
