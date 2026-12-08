@@ -3,6 +3,8 @@ The dependency source for dependencies in git repositories, shelling out to git 
 
 Each dependency with a #url has a bare clone at <cacheRoot>/repos/<identity>.git, cloned the first time it is asked for and fetched (branches and tags) once per instance of this source. Its versions are its tags that name a version (see RwVersionRequirement class >> versionFromTag:). Its own dependencies at a commit are read from that commit's rowan/project.ston, else project.ston, with git show, without a checkout. A checkout of a commit is a detached worktree of the bare clone at <cacheRoot>/checkouts/<identity>-<first 12 of the commit>.
 
+Each repository is fetched at most once per instance: use one instance for a whole resolve, so every question in it sees the same tags and branches, and a new instance to see what has been pushed since.
+
 cacheRoot defaults to $ROWAN_PROJECTS_HOME/.rowan-dependencies. Nothing else under ROWAN_PROJECTS_HOME is read or changed, so a developer's own clones there are left alone.
 
 A dependency with a #localPath is the directory it names, resolved against projectRoot (the top-level project's root) when it is relative, used as it is: it has no versions or commits.
