@@ -389,6 +389,27 @@ RwDependencyResolverTest >> testRequiredByDropsRemovedTopLevelDependency [
 ]
 
 { #category : 'tests' }
+RwDependencyResolverTest >> testRequiredByIdentityLikeTheProjectNameIsNotDirect [
+	"Grail depends on Foo, which depends on another repository whose identity is grail, which requires Bar. Bar lists grail, a pin, not the top-level project Grail, so the lock still holds for Grail's dependencies"
+
+	| source topLevel resolved |
+	source := RwFakeDependencySource new
+		addIdentity: 'Foo' version: '1.0.0' commit: 'foo100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/other/grail.git' #exact '1.0.0')) };
+		addIdentity: 'grail' version: '1.0.0' commit: 'gra100' dependencies: { (self dependencyFrom: #(#url 'https://example.com/Bar.git' #exact '1.0.0')) };
+		addIdentity: 'Bar' version: '1.0.0' commit: 'bar100' dependencies: #();
+		yourself.
+	topLevel := { (self dependencyFrom: #(#url 'https://example.com/Foo.git' #exact '1.0.0')) }.
+	resolved := (self resolverOn: source)
+		projectName: 'Grail';
+		resolve: topLevel previous: nil.
+	self assert: (self pinIn: resolved for: 'Foo') requiredBy equals: #('Grail').
+	self assert: (self pinIn: resolved for: 'grail') requiredBy equals: #('Foo').
+	self assert: (self pinIn: resolved for: 'Bar') requiredBy equals: #('grail').
+	self assert: (resolved isSatisfiedBy: topLevel of: 'Grail')
+
+]
+
+{ #category : 'tests' }
 RwDependencyResolverTest >> testRequiredByLocalAndOverridePins [
 	"A #localPath pin lists who requires it too, as does what it declares; a top-level override is still listed as required by the dependency it overrides for"
 

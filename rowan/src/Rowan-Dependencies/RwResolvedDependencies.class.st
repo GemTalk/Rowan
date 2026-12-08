@@ -78,10 +78,13 @@ RwResolvedDependencies >> initialize [
 
 { #category : 'testing' }
 RwResolvedDependencies >> isSatisfiedBy: aCollectionOfRwProjectDependency of: aProjectName [
-	"True when the lock file still holds for the top-level dependencies of the project named aProjectName: each has a pin that its requirement allows, that is at its url and branch or commit, or that is local at its path, and that lists aProjectName in its #requiredBy; no pin lists aProjectName for a dependency it no longer has; and every pin lists who requires it (a lock file written before #requiredBy does not). Pins of transitive dependencies are not otherwise looked at."
+	"True when the lock file still holds for the top-level dependencies of the project named aProjectName: each has a pin that its requirement allows, that is at its url and branch or commit, or that is local at its path, and that lists aProjectName in its #requiredBy; no pin lists aProjectName for a dependency it no longer has; and every pin lists who requires it (a lock file written before #requiredBy does not). Pins of transitive dependencies are not otherwise looked at.
 
-	| identities |
+When aProjectName is also the identity of a pin (compared without regard to case), an entry naming it may be that pin, so no pin is taken to be left behind for aProjectName; otherwise every load would resolve again. A pin the top-level project no longer requires then stays until the next update."
+
+	| identities nameIsAPin |
 	identities := Set new.
+	nameIsAPin := (self pinFor: aProjectName) notNil.
 	aCollectionOfRwProjectDependency
 		do: [ :dependency | 
 			identities add: dependency identity asLowercase.
@@ -93,7 +96,9 @@ RwResolvedDependencies >> isSatisfiedBy: aCollectionOfRwProjectDependency of: aP
 	^ (self pins
 		anySatisfy: [ :pin | 
 			pin requiredBy isEmpty
-				or: [ (pin isRequiredBy: aProjectName) and: [ (identities includes: pin identity asLowercase) not ] ] ]) not
+				or: [ 
+					nameIsAPin not
+						and: [ (pin isRequiredBy: aProjectName) and: [ (identities includes: pin identity asLowercase) not ] ] ] ]) not
 
 ]
 
