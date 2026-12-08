@@ -4,6 +4,8 @@ The dependencies of one load of a top-level project: the pins they are loaded at
 The pins come from the top-level project's lock file, rowan/resolved.ston beside its project.ston. When there is none, or it no longer satisfies the project's #dependencies, the dependencies are resolved first and the lock file is written, as bundle install does. Only the top-level project's lock file counts: a dependency's own dependencies are loaded at the pins the top-level lock file has for them.
 
 Each pinned commit is checked out by the dependency source (asked for once per load with RwDependencySourceNotification), into its cache, and RwDependencyLoadSpecBuilder makes the load spec that loads the dependency from that checkout. A pinned version whose tag now names another commit is refused.
+
+One project reached both through #projectNames (the old way, a load spec in rowan/projects) and through #dependencies within one load is an error: noteProjectNamesRoute: is told of each project reached the old way.
 "
 Class {
 	#name : 'RwDependencyLoad',
@@ -13,7 +15,9 @@ Class {
 		'source',
 		'pins',
 		'builder',
-		'checkouts'
+		'checkouts',
+		'projectNamesRoute',
+		'dependencyRoute'
 	],
 	#category : 'Rowan-Dependencies'
 }
@@ -119,6 +123,7 @@ RwDependencyLoad >> loadSpecsFor: references declaredBy: aResolvedProject [
 				loadSpecName: (dependency ifNotNil: [ :each | each loadSpecName ]).
 			(byIdentity at: key ifAbsent: [ nil ])
 				ifNil: [ 
+					self noteDependency: pin identity projectName: loadSpec projectName.
 					byIdentity at: key put: loadSpec.
 					loadSpecs add: loadSpec ]
 				ifNotNil: [ :existing | existing addComponentNames: loadSpec componentNames ] ].
@@ -131,6 +136,29 @@ RwDependencyLoad >> lockFile [
 	"rowan/resolved.ston, beside the top-level project's project.ston"
 
 	^ (project repositoryRoot resolveString: project projectSpecFile) parent / 'resolved.ston'
+
+]
+
+{ #category : 'private' }
+RwDependencyLoad >> noteDependency: identity projectName: projectName [
+
+	dependencyRoute at: identity asLowercase put: identity.
+	dependencyRoute at: projectName asLowercase put: identity.
+	{identity.
+	projectName}
+		do: [ :name | 
+			(projectNamesRoute includes: name asLowercase)
+				ifTrue: [ self signalBothRoutesTo: projectName identity: identity ] ]
+
+]
+
+{ #category : 'loading' }
+RwDependencyLoad >> noteProjectNamesRoute: aProjectName [
+	"aProjectName is reached through #projectNames in this load; signal an Error if it is also reached through #dependencies"
+
+	projectNamesRoute add: aProjectName asLowercase.
+	(dependencyRoute at: aProjectName asLowercase ifAbsent: [ nil ])
+		ifNotNil: [ :identity | self signalBothRoutesTo: aProjectName identity: identity ]
 
 ]
 
@@ -149,6 +177,8 @@ RwDependencyLoad >> setProject: aResolvedProject source: anRwDependencySource [
 	project := aResolvedProject.
 	source := anRwDependencySource.
 	checkouts := Dictionary new.
+	projectNamesRoute := Set new.
+	dependencyRoute := Dictionary new.
 	builder := RwDependencyLoadSpecBuilder new
 		platformProperties: project loadSpecification _platformProperties;
 		yourself.
@@ -160,3 +190,13 @@ RwDependencyLoad >> setProject: aResolvedProject source: anRwDependencySource [
 
 ]
 
+{ #category : 'private' }
+RwDependencyLoad >> signalBothRoutesTo: aProjectName identity: identity [
+
+	^ self
+		error:
+			'The project ' , aProjectName printString , ' is reached both through #projectNames and as the dependency '
+				, identity printString , ' in #dependencies, in one load of ' , project projectName printString
+				, '; use one or the other'
+
+]

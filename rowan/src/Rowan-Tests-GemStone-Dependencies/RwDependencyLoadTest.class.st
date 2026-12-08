@@ -250,6 +250,36 @@ RwDependencyLoadTest >> testMovedTagIsRefused [
 ]
 
 { #category : 'tests' }
+RwDependencyLoadTest >> testOldAndNewSameIdentityIsAnError [
+	"DepTestApp reaches Lib both through #projectNames (rowan/projects/Lib.ston) and as the dependency lib"
+
+	| description |
+	self
+		writeAppDependencies: '{ #url : ''' , (self remote: 'lib') , ''', #exact : ''1.0.0'' }'
+		uses: #('lib')
+		projectNames: #('Lib').
+	self
+		write:
+			'RwLoadSpecificationV2 {
+	#specName : ''Lib'',
+	#projectName : ''Lib'',
+	#gitUrl : ''file:' , (sandbox / 'work' / 'lib') pathString
+				,
+					''',
+	#projectSpecFile : ''rowan/project.ston'',
+	#componentNames : [ ''Core'' ]
+}'
+		to: self appDirectory / 'rowan' / 'projects' / 'Lib.ston'.
+	description := self errorDescriptionOf: [ self loadApp ].
+	self assert: (description includesString: 'Lib').
+	self assert: (description includesString: 'projectNames').
+	self assert: (description includesString: 'dependencies').
+	self assert: (self classNamed: 'DepTestApp') isNil.
+	self assert: (self classNamed: 'DepTestLibCore') isNil
+
+]
+
+{ #category : 'tests' }
 RwDependencyLoadTest >> testProjectNameDiffersFromIdentity [
 	"mcp_server holds the project Mcp: it loads as Mcp, and the lock file records the identity mcp_server"
 

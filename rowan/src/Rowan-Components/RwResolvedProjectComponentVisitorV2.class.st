@@ -223,6 +223,7 @@ RwResolvedProjectComponentVisitorV2 class >> readProjectSetForProject: resolvedP
 				do: [ :loadSpec | 
 					| theResolvedProject theLoadSpec projectsHome |
 					"derive resolved project from the load spec ... project load specs are read from the rowan/projects directory"
+					dependencyLoad ifNotNil: [ :load | load noteProjectNamesRoute: loadSpec projectName ].
 					loadSpec relativeRepositoryRoot isEmpty
 						ifFalse: [ 
 							"using an embedded project"
