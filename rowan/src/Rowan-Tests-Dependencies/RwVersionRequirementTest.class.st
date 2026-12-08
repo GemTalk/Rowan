@@ -155,6 +155,20 @@ RwVersionRequirementTest >> testIntersectTouchingExclusiveBoundIsEmpty [
 ]
 
 { #category : 'tests' }
+RwVersionRequirementTest >> testIsExact [
+
+	| exact |
+	exact := self requirement: #exact is: '1.2.3'.
+	self assert: exact isExact.
+	self assert: (exact intersect: (self requirement: #from is: '1.0.0')) isExact.
+	self deny: (exact intersect: (self requirement: #exact is: '1.2.4')) isExact.
+	self deny: (self requirement: #from is: '1.2.3') isExact.
+	self deny: (self requirement: #upToNextMinor is: '1.2.3') isExact.
+	self deny: (self requirementFrom: (Dictionary new at: #range put: #('1.2.3' '1.2.4'); yourself)) isExact
+
+]
+
+{ #category : 'tests' }
 RwVersionRequirementTest >> testNoRequirementIsNil [
 
 	self assert: (self requirementFrom: Dictionary new) isNil

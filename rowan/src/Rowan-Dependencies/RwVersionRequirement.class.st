@@ -161,6 +161,14 @@ RwVersionRequirement >> isEmpty [
 
 ]
 
+{ #category : 'testing' }
+RwVersionRequirement >> isExact [
+	"True when the receiver allows exactly one version (the lower bound is always inclusive)"
+
+	^ lower notNil and: [ lower = upper and: [ upperInclusive ] ]
+
+]
+
 { #category : 'private' }
 RwVersionRequirement >> isWithinBounds: aVersion [
 

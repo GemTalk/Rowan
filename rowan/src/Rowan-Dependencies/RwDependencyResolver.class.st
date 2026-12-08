@@ -68,7 +68,7 @@ RwDependencyResolver >> checkKindOf: aDependency declaredBy: declarerOrNil [
 							declarerOrNil printString , ' declares ' , aDependency identity printString , ' by '
 								, (self kindNameOf: aDependency) , ', which only the top-level project may use' ].
 			^ self ].
-	(requirement lower notNil and: [ requirement lower = requirement upper and: [ requirement upperInclusive ] ])
+	requirement isExact
 		ifFalse: [ 
 			self
 				error:
