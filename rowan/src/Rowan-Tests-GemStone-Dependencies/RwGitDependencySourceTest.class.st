@@ -210,6 +210,26 @@ RwGitDependencySourceTest >> testDevelopersCloneUntouched [
 ]
 
 { #category : 'tests' }
+RwGitDependencySourceTest >> testDuplicateVersionTags [
+	"Two tags for one version answer one pair when they tag the same commit, and are an error when they do not"
+
+	| remote description |
+	remote := sandbox / 'remotes' / 'Money.git'.
+	self git: 'tag v1.0.0 ' , commit100 in: remote.
+	self
+		assert: (source versionsFor: self money) asArray
+		equals: { { (RwVersionRequirement versionFromTag: '1.0.0'). commit100 }. { (RwVersionRequirement versionFromTag: '1.1.0'). commit110 } }.
+	self git: 'tag 1.1.0 ' , commitLatest in: remote.
+	source := RwGitDependencySource new
+		cacheRoot: sandbox / 'home' / '.rowan-dependencies';
+		yourself.
+	description := self errorDescriptionOf: [ source versionsFor: self money ].
+	{ 'Money'. '1.1.0 '. 'v1.1.0'. commit110. commitLatest }
+		do: [ :each | self assert: (description indexOfSubCollection: each) > 0 description: each , ' in ' , description ]
+
+]
+
+{ #category : 'tests' }
 RwGitDependencySourceTest >> testLocalPathIsRelativeToProjectRoot [
 
 	| local absolute |

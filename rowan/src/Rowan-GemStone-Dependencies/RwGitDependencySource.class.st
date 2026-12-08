@@ -239,21 +239,33 @@ RwGitDependencySource >> repositoryFor: aDependency [
 
 { #category : 'accessing' }
 RwGitDependencySource >> versionsFor: aDependency [
-	"The tags that name a version, oldest version first. An annotated tag answers the commit it tags. A local dependency has none."
+	"The tags that name a version, oldest version first, one pair per version. An annotated tag answers the commit it tags. Two tags for one version (such as 1.1.0 and v1.1.0) are answered once if they tag the same commit, and are an error if they do not. A local dependency has none."
 
-	| repository versions |
+	| repository tagged |
 	aDependency url ifNil: [ ^ #() ].
 	repository := self repositoryFor: aDependency.
-	versions := OrderedCollection new.
+	tagged := Dictionary new.	"version printString -> { version. commit. tag }"
 	((self git: 'for-each-ref --format=' , (self quoted: '%(objectname) %(*objectname) %(refname)') , ' refs/tags' repository: repository)
 		subStrings: (String with: Character lf with: Character cr))
 		do: [ :line |
-			| fields version |
+			| fields tag version commit |
 			fields := (line subStrings: ' ') reject: [ :each | each isEmpty ].
 			fields size >= 2
 				ifTrue: [
-					version := RwVersionRequirement versionFromTag: (fields last copyFrom: 'refs/tags/' size + 1 to: fields last size).
-					version ifNotNil: [ versions add: { version. (fields at: fields size - 1) } ] ] ].
-	^ (versions asSortedCollection: [ :a :b | a first <= b first ]) asArray
+					tag := fields last copyFrom: 'refs/tags/' size + 1 to: fields last size.
+					commit := fields at: fields size - 1.
+					version := RwVersionRequirement versionFromTag: tag.
+					version
+						ifNotNil: [
+							(tagged at: version printString ifAbsent: [ nil ])
+								ifNil: [ tagged at: version printString put: { version. commit. tag } ]
+								ifNotNil: [ :other |
+									(other at: 2) = commit
+										ifFalse: [
+											^ self
+												error:
+													'Dependency ' , aDependency identity , ' has the tags ' , (other at: 3) , ' (' , (other at: 2) , ') and ' , tag , ' ('
+														, commit , ') for the same version ' , version printString ] ] ] ] ].
+	^ ((tagged values collect: [ :each | { each first. each at: 2 } ]) asSortedCollection: [ :a :b | a first <= b first ]) asArray
 
 ]
