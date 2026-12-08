@@ -3,7 +3,7 @@ A range of semantic versions that a project dependency accepts. A requirement is
 
 Built from a dependency spec with one of #from (this version up to, not including, the next major), #upToNextMinor (up to, not including, the next minor), #exact, or #range (an array of lower and upper bound, the upper bound excluded).
 
-A pre-release version is only allowed when the lower bound is a pre-release of the same normal version, so a requirement does not pick up pre-releases unless asked.
+A pre-release version is only allowed when the lower bound is a pre-release of the same normal version, so a requirement does not pick up pre-releases unless asked. Intersecting keeps only the opt-ins both requirements have, so that (a intersect: b) allows: v is exactly (a allows: v) and (b allows: v).
 "
 Class {
 	#name : 'RwVersionRequirement',
@@ -11,7 +11,8 @@ Class {
 	#instVars : [
 		'lower',
 		'upper',
-		'upperInclusive'
+		'upperInclusive',
+		'preReleaseOptIns'
 	],
 	#category : 'Rowan-Dependencies'
 }
@@ -122,8 +123,7 @@ RwVersionRequirement >> allows: aVersion [
 		ifFalse: [ ^ false ].
 	aVersion preReleaseVersion isEmpty
 		ifTrue: [ ^ true ].
-	^ lower notNil
-		and: [ lower preReleaseVersion notEmpty and: [ lower normalVersion = aVersion normalVersion ] ]
+	^ preReleaseOptIns anySatisfy: [ :each | each = aVersion normalVersion ]
 
 ]
 
@@ -142,7 +142,10 @@ RwVersionRequirement >> intersect: aRequirement [
 					newUpper := other.
 					newInclusive := aRequirement upperInclusive ] ].
 	^ self class new
-		setLower: newLower upper: newUpper upperInclusive: newInclusive;
+		setLower: newLower
+			upper: newUpper
+			upperInclusive: newInclusive
+			preReleaseOptIns: (preReleaseOptIns select: [ :each | aRequirement preReleaseOptIns includes: each ]);
 		yourself
 
 ]
@@ -191,6 +194,14 @@ RwVersionRequirement >> lower [
 
 ]
 
+{ #category : 'accessing' }
+RwVersionRequirement >> preReleaseOptIns [
+	"The normal versions (major.minor.patch) whose pre-releases the receiver allows"
+
+	^ preReleaseOptIns
+
+]
+
 { #category : 'printing' }
 RwVersionRequirement >> printOn: aStream [
 
@@ -209,9 +220,23 @@ RwVersionRequirement >> printOn: aStream [
 { #category : 'private' }
 RwVersionRequirement >> setLower: aLowerVersion upper: anUpperVersion upperInclusive: aBoolean [
 
+	self
+		setLower: aLowerVersion
+		upper: anUpperVersion
+		upperInclusive: aBoolean
+		preReleaseOptIns: ((aLowerVersion notNil and: [ aLowerVersion preReleaseVersion notEmpty ])
+			ifTrue: [ { aLowerVersion normalVersion } ]
+			ifFalse: [ #() ])
+
+]
+
+{ #category : 'private' }
+RwVersionRequirement >> setLower: aLowerVersion upper: anUpperVersion upperInclusive: aBoolean preReleaseOptIns: aCollection [
+
 	lower := aLowerVersion.
 	upper := anUpperVersion.
-	upperInclusive := aBoolean
+	upperInclusive := aBoolean.
+	preReleaseOptIns := aCollection
 
 ]
 

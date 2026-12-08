@@ -8,6 +8,13 @@ Class {
 }
 
 { #category : 'private' }
+RwVersionRequirementTest >> requirement: aKey is: aString [
+
+	^ self requirementFrom: (Dictionary new at: aKey put: aString; yourself)
+
+]
+
+{ #category : 'private' }
 RwVersionRequirementTest >> requirementFrom: aDictionary [
 
 	^ RwVersionRequirement fromDependencySpec: aDictionary
@@ -51,6 +58,99 @@ RwVersionRequirementTest >> testIntersect [
 	exact := self requirementFrom: (Dictionary new at: #exact put: '1.0.0'; yourself).
 	self assert: (exact intersect: (self requirementFrom: (Dictionary new at: #from put: '2.0.0'; yourself))) isEmpty.
 	self assert: ((self requirementFrom: (Dictionary new at: #from put: '2.0.0'; yourself)) intersect: exact) isEmpty
+
+]
+
+{ #category : 'tests' }
+RwVersionRequirementTest >> testIntersectExactAndExact [
+
+	| a |
+	a := self requirement: #exact is: '1.0.0'.
+	self assert: ((a intersect: (self requirement: #exact is: '1.0.0')) allows: (self version: '1.0.0')).
+	self deny: (a intersect: (self requirement: #exact is: '1.0.0')) isEmpty.
+	self assert: (a intersect: (self requirement: #exact is: '1.0.1')) isEmpty
+
+]
+
+{ #category : 'tests' }
+RwVersionRequirementTest >> testIntersectExactOnBoundary [
+
+	| both |
+	both := (self requirement: #exact is: '2.0.0') intersect: (self requirement: #from is: '2.0.0').
+	self deny: both isEmpty.
+	self assert: (both allows: (self version: '2.0.0')).
+	self deny: (both allows: (self version: '2.0.1'))
+
+]
+
+{ #category : 'tests' }
+RwVersionRequirementTest >> testIntersectInvariant [
+
+	| requirements versions |
+	requirements := OrderedCollection new.
+	requirements
+		add: (self requirement: #exact is: '1.0.0');
+		add: (self requirement: #exact is: '2.0.0');
+		add: (self requirement: #exact is: '2.4.0-beta.1');
+		add: (self requirement: #from is: '1.0.0');
+		add: (self requirement: #from is: '2.1.0');
+		add: (self requirement: #from is: '2.4.0-beta.1');
+		add: (self requirement: #from is: '2.0.0');
+		add: (self requirement: #upToNextMinor is: '2.3.0');
+		add: (self requirement: #upToNextMinor is: '2.4.0-beta.1');
+		add: (self requirementFrom: (Dictionary new at: #range put: #('1.0.0' '2.0.0'); yourself));
+		add: (self requirementFrom: (Dictionary new at: #range put: #('1.5.0' '2.4.0'); yourself));
+		add: (self requirementFrom: (Dictionary new at: #range put: #('2.4.0-beta.1' '3.0.0'); yourself)).
+	versions := #('0.9.0' '1.0.0' '1.5.0' '1.9.9' '2.0.0' '2.1.0' '2.3.5' '2.4.0-beta.1' '2.4.0-beta.2' '2.4.0' '2.4.1-beta.1' '2.5.0' '3.0.0' '3.0.0-rc.1')
+		collect: [ :each | self version: each ].
+	requirements
+		do: [ :a | 
+			requirements
+				do: [ :b | 
+					| both |
+					both := a intersect: b.
+					versions
+						do: [ :v | 
+							self
+								assert: (both allows: v) = ((a allows: v) and: [ b allows: v ])
+								description: a printString , ' intersect ' , b printString , ' on ' , v printString ] ] ]
+
+]
+
+{ #category : 'tests' }
+RwVersionRequirementTest >> testIntersectKeepsPreReleaseOptInOfBothSides [
+
+	| both |
+	both := (self requirement: #from is: '2.4.0-beta.1') intersect: (self requirement: #from is: '2.1.0').
+	self deny: (both allows: (self version: '2.4.0-beta.2')).
+	self assert: (both allows: (self version: '2.4.0')).
+	both := (self requirement: #from is: '2.4.0-beta.1') intersect: (self requirement: #from is: '2.4.0-alpha.1').
+	self assert: (both allows: (self version: '2.4.0-beta.2')).
+	both := (self requirement: #from is: '2.4.0-beta.1') intersect: (self requirement: #from is: '2.4.0-beta.1').
+	self assert: (both allows: (self version: '2.4.0-beta.2'))
+
+]
+
+{ #category : 'tests' }
+RwVersionRequirementTest >> testIntersectRangesWithUpperTie [
+
+	| both |
+	both := (self requirementFrom: (Dictionary new at: #range put: #('1.0.0' '2.0.0'); yourself))
+		intersect: (self requirementFrom: (Dictionary new at: #range put: #('1.5.0' '2.0.0'); yourself)).
+	self assert: both printString = '>= 1.5.0, < 2.0.0'.
+	self deny: (both allows: (self version: '2.0.0')).
+	self assert: (both allows: (self version: '1.9.9'))
+
+]
+
+{ #category : 'tests' }
+RwVersionRequirementTest >> testIntersectTouchingExclusiveBoundIsEmpty [
+
+	| a b |
+	a := self requirementFrom: (Dictionary new at: #range put: #('1.0.0' '2.0.0'); yourself).
+	b := self requirement: #from is: '2.0.0'.
+	self assert: (a intersect: b) isEmpty.
+	self assert: (b intersect: a) isEmpty
 
 ]
 
