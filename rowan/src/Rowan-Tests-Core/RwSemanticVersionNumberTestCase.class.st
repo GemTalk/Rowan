@@ -73,6 +73,21 @@ RwSemanticVersionNumberTestCase >> testLessThanComparison [
 ]
 
 { #category : 'tests' }
+RwSemanticVersionNumberTestCase >> testNormalVersionOrdersBeforePreRelease [
+	"When the normal versions differ they alone decide the order, whatever the pre-release parts"
+
+	| low high |
+	low := self versionClass fromString: '1.0.0'.
+	high := self versionClass fromString: '2.4.0-beta.1'.
+	self assert: low < high.
+	self deny: high < low.
+	self assert: (self versionClass fromString: '1.0.0-beta.1') < (self versionClass fromString: '2.0.0').
+	self assert: (self versionClass fromString: '1.0.0-beta.1') < (self versionClass fromString: '2.0.0-alpha').
+	self deny: (self versionClass fromString: '2.0.0-alpha') < (self versionClass fromString: '1.0.0')
+
+]
+
+{ #category : 'tests' }
 RwSemanticVersionNumberTestCase >> testOfficialInvalidSemanticVersions [
 	"https://github.com/semver/semver/issues/232#issuecomment-430813095"
 

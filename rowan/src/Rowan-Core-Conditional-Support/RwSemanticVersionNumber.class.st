@@ -581,8 +581,8 @@ RwSemanticVersionNumber >> compareLessThan: aRwSemanticVersionNumber [
     (self compareEqualTo: myComponents other: otherComponents)
         ifTrue: [ defaultResult := false ]
         ifFalse: [ 
-            (self compareLessThan: myComponents other: otherComponents version: #'normal')
-                ifFalse: [ ^ false ] ].
+            "the normal versions differ, so they alone decide the order"
+            ^ self compareLessThan: myComponents other: otherComponents version: #'normal' ].
     myComponents := self preReleaseVersion.
     otherComponents := aRwSemanticVersionNumber preReleaseVersion.
     (self compareEqualTo: myComponents other: otherComponents)
