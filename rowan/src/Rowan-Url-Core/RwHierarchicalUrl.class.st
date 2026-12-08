@@ -204,7 +204,7 @@ RwHierarchicalUrl >> privateParsePath: remainder relativeTo: basePath [
 	[ s peek = $/ ifTrue: [ s next ].
 	nextTok := WriteStreamPortable on: String new.
 	[ s atEnd or: [ s peek = $/ ] ] whileFalse: [ nextTok nextPut: s next ].
-	nextTok := nextTok contents unescapePercents.
+	nextTok := self unescapePathSegment: nextTok contents.
 	nextTok = '..' 
 		ifTrue: [ parsedPath size > 0 ifTrue: [ parsedPath removeLast ] ]
 		ifFalse: [ nextTok ~= '.' ifTrue: [ parsedPath add: nextTok ] ].

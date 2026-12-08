@@ -157,6 +157,19 @@ RwUrlTest >> testHttpUrlDecodesEscapedUserinfo [
 ]
 
 { #category : 'tests' }
+RwUrlTest >> testHttpUrlPathKeepsPlus [
+
+	| urlString url |
+	urlString := 'https://example.com/products/a+b/c%20d/e%2Bf/spec.ston'.
+	url := urlString asRwUrl.
+	self
+		assert: url segments asArray
+		equals: { 'products' . 'a+b' . 'c d' . 'e+f' . 'spec.ston' }.
+	urlString := 'http://example.com/products/Darwin+rowan/spec.ston'.
+	self assert: urlString asRwUrl printString equals: urlString
+]
+
+{ #category : 'tests' }
 RwUrlTest >> testUnescapePercentsDecodesFormData [
 
 	self assert: 'a%20b+c%2Bd%2b' unescapePercents equals: 'a b c+d+'

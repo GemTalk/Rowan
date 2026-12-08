@@ -348,30 +348,3 @@ RwFileUrl >> segments [
 
 	^ path
 ]
-
-{ #category : 'private' }
-RwFileUrl >> unescapePathSegment: aString [
-	"Answer aString with each %XX escape decoded. Unlike #unescapePercents, which
-	decodes form data, a + is left as it is: in a path it is a literal character."
-
-	| ans pos |
-	ans := WriteStream on: String new.
-	pos := 1.
-	[ pos <= aString size ]
-		whileTrue: [ 
-			| c hi lo |
-			c := aString at: pos.
-			(c = $%
-				and: [ 
-					pos + 2 <= aString size
-						and: [ 
-							(hi := (aString at: pos + 1) asUppercase digitValueInRadix: 16) notNil
-								and: [ (lo := (aString at: pos + 2) asUppercase digitValueInRadix: 16) notNil ] ] ])
-				ifTrue: [ 
-					ans nextPut: (Character withValue: hi * 16 + lo).
-					pos := pos + 3 ]
-				ifFalse: [ 
-					ans nextPut: c.
-					pos := pos + 1 ] ].
-	^ ans contents
-]
