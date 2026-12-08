@@ -32,6 +32,29 @@ Class {
 	#category : 'Rowan-Dependencies'
 }
 
+{ #category : 'loading' }
+RwDependencyLoad class >> checkTopLevelLoadOf: aProjectName [
+	"Signal an Error if the project named aProjectName was loaded as a dependency: it stays at the pin the lock files of the projects that require it give it, so it is not loaded as a top-level project, which would use its own lock file"
+
+	| loadedProject requirers text |
+	loadedProject := Rowan image loadedProjectNamed: aProjectName ifAbsent: [ ^ self ].
+	loadedProject dependencyPinSpec ifNil: [ ^ self ].
+	requirers := loadedProject requiredBy asSortedCollection asArray.
+	text := WriteStream on: String new.
+	text nextPutAll: 'Cannot load ' , loadedProject name printString , ' as a top-level project: it was loaded as a dependency'.
+	requirers isEmpty
+		ifTrue: [
+			text nextPutAll: ', and no loaded project requires it now. Unload it, then load it'.
+			^ self error: text contents ].
+	text nextPutAll: ' of '.
+	requirers do: [ :each | text nextPutAll: each printString ] separatedBy: [ text nextPutAll: ', ' ].
+	text nextPutAll: '. Reload '.
+	requirers do: [ :each | text nextPutAll: each printString ] separatedBy: [ text nextPutAll: ', ' ].
+	text nextPutAll: ' instead'.
+	^ self error: text contents
+
+]
+
 { #category : 'instance creation' }
 RwDependencyLoad class >> forProject: aResolvedProject [
 	"Answer the dependency load of aResolvedProject, the top-level project, with the source that RwDependencySourceNotification answers, or its default source if a handler answers nil"
@@ -622,10 +645,12 @@ RwDependencyLoad >> versionOfFixedProject: aLoadedProject [
 
 { #category : 'loading' }
 RwDependencyLoad >> writeLockFile [
-	"Write the pins to the lock file if they were resolved, not read from it. Send this once the project set has been read and checked, so that a refused load leaves the lock file as it was."
+	"Write the pins to the lock file if they were resolved, not read from it. Send this once the project set has been read and checked, so that a refused load leaves the lock file as it was. Nothing is written into a checkout the dependency source holds: it must stay as it was checked out."
 
 	lockFileIsStale
 		ifFalse: [ ^ self ].
+	(source holdsCheckout: project repositoryRoot)
+		ifTrue: [ ^ self ].
 	pins writeTo: self lockFile.
 	lockFileIsStale := false
 

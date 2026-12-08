@@ -213,6 +213,8 @@ RwPrjLoadToolV2 >> _loadProjectDefinition: projectDefinition customConditionalAt
 	"read the components for <projectDefinition> to develop the list of dependent projects"
 
 	| projectSetDefinition requiredProjectNames |
+	"a project loaded as a dependency is reloaded by reloading a project that requires it"
+	RwDependencyLoad checkTopLevelLoadOf: projectDefinition projectName.
 	projectDefinition dependencies isEmpty
 		ifFalse: [ 
 			"its dependencies load as its lock file pins them, whether or not they are loaded already"

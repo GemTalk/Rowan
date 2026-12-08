@@ -165,6 +165,33 @@ RwSharedStoneDependencyTest >> testAppUpdatesItsOwnLibrary [
 ]
 
 { #category : 'tests' }
+RwSharedStoneDependencyTest >> testDependencyIsNotReloadedAsTopLevelProject [
+	"Lib and Base were loaded as dependencies of DepTestApp: loading either as a top-level project is refused, naming DepTestApp, and changes nothing. Lib's own lock file is neither used nor written into its checkout."
+
+	| checkout pinSpec description |
+	self
+		writeApp: 'DepTestApp'
+		dependencies: '{ #url : ''' , (self remote: 'lib') , ''', #from : ''1.0.0'' }'
+		uses: #('lib').
+	self writeLockTo: (self appDirectoryNamed: 'DepTestApp') / 'rowan' / 'resolved.ston' libVersion: '1.0.0' commit: libCommit100.
+	self load: 'DepTestApp'.
+	checkout := (Rowan projectNamed: 'Lib') repositoryRoot asFileReference.
+	pinSpec := (Rowan image loadedProjectNamed: 'Lib') dependencyPinSpec.
+	description := self errorDescriptionOf: [ self withSourceDo: [ Rowan projectTools load loadProjectNamed: 'Lib' ] ].
+	#('''Lib''' 'dependency' '''DepTestApp''')
+		do: [ :each | self assert: (description includesString: each) description: each , ' in ' , description ].
+	self deny: (checkout / 'rowan' / 'resolved.ston') exists.
+	description := self
+		errorDescriptionOf: [ self withSourceDo: [ (Rowan projectNamed: 'Base') loadSpecification resolveProject load ] ].
+	#('''Base''' 'dependency' '''DepTestApp''')
+		do: [ :each | self assert: (description includesString: each) description: each , ' in ' , description ].
+	self assert: (Rowan image loadedProjectNamed: 'Lib') dependencyPinSpec equals: pinSpec.
+	self assert: (self requiredByOf: 'Lib') asArray equals: #('DepTestApp').
+	self assert: (self requiredByOf: 'Base') asArray equals: #('DepTestApp')
+
+]
+
+{ #category : 'tests' }
 RwSharedStoneDependencyTest >> testHandLoadedDependencyKeepsItsPin [
 	"Base was loaded by hand at a version DepTestApp allows: the load uses it as it is, writes nothing into it, and leaves the lock file, which pins base, as it was. Resolving in this stone leaves the lock file as it was too."
 
@@ -224,6 +251,27 @@ RwSharedStoneDependencyTest >> testHandLoadedProjectWithAnotherNameIsNotReplaced
 	self assert: (description includesString: '''mcp_server''').
 	self assert: (Rowan image loadedProjectNamed: 'Mcp') dependencyPinSpec isNil.
 	self assert: (self classNamed: 'DepTestApp') isNil
+
+]
+
+{ #category : 'tests' }
+RwSharedStoneDependencyTest >> testLockFileNotWrittenIntoCheckout [
+	"Lib, loaded as a top-level project from a checkout the dependency source made, resolves its dependencies, but its lock file is not written there: the checkout would no longer be clean"
+
+	| checkout loadSpec |
+	checkout := source
+		checkoutFor: (RwProjectDependency fromSpec: (Dictionary new at: #url put: (self remote: 'lib'); at: #from put: '1.0.0'; yourself))
+		commit: libCommit100.
+	loadSpec := RwLoadSpecificationV2 new
+		projectName: 'Lib';
+		projectsHome: checkout parent;
+		diskUrl: 'file:' , checkout pathString;
+		componentNames: #('Core');
+		yourself.
+	loadSpec gemstoneSetDefaultSymbolDictNameTo: self _symbolDictionaryName1.
+	self withSourceDo: [ loadSpec resolveProject load ].
+	self assert: (self classNamed: 'DepTestLibCore') notNil.
+	self deny: (checkout / 'rowan' / 'resolved.ston') exists
 
 ]
 
