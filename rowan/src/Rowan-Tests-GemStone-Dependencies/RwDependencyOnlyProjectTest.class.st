@@ -48,6 +48,32 @@ RwDependencyOnlyProjectTest >> mcpCommit [
 ]
 
 { #category : 'tests' }
+RwDependencyOnlyProjectTest >> testDependencyOnlyProjectInADirectoryNamedOtherwise [
+	"The project's directory need not have the project's name: resolveIn: writes a lock file whose #requiredBy names the project, and loadIn: loads it under the project's name, from that lock file"
+
+	| directory lockFile expected changes |
+	directory := sandbox / 'projects' / 'deptestapp-install'.
+	self writeAppLibVersion: '1.0.0' in: directory.
+	lockFile := directory / 'rowan' / 'resolved.ston'.
+	self withTool: [ :tool | tool resolveIn: directory ].
+	expected := sandbox / 'expected-resolved.ston'.
+	self writeLockTo: expected libVersion: '1.0.0' commit: libCommit100.
+	self assert: lockFile contents equals: expected contents.
+	self assert: ((RwResolvedDependencies readFrom: lockFile) pinFor: 'lib') requiredBy equals: #('DepTestApp').
+	changes := self withTool: [ :tool | tool loadIn: directory ].
+	self assertLoadedAtLibVersion: '1.0.0' commit: libCommit100.
+	self assert: (Rowan image loadedProjectNamed: 'deptestapp-install' ifAbsent: [ nil ]) isNil.
+	self assert: lockFile contents equals: expected contents.
+	self
+		assert: changes
+		equals:
+			{{'base'. nil. '1.0.0'}.
+			{'lib'. nil. '1.0.0'}.
+			{'mcp_server'. nil. '1.0.0'}}
+
+]
+
+{ #category : 'tests' }
 RwDependencyOnlyProjectTest >> testDependencyOnlyProjectLoadsFromLock [
 
 	| lockContents |
@@ -170,7 +196,15 @@ RwDependencyOnlyProjectTest >> withTool: aBlock [
 
 { #category : 'private' }
 RwDependencyOnlyProjectTest >> writeAppLibVersion: aString [
-	"Write DepTestApp, which has no packages: its project.ston declares lib #exact aString and mcp_server #exact 1.0.0, its Core component uses lib/Core and mcp_server, and its default load spec loads Core"
+	"Write DepTestApp in its directory (see writeAppLibVersion:in:)"
+
+	self writeAppLibVersion: aString in: self appDirectory
+
+]
+
+{ #category : 'private' }
+RwDependencyOnlyProjectTest >> writeAppLibVersion: aString in: aDirectory [
+	"Write DepTestApp in aDirectory. It has no packages: its project.ston declares lib #exact aString and mcp_server #exact 1.0.0, its Core component uses lib/Core and mcp_server, and its default load spec loads Core"
 
 	self
 		write:
@@ -192,10 +226,10 @@ RwDependencyOnlyProjectTest >> writeAppLibVersion: aString [
 					''', #exact : ''1.0.0'' }
 	]
 }'
-		to: self appDirectory / 'rowan' / 'project.ston'.
+		to: aDirectory / 'rowan' / 'project.ston'.
 	self
 		writeComponent: 'Core'
-		in: self appDirectory
+		in: aDirectory
 		dependencies: #('lib/Core' 'mcp_server')
 		projectNames: #()
 		packageNames: #().
@@ -207,7 +241,7 @@ RwDependencyOnlyProjectTest >> writeAppLibVersion: aString [
 	#projectSpecFile : ''rowan/project.ston'',
 	#componentNames : [ ''Core'' ]
 }'
-		to: self appDirectory / 'rowan' / 'specs' / 'DepTestApp.ston'
+		to: aDirectory / 'rowan' / 'specs' / 'DepTestApp.ston'
 
 ]
 
