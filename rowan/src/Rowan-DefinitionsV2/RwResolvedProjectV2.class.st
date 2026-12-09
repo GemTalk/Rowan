@@ -107,13 +107,16 @@ RwResolvedProjectV2 >> _basicResolve [
 { #category : 'private' }
 RwResolvedProjectV2 >> _checkProjectDirectoryStructure [
 	"answer true if the basic project directory structure is present. The projects directory is
-		only used by projects that embed other projects, so a project without one is still present."
+		only used by projects that embed other projects, and the packages directory only by projects
+		that have packages (not by one that only has dependencies), so a project without either is
+		still present."
 
-	| projectsRoot |
-	projectsRoot := self projectsRoot.
+	| optionalRoots |
+	optionalRoots := {(self projectsRoot).
+	(self packagesRoot)}.
 	self requiredProjectRoots
 		do: [ :fileRef | 
-			(fileRef exists or: [ fileRef = projectsRoot ])
+			(fileRef exists or: [ optionalRoots includes: fileRef ])
 				ifFalse: [ ^ false ] ].
 	^ true
 ]

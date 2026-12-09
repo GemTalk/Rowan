@@ -247,7 +247,11 @@ RwRepositoryComponentProjectReaderVisitor >> visitResolvedProjectV2: aRwResolved
 	| packageNamesRead pn |
 	self currentProjectDefinition: aRwResolvedProjectV2.
 	aRwResolvedProjectV2 _projectDefinition packages: Dictionary new.
-	packageNamesRead := self readPackages: aRwResolvedProjectV2 packagesRoot.
+	packageNamesRead := aRwResolvedProjectV2 packagesRoot exists
+		ifTrue: [ self readPackages: aRwResolvedProjectV2 packagesRoot ]
+		ifFalse: [ 
+			"a project with no packages need not have a packages directory; one whose components name packages is refused below, naming them"
+			Set new ].
 	(pn := self packageNames asSet) = packageNamesRead
 		ifFalse: [ 
 			| message unreadPackageNames |

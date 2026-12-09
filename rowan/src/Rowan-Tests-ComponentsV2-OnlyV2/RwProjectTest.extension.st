@@ -314,6 +314,31 @@ RwProjectTest >> testResolvedProjectAPI [
 ]
 
 { #category : '*rowan-tests-componentsv2-onlyv2' }
+RwProjectTest >> testResolvedProjectWithoutPackagesDirectory [
+	"A project with no packages (one that only has dependencies) need not have a packages directory,
+	 which git does not keep when empty: it is still read from disk, instead of silently reading
+	 nothing and failing later with 'No component named'"
+
+	| projectName projectsHome resolvedProject1 resolvedProject2 |
+	projectName := 'ProjectWithoutPackages'.
+	projectsHome := self _testRowanProjectsSandbox.
+	(projectsHome / projectName) ensureDeleteAll.
+	resolvedProject1 := (Rowan newProjectNamed: projectName)
+		projectsHome: projectsHome;
+		repoType: #'disk';
+		addLoadComponentNamed: 'Core';
+		resolveProject.
+	resolvedProject1 write.
+	resolvedProject1 packagesRoot ensureDeleteAll.
+	self deny: resolvedProject1 packagesRoot exists.
+
+	resolvedProject2 := self _readProjectFrom: resolvedProject1.
+
+	self assert: (resolvedProject2 componentNamed: 'Core') name equals: 'Core'.
+	self assert: resolvedProject2 packageNames isEmpty
+]
+
+{ #category : '*rowan-tests-componentsv2-onlyv2' }
 RwProjectTest >> testResolvedProjectWithoutProjectsDirectory [
 	"A project with no embedded projects need not have a projects directory: it is still read
 	 from disk, instead of silently reading nothing and failing later with 'No component named'"
@@ -333,6 +358,28 @@ RwProjectTest >> testResolvedProjectWithoutProjectsDirectory [
 		projectsHome: resolvedProject1 projectsHome.
 
 	self assert: (resolvedProject2 packageNames includes: packageName1)
+]
+
+{ #category : '*rowan-tests-componentsv2-onlyv2' }
+RwProjectTest >> testResolvedProjectWithPackagesButNoPackagesDirectoryIsAnError [
+	"A project whose components name packages needs its packages directory: reading it without one
+	 is an error naming the packages, not a project silently read as empty"
+
+	| resolvedProject1 packageName1 description |
+	resolvedProject1 := self _simpleCreateResolvedProjectForRepoType: #'disk'.
+	packageName1 := resolvedProject1 name , '-Core'.
+	resolvedProject1 write.
+	resolvedProject1 packagesRoot ensureDeleteAll.
+	self deny: resolvedProject1 packagesRoot exists.
+
+	description := [ 
+	self _readProjectFrom: resolvedProject1.
+	nil ]
+		on: Error
+		do: [ :ex | ex messageText ].
+
+	self assert: description notNil.
+	self assert: (description includesString: packageName1)
 ]
 
 { #category : '*rowan-tests-componentsv2-onlyv2' }
