@@ -63,6 +63,18 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addExtensionCompiledMetho
 	methodDictionary := behavior rwGuaranteePersistentMethodDictForEnv: envId.
 	selector := compiledMethod selector.
 
+	(methodDictionary at: selector ifAbsent: [  ])
+		ifNotNil: [ :replacedMethod |
+			"a method adopted during this load, with its class, into the class's package, that this
+				package defines as an extension: this package takes it over"
+			(replacedMethod _origin notNil
+				and: [ replacedMethod _origin loadedPackage name ~= packageName ])
+				ifTrue: [
+					self
+						_doDeleteCompiledMethodFromLoadedThings: replacedMethod
+						for: behavior
+						instance: registryInstance ] ].
+
 	methodDictionary at: selector put: compiledMethod.
 	self _clearLookupCachesFor: behavior env: envId.
 
