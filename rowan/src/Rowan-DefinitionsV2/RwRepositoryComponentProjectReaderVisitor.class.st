@@ -267,7 +267,8 @@ RwRepositoryComponentProjectReaderVisitor >> visitResolvedProjectV2: aRwResolved
 						lf ].
 			message
 				addAll:
-					'Check that the package directory exists and that the name in the package.st file is correct (tonel format).'.
+					'Check that the package directory exists in ' , aRwResolvedProjectV2 packagesRoot pathString
+						, ' and that the name in the package.st file is correct (tonel format).'.
 			RwUnreadPackagesErrorNotification new
 				errorMessage: message;
 				unreadPackageNames: unreadPackageNames;

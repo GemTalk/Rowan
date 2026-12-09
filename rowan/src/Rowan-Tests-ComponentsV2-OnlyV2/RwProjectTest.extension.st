@@ -363,23 +363,23 @@ RwProjectTest >> testResolvedProjectWithoutProjectsDirectory [
 { #category : '*rowan-tests-componentsv2-onlyv2' }
 RwProjectTest >> testResolvedProjectWithPackagesButNoPackagesDirectoryIsAnError [
 	"A project whose components name packages needs its packages directory: reading it without one
-	 is an error naming the packages, not a project silently read as empty"
+	 is an error naming the packages and the directory, not a project silently read as empty"
 
-	| resolvedProject1 packageName1 description |
+	| resolvedProject1 packageName1 notification |
 	resolvedProject1 := self _simpleCreateResolvedProjectForRepoType: #'disk'.
 	packageName1 := resolvedProject1 name , '-Core'.
 	resolvedProject1 write.
 	resolvedProject1 packagesRoot ensureDeleteAll.
 	self deny: resolvedProject1 packagesRoot exists.
 
-	description := [ 
-	self _readProjectFrom: resolvedProject1.
-	nil ]
-		on: Error
-		do: [ :ex | ex messageText ].
+	[ self _readProjectFrom: resolvedProject1 ]
+		on: RwUnreadPackagesErrorNotification
+		do: [ :ex | notification := ex ].
 
-	self assert: description notNil.
-	self assert: (description includesString: packageName1)
+	self assert: notification notNil.
+	self assert: (notification unreadPackageNames includes: packageName1).
+	self assert: (notification errorMessage includesString: packageName1).
+	self assert: (notification errorMessage includesString: resolvedProject1 packagesRoot pathString)
 ]
 
 { #category : '*rowan-tests-componentsv2-onlyv2' }
