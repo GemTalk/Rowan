@@ -167,13 +167,13 @@ RwHierarchicalUrl >> privateInitializeFromText: aString [
 				to: authority size.
 			(username includes: $:)
 				ifTrue: [ 
-					password := (username copyFrom: (username indexOf: $:) + 1 to: username size)
-						unescapePercents asByteArray decodeFromUTF8 asString.
-					username := (username copyUpTo: $:) unescapePercents asByteArray
-						decodeFromUTF8 asString ]
-				ifFalse: [ 
+					password := self
+						unescapePathSegment:
+							(username copyFrom: (username indexOf: $:) + 1 to: username size).
+					username := self unescapePathSegment: (username copyUpTo: $:) ]
+				ifFalse: [
 					password := nil.
-					username := username unescapePercents asByteArray decodeFromUTF8 asString ] ].	"Extract the port"
+					username := self unescapePathSegment: username ] ].	"Extract the port"
 	(authority includes: $:)
 		ifTrue: [ 
 			| lastColonIndex portString |

@@ -170,6 +170,24 @@ RwUrlTest >> testHttpUrlPathKeepsPlus [
 ]
 
 { #category : 'tests' }
+RwUrlTest >> testHttpUrlUserinfoKeepsMalformedEscapes [
+
+	| url |
+	url := 'https://us%zzer:pw%@example.com/x' asRwUrl.
+	self assert: url username equals: 'us%zzer'.
+	self assert: url password equals: 'pw%'
+]
+
+{ #category : 'tests' }
+RwUrlTest >> testHttpUrlUserinfoKeepsPlus [
+
+	| url |
+	url := 'https://us+er:p+w%2Bx@example.com/x' asRwUrl.
+	self assert: url username equals: 'us+er'.
+	self assert: url password equals: 'p+w+x'
+]
+
+{ #category : 'tests' }
 RwUrlTest >> testUnescapePercentsDecodesFormData [
 
 	self assert: 'a%20b+c%2Bd%2b' unescapePercents equals: 'a b c+d+'
