@@ -59,6 +59,18 @@ RwPkgAdoptTool >> _refuseSessionMethodsOf: theClass instanceSelectors: instanceS
 				environmentId: envId ]
 ]
 
+{ #category : 'private' }
+RwPkgAdoptTool >> _symbolDictionaryOfPackageNamed: packageName [
+	"the symbol dictionary that the package named <packageName> is loaded into: that of the registry
+		holding its loaded package. Not the one its loaded project maps it to: during a load, the
+		loaded project is still as it was before the load, and does not know a package the load adds"
+
+	^ (Rowan image
+		loadedRegistryForPackageNamed: packageName
+		ifAbsent: [ self error: 'No loaded package named ' , packageName printString , ' found' ])
+		_symbolDictionary
+]
+
 { #category : 'smalltalk api' }
 RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSelectors: instanceSelectors classSelectors: classSelectors intoPackageNamed: packageName [
 	"adopt the methods for class named <className> and it's methods into the package named <packageName>, 
@@ -67,15 +79,13 @@ RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSe
 
 	"Ignore packaged instance and class methods"
 
-	| loadedPackage loadedProject envId packageSymDictName theSymbolDictionary registry theBehavior className |
+	| loadedPackage loadedProject envId theSymbolDictionary registry theBehavior className |
 	loadedPackage := Rowan image loadedPackageNamed: packageName.
 	loadedProject := loadedPackage loadedProject.
 	envId := self _methodEnvironmentIdOfPackageNamed: packageName.
 	className := theClass name asString.
 
-	packageSymDictName := (loadedProject
-		gemstoneSymbolDictNameForPackageNamed: packageName) asSymbol.
-	theSymbolDictionary := Rowan image symbolDictNamed: packageSymDictName.
+	theSymbolDictionary := self _symbolDictionaryOfPackageNamed: packageName.
 
 	registry := theSymbolDictionary rowanSymbolDictionaryRegistry.
 
@@ -214,13 +224,8 @@ RwPkgAdoptTool >> adoptClassNamed: className classExtension: classExtension inst
 
 	"Ignore packaged instance and class methods"
 
-	| loadedPackage loadedProject packageSymDictName theClass theSymbolDictionary |
-	loadedPackage := Rowan image loadedPackageNamed: packageName.
-	loadedProject := loadedPackage loadedProject.
-
-	packageSymDictName := (loadedProject gemstoneSymbolDictNameForPackageNamed: packageName)
-		asSymbol.
-	theSymbolDictionary := Rowan image symbolDictNamed: packageSymDictName.
+	| theClass theSymbolDictionary |
+	theSymbolDictionary := self _symbolDictionaryOfPackageNamed: packageName.
 
 	theClass := theSymbolDictionary
 		at: className asSymbol
@@ -316,7 +321,7 @@ RwPkgAdoptTool >> adoptMethod: methodSelector protocol: protocolString inClassNa
 		the package named <packageName>, whose method environment must be <envId>. move the method
 		into protocol <protocolString>"
 
-	| loadedPackage loadedProject packageEnvId packageSymDictName theClass theSymbolDictionary registry theBehavior theCompiledMethod |
+	| loadedPackage loadedProject packageEnvId theClass theSymbolDictionary registry theBehavior theCompiledMethod |
 	loadedPackage := Rowan image loadedPackageNamed: packageName.
 	loadedProject := loadedPackage loadedProject.
 
@@ -329,10 +334,8 @@ RwPkgAdoptTool >> adoptMethod: methodSelector protocol: protocolString inClassNa
 						, ' cannot be adopted into the package ' , packageName printString
 						, ' of method environment ' , packageEnvId printString ].
 
-	packageSymDictName := loadedProject gemstoneSymbolDictNameForPackageNamed: packageName.
-
 	theClass := Rowan globalNamed: className.
-	theSymbolDictionary := Rowan image symbolDictNamed: packageSymDictName.
+	theSymbolDictionary := self _symbolDictionaryOfPackageNamed: packageName.
 
 	registry := theSymbolDictionary rowanSymbolDictionaryRegistry.
 
@@ -464,14 +467,12 @@ RwPkgAdoptTool >> adoptTrait: theTrait intoPackageNamed: packageName [
 
 	"Ignore packaged instance and class methods"
 
-	| loadedPackage loadedProject packageSymDictName theSymbolDictionary registry traitName loadedTrait |
+	| loadedPackage loadedProject theSymbolDictionary registry traitName loadedTrait |
 	loadedPackage := Rowan image loadedPackageNamed: packageName.
 	loadedProject := loadedPackage loadedProject.
 	traitName := theTrait name asString.
 
-	packageSymDictName := (loadedProject
-		gemstoneSymbolDictNameForPackageNamed: packageName) asSymbol.
-	theSymbolDictionary := Rowan image symbolDictNamed: packageSymDictName.
+	theSymbolDictionary := self _symbolDictionaryOfPackageNamed: packageName.
 
 	registry := theSymbolDictionary rowanSymbolDictionaryRegistry.
 
@@ -523,13 +524,8 @@ RwPkgAdoptTool >> adoptTrait: theTrait intoPackageNamed: packageName [
 RwPkgAdoptTool >> adoptTraitNamed: traitName intoPackageNamed: packageName [
 	"adopt the trait n and it's methods into the package named <packageName>"
 
-	| theTrait loadedPackage loadedProject packageSymDictName theSymbolDictionary |
-	loadedPackage := Rowan image loadedPackageNamed: packageName.
-	loadedProject := loadedPackage loadedProject.
-
-	packageSymDictName := (loadedProject
-		gemstoneSymbolDictNameForPackageNamed: packageName) asSymbol.
-	theSymbolDictionary := Rowan image symbolDictNamed: packageSymDictName.
+	| theTrait theSymbolDictionary |
+	theSymbolDictionary := self _symbolDictionaryOfPackageNamed: packageName.
 
 	theTrait := theSymbolDictionary
 		at: traitName asSymbol
