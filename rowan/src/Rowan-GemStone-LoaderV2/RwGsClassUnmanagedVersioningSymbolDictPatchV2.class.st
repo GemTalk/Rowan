@@ -13,6 +13,7 @@ RwGsClassUnmanagedVersioningSymbolDictPatchV2 >> installNewClassVersionInSystem 
 		addNewUnmanagedClassVersionToAssociation: newClassVersion
 		oldClassVersion: oldClassVersion
 		toPackageNamed: self packageName
+		environmentId: (self projectDefinition gemstoneMethodEnvForPackageNamed: self packageName)
 		implementationClass: RwGsSymbolDictionaryRegistry_ImplementationV2
 ]
 

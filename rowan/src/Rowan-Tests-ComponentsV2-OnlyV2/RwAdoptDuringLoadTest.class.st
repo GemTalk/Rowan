@@ -99,6 +99,51 @@ RwAdoptDuringLoadTest >> testExtensionInAnotherPackageTakesOverAnAdoptedMethod [
 ]
 
 { #category : 'tests' }
+RwAdoptDuringLoadTest >> testNewPackageInAnotherMethodEnvironmentAdoptsItsUnpackagedClass [
+	"a reload that adds a package whose methods are in environment 1 adopts the package's class,
+		already there unpackaged, with its environment-1 methods"
+
+	| projectName dict1 unpackaged resolvedProject packageName |
+	projectName := 'AdoptDuringLoadEnv'.
+	packageName := projectName , '-Env1'.
+	(self _projectNamed: projectName withExtraPackage: false)
+		resolveProject;
+		load.
+	[
+	dict1 := Rowan image newOrExistingSymbolDictionaryNamed: self _symbolDictionaryName1.
+	unpackaged := Object
+		subclass: projectName , 'Class'
+		instVarNames: #()
+		classVars: #()
+		classInstVars: #()
+		poolDictionaries: #()
+		inDictionary: dict1
+		options: #().
+	unpackaged
+		compileMethod: 'one ^1'
+		dictionaries: System myUserProfile symbolList
+		category: 'accessing'
+		environmentId: 1.
+	resolvedProject := self _projectNamed: projectName withExtraPackage: false.
+	resolvedProject
+		addPackagesNamed: {packageName} toComponentNamed: 'Core';
+		gemstoneSetMethodEnv: 1 forPackageNamed: packageName.
+	(resolvedProject packageNamed: packageName)
+		addClassDefinition: (self _classDefinitionNamed: projectName , 'Class' category: packageName).
+	resolvedProject
+		resolveProject;
+		load.
+	self
+		assert: (dict1 at: (projectName , 'Class') asSymbol) identical: unpackaged;
+		assert: (unpackaged compiledMethodAt: #'one' environmentId: 1) rowanPackageName
+			equals: packageName;
+		assert: (Rowan projectTools audit auditForProjectNamed: projectName) isEmpty ]
+		ensure: [
+			(Rowan image loadedProjectNamed: projectName ifAbsent: [  ])
+				ifNotNil: [ :ignored | (Rowan projectNamed: projectName) unload ] ]
+]
+
+{ #category : 'tests' }
 RwAdoptDuringLoadTest >> testNewPackageInAnotherSymbolDictionaryAdoptsItsUnpackagedClass [
 	"a reload that adds a package mapped to a symbol dictionary other than the project's default
 		adopts the package's class, already there unpackaged, as it is"

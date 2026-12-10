@@ -411,9 +411,11 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addNewClassVersionToAssoc
 ]
 
 { #category : 'private' }
-RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addNewUnmanagedClassVersionToAssociation: newClass oldClassVersion: oldClass toPackageNamed: aPackageName instance: registryInstance [
+RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addNewUnmanagedClassVersionToAssociation: newClass oldClassVersion: oldClass toPackageNamed: aPackageName environmentId: envId instance: registryInstance [
 	"a new class version is being added to the association in the receiver previously occupied by 
-		the original class. No loadedClass or loadedClassExtension is expected for the oldClass"
+		the original class. No loadedClass or loadedClassExtension is expected for the oldClass.
+		envId is the method environment of the package named aPackageName, as the definitions being
+		loaded have it: the loaded project does not know it yet when the load adds the package"
 
 	(oldClass isKindOf: Class)
 		ifFalse: [ registryInstance error: 'internal error - expected a class' ].
@@ -428,7 +430,11 @@ RwGsSymbolDictionaryRegistry_ImplementationV2 class >> addNewUnmanagedClassVersi
 	self
 		_symbolDictionary: registryInstance _symbolDictionary
 		associationAt: newClass name
-		ifPresent: [ :assoc | Rowan packageTools adopt adoptClass: newClass intoPackageNamed: aPackageName ]
+		ifPresent: [ :assoc | 
+			Rowan packageTools adopt
+				adoptClass: newClass
+				intoPackageNamed: aPackageName
+				environmentId: envId ]
 ]
 
 { #category : 'private' }

@@ -72,17 +72,16 @@ RwPkgAdoptTool >> _symbolDictionaryOfPackageNamed: packageName [
 ]
 
 { #category : 'smalltalk api' }
-RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSelectors: instanceSelectors classSelectors: classSelectors intoPackageNamed: packageName [
+RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSelectors: instanceSelectors classSelectors: classSelectors environmentId: envId intoPackageNamed: packageName [
 	"adopt the methods for class named <className> and it's methods into the package named <packageName>, 
 		if it is not a <classExtension>, adopt the class into the package as well. The methods are
-		those of the package's method environment."
+		those of method environment <envId>, the package's method environment."
 
 	"Ignore packaged instance and class methods"
 
-	| loadedPackage loadedProject envId theSymbolDictionary registry theBehavior className |
+	| loadedPackage loadedProject theSymbolDictionary registry theBehavior className |
 	loadedPackage := Rowan image loadedPackageNamed: packageName.
 	loadedProject := loadedPackage loadedProject.
-	envId := self _methodEnvironmentIdOfPackageNamed: packageName.
 	className := theClass name asString.
 
 	theSymbolDictionary := self _symbolDictionaryOfPackageNamed: packageName.
@@ -175,19 +174,48 @@ RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSe
 ]
 
 { #category : 'smalltalk api' }
+RwPkgAdoptTool >> adoptClass: theClass classExtension: classExtension instanceSelectors: instanceSelectors classSelectors: classSelectors intoPackageNamed: packageName [
+	"adopt the methods for class named <className> and it's methods into the package named <packageName>, 
+		if it is not a <classExtension>, adopt the class into the package as well. The methods are
+		those of the package's method environment."
+
+	^ self
+		adoptClass: theClass
+		classExtension: classExtension
+		instanceSelectors: instanceSelectors
+		classSelectors: classSelectors
+		environmentId: (self _methodEnvironmentIdOfPackageNamed: packageName)
+		intoPackageNamed: packageName
+]
+
+{ #category : 'smalltalk api' }
 RwPkgAdoptTool >> adoptClass: theClass intoPackageNamed: packageName [
 	"adopt the class named <className> and it's methods, those of the package's method environment,
 		into the package named <packageName>"
 
 	"Ignore packaged instance and class methods"
 
-	| envId |
-	envId := self _methodEnvironmentIdOfPackageNamed: packageName.
-	self
+	^ self
+		adoptClass: theClass
+		intoPackageNamed: packageName
+		environmentId: (self _methodEnvironmentIdOfPackageNamed: packageName)
+]
+
+{ #category : 'smalltalk api' }
+RwPkgAdoptTool >> adoptClass: theClass intoPackageNamed: packageName environmentId: envId [
+	"adopt the class named <className> and it's methods, those of method environment <envId>, the
+		package's method environment, into the package named <packageName>. A load passes the
+		environment that the definitions it loads give the package: the loaded project does not know
+		it yet when the load adds the package"
+
+	"Ignore packaged instance and class methods"
+
+	^ self
 		adoptClass: theClass
 		classExtension: false
 		instanceSelectors: (theClass selectorsForEnvironment: envId)
 		classSelectors: (theClass class selectorsForEnvironment: envId)
+		environmentId: envId
 		intoPackageNamed: packageName
 ]
 

@@ -210,8 +210,10 @@ RwGsSymbolDictionaryRegistryV2 >> addNewCompiledMethod: compiledMethod for: beha
 ]
 
 { #category : '*rowan-gemstone-loaderV2' }
-RwGsSymbolDictionaryRegistryV2 >> addNewUnmanagedClassVersionToAssociation: newClass oldClassVersion: oldClass toPackageNamed: aPackageName implementationClass: implementationClass [
-	"a new class version is being added to the association in the receiver previously occupied by the original class"
+RwGsSymbolDictionaryRegistryV2 >> addNewUnmanagedClassVersionToAssociation: newClass oldClassVersion: oldClass toPackageNamed: aPackageName environmentId: envId implementationClass: implementationClass [
+	"a new class version is being added to the association in the receiver previously occupied by
+		the original class; envId is the method environment of the package named aPackageName, as
+		the definitions being loaded have it"
 
 	"Use for calls from classes in Rowan-GemStone-Loader package"
 
@@ -219,6 +221,7 @@ RwGsSymbolDictionaryRegistryV2 >> addNewUnmanagedClassVersionToAssociation: newC
 		addNewUnmanagedClassVersionToAssociation: newClass
 		oldClassVersion: oldClass
 		toPackageNamed: aPackageName
+		environmentId: envId
 		instance: self
 ]
 
