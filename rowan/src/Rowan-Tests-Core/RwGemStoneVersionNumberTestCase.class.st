@@ -47,6 +47,23 @@ RwGemStoneVersionNumberTestCase >> testAlphaNumericVersion3 [
 
 ]
 
+{ #category : 'test alpha/numeric version numbers' }
+RwGemStoneVersionNumberTestCase >> testAlphaNumericVersion4 [
+
+	"Alpha tags order by their number: a9 comes before a10"
+
+	| a8 a9 a10 |
+	a8 := self versionClass fromString: '4.0.0.a8'.
+	a9 := self versionClass fromString: '4.0.0.a9'.
+	a10 := self versionClass fromString: '4.0.0.a10'.
+	self assert: a8 < a10.
+	self assert: a9 < a10.
+	self deny: a10 < a8.
+	self deny: a10 < a9.
+	self assert: a10 < (self versionClass fromString: '4.0.0')
+
+]
+
 { #category : 'test approximately greater than' }
 RwGemStoneVersionNumberTestCase >> testApproxVersion01 [
 

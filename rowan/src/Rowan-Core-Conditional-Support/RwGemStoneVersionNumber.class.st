@@ -161,7 +161,7 @@ RwGemStoneVersionNumber >> compareLessThan: aRwGemStoneVersionNumber [
 			ifFalse: [ more := false ]].
 	count < commonSize
 		ifTrue: [ 
-			^(self at: count + 1) < (aRwGemStoneVersionNumber at: count + 1) ].
+			^ self field: (self at: count + 1) lessThan: (aRwGemStoneVersionNumber at: count + 1) ].
 	mySize < aSize
 		ifTrue: [ 
 			mySize = 0 ifTrue: [ ^true ].
@@ -223,6 +223,20 @@ RwGemStoneVersionNumber >> do: elementBlock separatedBy: separatorBlock [
 
 ]
 
+{ #category : 'private' }
+RwGemStoneVersionNumber >> field: aField lessThan: anotherField [
+	"A tag (the 'a10' in '4.0.0.a10') orders by its letters, then by the number after them, so a9 comes before a10"
+
+	| split otherSplit |
+	(aField isString and: [ anotherField isString ])
+		ifFalse: [ ^ aField < anotherField ].
+	split := self splitTag: aField.
+	otherSplit := self splitTag: anotherField.
+	(split notNil and: [ otherSplit notNil and: [ split first = otherSplit first ] ])
+		ifFalse: [ ^ aField < anotherField ].
+	^ split last < otherSplit last
+]
+
 { #category : 'comparing' }
 RwGemStoneVersionNumber >> hash [
 
@@ -281,6 +295,20 @@ RwGemStoneVersionNumber >> rwPlatformAttributeMatchForString: anRwStringConfigur
 
 	^ anRwStringConfigurationPlatformAttributeMatcher matchString: self printString
 
+]
+
+{ #category : 'private' }
+RwGemStoneVersionNumber >> splitTag: aTag [
+	"Answer the letters and the number of a tag that is letters followed by digits ('a10' answers { 'a'. 10 }), or nil"
+
+	| firstDigit number |
+	firstDigit := aTag findFirst: [ :each | each isDigit ].
+	firstDigit = 0
+		ifTrue: [ ^ nil ].
+	number := aTag copyFrom: firstDigit to: aTag size.
+	(number detect: [ :each | each isDigit not ] ifNone: [ nil ]) notNil
+		ifTrue: [ ^ nil ].
+	^ { aTag copyFrom: 1 to: firstDigit - 1. number asInteger }
 ]
 
 { #category : 'accessing' }
