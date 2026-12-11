@@ -6868,14 +6868,14 @@ RwRowanSample9Test >> testSpec_0021 [
 RwRowanSample9Test >> testSpec_0023_1 [
 	"spec_0023 should fail with undefined symbol error while executing a preload doit,
 		since at the time that preloadDoits are executed, not all of the classes are defined.
-		The preload doits of Core2, Core3 and Core4 name Class1, Class2 and Class3; the order
-		between components' doits is not defined, so any of them may be the one that fails.
+		The preload doits of Core2, Core3 and Core4 name Class1, Class2 and Class3; doits run in
+		the order of the component walk, so Core2's is the one that fails.
 
 		When RwAtomicProjectLoadComponentV2 is implemented and used, this test should pass. "
 
 	"https://github.com/dalehenrich/Rowan/issues/568"
 
-	| loadSpec projectName resolvedProject loadedProjects loadFailed undefinedSymbolErrors |
+	| loadSpec projectName resolvedProject loadedProjects loadFailed |
 	loadSpec := self _loadSpecNamed: 'spec_0023'.
 
 	projectName := loadSpec projectName.
@@ -6887,14 +6887,11 @@ RwRowanSample9Test >> testSpec_0023_1 [
 	resolvedProject := loadSpec resolveProject.
 
 "load project"
-	undefinedSymbolErrors := #('Class1' 'Class2' 'Class3')
-		collect: [ :className |
-			'a CompileError occurred (error 1001), undefined symbol  ' , projectName , className ].
 	loadFailed := false.
 	[loadedProjects := resolvedProject load ]
 		on: Error
 		do: [:ex |
-			self assert: (undefinedSymbolErrors includes: ex description) description: ex description.
+			self assert: ex description equals: 'a CompileError occurred (error 1001), undefined symbol  ', projectName, 'Class1'.
 			loadFailed := true ].
 	self assert: loadFailed
 ]

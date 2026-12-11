@@ -142,7 +142,8 @@ RwResolvedProjectComponentVisitorV2 class >> readLoadSpecForProject: resolvedPro
 				RwLoadedProject _projectDiskDefinitionSourceValue;
 		_projectDefinitionPlatformConditionalAttributes:
 				resolvedProject platformConditionalAttributes copy;
-		_projectDefinitionActiveComponentNames: visitor activeComponentNames;
+		_projectDefinitionActiveComponentNames:
+				(visitor activeComponentNamesStartingWith: resolvedProject componentNames);
 		yourself.
 	visitor visitedComponents
 		keysAndValuesDo: [ :cName :cmp | resolvedProject _projectComponents _addComponent: cmp ].
@@ -160,7 +161,8 @@ RwResolvedProjectComponentVisitorV2 class >> readLoadSpecForProject: resolvedPro
 				RwLoadedProject _projectDiskDefinitionSourceValue;
 		_projectDefinitionPlatformConditionalAttributes:
 				platformConditionalAttributes copy;
-		_projectDefinitionActiveComponentNames: visitor activeComponentNames;
+		_projectDefinitionActiveComponentNames:
+				(visitor activeComponentNamesStartingWith: resolvedProject componentNames);
 		yourself.
 	visitor visitedComponents
 		keysAndValuesDo: [ :cName :cmp | resolvedProject _projectComponents _addComponent: cmp ].
@@ -195,7 +197,12 @@ RwResolvedProjectComponentVisitorV2 class >> readProjectForProject: aResolvedPro
 				RwLoadedProject _projectDiskDefinitionSourceValue;
 		_projectDefinitionPlatformConditionalAttributes:
 				platformConditionalAttributes copy;
-		_projectDefinitionActiveComponentNames: visitor activeComponentNames;
+		_projectDefinitionActiveComponentNames:
+				(visitor
+					activeComponentNamesStartingWith:
+						(componentNamesToRead isEmpty
+							ifTrue: [ aResolvedProject componentNames ]
+							ifFalse: [ componentNamesToRead ]));
 		yourself.
 	visitor visitedComponents
 		keysAndValuesDo: [ :cName :cmp | aResolvedProject _projectComponents _addComponent: cmp ].
@@ -412,6 +419,17 @@ RwResolvedProjectComponentVisitorV2 >> _components: componentDirPath forProject:
 ]
 
 { #category : 'private' }
+RwResolvedProjectComponentVisitorV2 >> _isActive: aComponent [
+	"Answer whether the conditional attributes match a condition of aComponent"
+
+	aComponent conditionalPropertyMatchers
+		keysAndValuesDo: [ :platformMatchers :ignored | 
+			(self _platformAttributeMatchIn: platformMatchers)
+				ifTrue: [ ^ true ] ].
+	^ false
+]
+
+{ #category : 'private' }
 RwResolvedProjectComponentVisitorV2 >> _matchPlatformAttributes: platformPatternMatcher [
 
 	self conditionalAttributes do: [:anObject |
@@ -520,18 +538,25 @@ RwResolvedProjectComponentVisitorV2 >> _visited: aComponent [
 ]
 
 { #category : 'accessing' }
-RwResolvedProjectComponentVisitorV2 >> activeComponentNames [
-	"Answer the names of the visited components whose conditions the conditional attributes match: the components whose packages were read"
+RwResolvedProjectComponentVisitorV2 >> activeComponentNamesStartingWith: topComponentNames [
+	"Answer the names of the visited components whose conditions the conditional attributes match, the components whose packages were read, in the order of the walk from topComponentNames: a component before the components it names, in the order it names them"
 
-	| activeComponentNames |
-	activeComponentNames := Set new.
-	visitedComponents
-		keysAndValuesDo: [ :componentName :aComponent | 
-			aComponent conditionalPropertyMatchers
-				keysAndValuesDo: [ :platformMatchers :ignored | 
-					(self _platformAttributeMatchIn: platformMatchers)
-						ifTrue: [ activeComponentNames add: componentName ] ] ].
-	^ activeComponentNames asArray sort
+	| activeComponentNames seen walk |
+	activeComponentNames := OrderedCollection new.
+	seen := Set new.
+	walk := nil.
+	walk := [ :componentName | 
+	(seen includes: componentName)
+		ifFalse: [ 
+			seen add: componentName.
+			(visitedComponents at: componentName ifAbsent: [  ])
+				ifNotNil: [ :aComponent | 
+					(self _isActive: aComponent)
+						ifTrue: [ 
+							activeComponentNames add: componentName.
+							aComponent componentNames do: walk ] ] ] ].
+	topComponentNames do: walk.
+	^ activeComponentNames asArray
 ]
 
 { #category : 'accessing' }

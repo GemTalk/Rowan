@@ -8,6 +8,17 @@ Class {
 }
 
 { #category : 'private' }
+RwConditionalComponentDoitsTest >> _addDoitsLogging: componentName to: definedProject [
+	definedProject
+		addPreloadDoitName: 'doits/preload' , componentName
+			withSource: (self _doitSourceLogging: componentName , ' pre')
+			toComponentNamed: componentName;
+		addPostloadDoitName: 'doits/postload' , componentName
+			withSource: (self _doitSourceLogging: componentName , ' post')
+			toComponentNamed: componentName
+]
+
+{ #category : 'private' }
 RwConditionalComponentDoitsTest >> _doitSourceLogging: aString [
 	^ '(SessionTemps current at: #RwConditionalComponentDoitsLog) add: ' , aString printString
 ]
@@ -22,6 +33,37 @@ RwConditionalComponentDoitsTest >> _loadedPackageNamesOf: projectName [
 { #category : 'private' }
 RwConditionalComponentDoitsTest >> _log [
 	^ (SessionTemps current at: #RwConditionalComponentDoitsLog) asArray sort
+]
+
+{ #category : 'private' }
+RwConditionalComponentDoitsTest >> _readNestedProjectNamed: projectName [
+	"a project written to disk whose load spec names the components Extra and Main (a load spec keeps its component names without duplicates, in no order of its own; written, they are sorted); Main has the subcomponents Alpha and Beta, and Alpha has the subcomponent Zed, all always active; each component has a pre-load and a post-load doit that log that they ran. Answer it read back"
+
+	| projectsHome definedProject resolvedProject |
+	(Rowan image loadedProjectNamed: projectName ifAbsent: [  ])
+		ifNotNil: [ :loadedProject | Rowan image _removeLoadedProject: loadedProject ].
+	projectsHome := self _testRowanProjectsSandbox.
+	(projectsHome / projectName) ensureDeleteAll.
+	definedProject := (Rowan newProjectNamed: projectName)
+		projectsHome: projectsHome;
+		gemstoneSetDefaultSymbolDictNameTo: self _symbolDictionaryName;
+		repoType: #'disk';
+		addLoadComponentNamed: 'Extra';
+		addLoadComponentNamed: 'Main';
+		addSubcomponentNamed: 'Beta' condition: 'common' comment: '' toComponentNamed: 'Main';
+		addSubcomponentNamed: 'Alpha' condition: 'common' comment: '' toComponentNamed: 'Main';
+		addSubcomponentNamed: 'Zed' condition: 'common' comment: '' toComponentNamed: 'Alpha';
+		addPackagesNamed: #('P-Main') toComponentNamed: 'Main';
+		componentNames: #('Extra' 'Main');
+		yourself.
+	#('Main' 'Extra' 'Alpha' 'Beta' 'Zed')
+		do: [ :componentName | self _addDoitsLogging: componentName to: definedProject ].
+	resolvedProject := definedProject resolveProject.
+	resolvedProject write.
+	^ (Rowan
+		projectFromUrl:
+			'file:' , (resolvedProject specsRoot / projectName , 'ston') pathString
+		projectsHome: projectsHome) _concreteProject
 ]
 
 { #category : 'private' }
@@ -164,4 +206,19 @@ RwConditionalComponentDoitsTest >> testDoitsOfAComponentOffByPlatformConditionDo
 			equals: #('P-Core');
 		assert: self _log equals: #('Core post' 'Core pre') ]
 		ensure: [ self _unloadProjectNamed: 'ConditionalDoitsPlatformOff' ]
+]
+
+{ #category : 'tests' }
+RwConditionalComponentDoitsTest >> testDoitsRunInTheOrderOfTheComponentWalk [
+	"a component's doits run before those of the components it names, which run in the order it names them (sorted); the load spec's components run in the order it names them"
+
+	| project |
+	project := self _readNestedProjectNamed: 'ConditionalDoitsOrder'.
+	[
+	project load.
+	self
+		assert: (SessionTemps current at: #RwConditionalComponentDoitsLog) asArray
+		equals:
+			#('Extra pre' 'Main pre' 'Alpha pre' 'Zed pre' 'Beta pre' 'Extra post' 'Main post' 'Alpha post' 'Zed post' 'Beta post') ]
+		ensure: [ self _unloadProjectNamed: 'ConditionalDoitsOrder' ]
 ]
