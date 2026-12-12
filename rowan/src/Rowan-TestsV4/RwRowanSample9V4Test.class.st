@@ -296,7 +296,8 @@ remove iv `c` and cv CVt`"
 					ex methodCategory.
 					ex methodSelector }.
 			ex resume: true	"method compile error will be handled later" ].
-	self assert: methodErrors size equals: 4
+	self assert: methodErrors size equals: 4.
+	self assert: (Rowan projectNamed: projectName) audit isEmpty
 ]
 
 { #category : 'tests' }

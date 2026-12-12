@@ -64,7 +64,11 @@ RwGsMethodPatchV2 >> compiledMethod [
 		ifNil: [ 
 			| methodDictionary theBehavior |
 			theBehavior := (self dynamicInstVarAt: #'originalClassVersion')
-				ifNil: [ behavior ].
+				ifNil: [ behavior ]
+				ifNotNil: [ :originalClass |
+					isMeta
+						ifTrue: [ originalClass class ]
+						ifFalse: [ originalClass ] ].
 			methodDictionary := (theBehavior persistentMethodDictForEnv: self methodEnvironmentId)
 				ifNil: [ Dictionary new ].
 			selector := methodDefinition selector.
