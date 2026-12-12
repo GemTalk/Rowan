@@ -149,7 +149,7 @@ RwRowanSample9V4Test >> testIssue962_1 [
 	packageName := projectName , '-Core'.
 
 	(Rowan image loadedProjectNamed: projectName ifAbsent: [  ])
-		ifNotNil: [ :proj | Rowan image _removeLoadedProject: proj ].
+		ifNotNil: [ :proj | proj unload ].
 
 	definedProject := (Rowan newV4ProjectNamed: projectName)
 		projectsHome: '$ROWAN_PROJECTS_SANDBOX';
@@ -232,7 +232,7 @@ RwRowanSample9V4Test >> testIssue962_2 [
 	packageName := projectName , '-Core'.
 
 	(Rowan image loadedProjectNamed: projectName ifAbsent: [  ])
-		ifNotNil: [ :proj | Rowan image _removeLoadedProject: proj ].
+		ifNotNil: [ :proj | proj unload ].
 
 	definedProject := (Rowan newV4ProjectNamed: projectName)
 		projectsHome: '$ROWAN_PROJECTS_SANDBOX';
@@ -311,7 +311,7 @@ RwRowanSample9V4Test >> testIssue962_3 [
 	packageName := projectName , '-Core'.
 
 	(Rowan image loadedProjectNamed: projectName ifAbsent: [  ])
-		ifNotNil: [ :proj | Rowan image _removeLoadedProject: proj ].
+		ifNotNil: [ :proj | proj unload ].
 
 	definedProject := (Rowan newV4ProjectNamed: projectName)
 		projectsHome: '$ROWAN_PROJECTS_SANDBOX';
