@@ -164,6 +164,44 @@ RwGsClassVersioningPatchV2 >> _newSubclassWithSuperclass: newSuperclass isEquiva
 		value: (aConstraint size = 0 or: [ oldClass _constraintsEqual: aConstraint ])
 ]
 
+{ #category : 'private' }
+RwGsClassVersioningPatchV2 >> _removedClassVarsOf: existingClass stillReferencedAfter: aClassModification [
+	"Answer true if a class variable that aClassModification removes from existingClass is referenced
+		by a method of existingClass or of one of its subclasses that this modification does not
+		change or remove."
+
+	| removedAssociations changedInstanceSelectors changedClassSelectors |
+	removedAssociations := IdentitySet new.
+	existingClass _classVars
+		ifNotNil: [ :classVars | 
+			classVars
+				associationsDo: [ :assoc | 
+					(aClassModification after classVarNames includes: assoc key asString)
+						ifFalse: [ removedAssociations add: assoc ] ] ].
+	removedAssociations isEmpty
+		ifTrue: [ ^ false ].
+	changedInstanceSelectors := (aClassModification instanceMethodsModification
+		elementsModified keys collect: [ :each | each asSymbol ]) asIdentitySet.
+	changedClassSelectors := (aClassModification classMethodsModification
+		elementsModified keys collect: [ :each | each asSymbol ]) asIdentitySet.
+	({existingClass} , existingClass allSubclasses asArray)
+		do: [ :aClass | 
+			{(aClass -> changedInstanceSelectors).
+			(aClass class -> changedClassSelectors)}
+				do: [ :behaviorAndChanged | 
+					| behavior |
+					behavior := behaviorAndChanged key.
+					behavior selectors
+						do: [ :selector | 
+							((aClass == existingClass
+								and: [ behaviorAndChanged value includes: selector ]) not
+								and: [ 
+									(behavior compiledMethodAt: selector) literals
+										anySatisfy: [ :literal | removedAssociations includesIdentical: literal ] ])
+								ifTrue: [ ^ true ] ] ] ].
+	^ false
+]
+
 { #category : 'patching' }
 RwGsClassVersioningPatchV2 >> addPatchedClassModification: aClassModification inPackage: aPackageDefinition inProject: aProjectDefinition toPatchSet: aRwGsPatchSet [
 	"Need to decide whether the patches in aClassModification warrant a new class version or 
@@ -224,10 +262,23 @@ RwGsClassVersioningPatchV2 >> addPatchedClassModification: aClassModification in
 				inPackage: aPackageDefinition
 				inProject: aProjectDefinition ]
 		patchedClassVars: [ 
-			aRwGsPatchSet
-				addPatchedClassClassVariables: afterClassDefinition
-				inPackage: aPackageDefinition
-				inProject: aProjectDefinition ]
+			(self
+				_removedClassVarsOf: existingClass
+				stillReferencedAfter: aClassModification)
+				ifTrue: [ 
+					"Treat the class as getting a new version so the new class version machinery recompiles
+						the referencing methods and signals their compile errors (internal bug 51495). The
+						kernel still changes the class in place, so no new version is made. A recompile step
+						shared by both paths would say this directly, rather than borrowing the new version path."
+					aRwGsPatchSet
+						addPatchedClassNewVersion: aClassModification
+						inPackage: aPackageDefinition
+						inProject: aProjectDefinition ]
+				ifFalse: [ 
+					aRwGsPatchSet
+						addPatchedClassClassVariables: afterClassDefinition
+						inPackage: aPackageDefinition
+						inProject: aProjectDefinition ] ]
 		patchedClassNewVersions: [ 
 			aRwGsPatchSet
 				addPatchedClassNewVersion: aClassModification

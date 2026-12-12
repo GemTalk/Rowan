@@ -49,14 +49,22 @@ RwGsMethodAdditionSymbolDictPatchV2 >> deleteMethodNewClassesSymbolList: created
 RwGsMethodAdditionSymbolDictPatchV2 >> deleteNewVersionMethodNewClassesSymbolList: createdClasses andExistingClasses: tempSymbols [
 	"remove the method from deleted things"
 
-	| cm |
+	| cm originalClass |
 	(cm := self compiledMethod)
 		ifNil: [ 
 			"if no method for this selector exists in the class, then it  is an added method with a compile error that has been handled ... see RwCompileErrorCompilingMethodsForNewClassVersionNotification"
 			^ self ].
+	originalClass := self dynamicInstVarAt: #'originalClassVersion'.
+	originalClass classHistory last == originalClass
+		ifTrue: [
+			"the kernel changed the class in place rather than making a new version (e.g. only a class
+				variable was removed), so the method that no longer compiles is still in the class"
+			^ self symbolDictionaryRegistry
+				deleteCompiledMethod: cm
+				from: (isMeta ifTrue: [ originalClass class ] ifFalse: [ originalClass ]) ].
 	self symbolDictionaryRegistry
 		_doDeleteCompiledMethodFromLoadedThings: cm
-		for: (self dynamicInstVarAt: #'originalClassVersion')
+		for: originalClass
 		implementationClass: RwGsSymbolDictionaryRegistry_ImplementationV2
 ]
 

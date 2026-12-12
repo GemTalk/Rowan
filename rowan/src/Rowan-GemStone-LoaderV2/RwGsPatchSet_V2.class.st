@@ -2105,28 +2105,21 @@ RwGsPatchSet_V2 >> removeDeletedClassesFromTempSymbols [
 
 { #category : 'private - applying' }
 RwGsPatchSet_V2 >> removeDeletedMethods [
-	| classNames |
 	addedMethods
-		do: [ :methodAddPatch | 
+		do: [ :methodAddPatch |
 			(methodAddPatch dynamicInstVarAt: #'hasCompileError')
-				ifNotNil: [ 
+				ifNotNil: [
 					true
-						ifTrue: [ 
-							classNames
-								ifNil: [ 
-									classNames := Set new.
-									classesWithNewVersions
-										do: [ :patch | classNames add: patch classDefinition key ] ].
-
-							(classNames includes: methodAddPatch className)
-								ifTrue: [
-									"methodAddPatch is referencing the new version of the class!!! Should be refing the old version ... 
-										that's where the compiledMethod associated with the loaded method for this guy is located" 
-									deleteNewVersionMethods add: methodAddPatch.
-										
-		methodAddPatch primeBehaviorNewClassesSymbolList: self createdClasses
-		andExistingClasses: tempSymbols.
- ] ]
+						ifTrue: [
+							"methodAddPatch is referencing the new version of the class!!! Should be refing the old version ...
+								that's where the compiledMethod associated with the loaded method for this guy is located.
+								The class need not be among classesWithNewVersions: when the kernel changes it in place
+								(e.g. only a class variable is removed) there is no new version, and the method is
+								removed from the class itself"
+							deleteNewVersionMethods add: methodAddPatch.
+							methodAddPatch
+								primeBehaviorNewClassesSymbolList: self createdClasses
+								andExistingClasses: tempSymbols ]
 						ifFalse: [ 
 							methodAddPatch
 								deleteMethodNewClassesSymbolList: self createdClasses

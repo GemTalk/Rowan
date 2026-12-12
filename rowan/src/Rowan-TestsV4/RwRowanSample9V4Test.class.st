@@ -375,7 +375,13 @@ remove cv CVt ONLY to reproduce 51495"
 					ex methodCategory.
 					ex methodSelector }.
 			ex resume: true	"method compile error will be handled later" ].
-	self assert: methodErrors size equals: 2
+	self assert: methodErrors size equals: 2.
+	theClass1 := Rowan globalNamed: projectName , 'Class1'.
+	self deny: (theClass1 includesSelector: #i1).
+	self assert: (theClass1 includesSelector: #i2).
+	self deny: (theClass1 class includesSelector: #i3).
+	self assert: (theClass1 class includesSelector: #i4).
+	self assert: (Rowan projectNamed: projectName) audit isEmpty
 ]
 
 { #category : 'tests' }
