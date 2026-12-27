@@ -26,6 +26,11 @@ RwSourceRegistryTest >> _doubled: firstText and: secondText [
 ]
 
 { #category : 'private' }
+RwSourceRegistryTest >> _generationsIn: aRegistry [
+	^ (aRegistry loadedModules collect: [ :loaded | loaded name , ' ' , loaded generation printString ]) asArray
+]
+
+{ #category : 'private' }
 RwSourceRegistryTest >> _lines: anArray [
 	| stream |
 	stream := WriteStream on: String new.
@@ -38,8 +43,20 @@ RwSourceRegistryTest >> _lines: anArray [
 ]
 
 { #category : 'private' }
+RwSourceRegistryTest >> _load: aName fingerprint: aString dependencies: moduleNames [
+	^ RwLoadedSourceModule for: (self _module: aName fingerprint: aString) dependencies: moduleNames artifact: nil
+]
+
+{ #category : 'private' }
 RwSourceRegistryTest >> _module: aString [
 	^ RwToySourceFormat moduleNamed: 'policies' from: aString
+]
+
+{ #category : 'private' }
+RwSourceRegistryTest >> _module: aName fingerprint: aString [
+	^ (RwSourceModule named: aName segments: #())
+		fingerprint: aString;
+		yourself
 ]
 
 { #category : 'private' }
@@ -202,6 +219,49 @@ RwSourceRegistryTest >> testALaterSiblingOfOneNameThatIsGoneIsARemoval [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testALoaderKeepsWhatItLikesWithALoad [
+	| registry loaded |
+	registry := RwSourceRegistry new.
+	loaded := registry recordLoad: (self _module: self _policies).
+
+	self assert: (loaded propertyAt: #'goal' ifAbsent: [ #'none' ]) equals: #'none'.
+	loaded propertyAt: #'goal' put: #'script'.
+
+	self assert: ((registry loadedModuleNamed: 'policies' ifAbsent: [ nil ]) propertyAt: #'goal' ifAbsent: [ nil ]) equals: #'script'
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testALoadersArtifactIsKeptWithTheLoad [
+	| registry artifact |
+	registry := RwSourceRegistry new.
+	artifact := Object new.
+
+	registry recordLoad: (self _module: self _policies) artifact: artifact.
+
+	self assert: (registry artifactOf: 'policies') == artifact.
+	self assert: (registry loadedModuleNamed: 'policies' ifAbsent: [ nil ]) artifact == artifact
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testALoadSetMovesOnlyTheModulesThatDependOnAChange [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry
+		recordLoads:
+			{(self _load: 'a' fingerprint: 'a1' dependencies: #('b')).
+			(self _load: 'b' fingerprint: 'b1' dependencies: #()).
+			(self _load: 'c' fingerprint: 'c1' dependencies: #())}.
+
+	registry
+		recordLoads:
+			{(self _load: 'a' fingerprint: 'a1' dependencies: #('b')).
+			(self _load: 'b' fingerprint: 'b2' dependencies: #()).
+			(self _load: 'c' fingerprint: 'c1' dependencies: #())}.
+
+	self assert: (self _generationsIn: registry) equals: #('a 2' 'b 2' 'c 1')
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testAModuleIsDirtyUntilItIsLoadedAgain [
 	| registry |
 	registry := RwSourceRegistry new.
@@ -215,6 +275,44 @@ RwSourceRegistryTest >> testAModuleIsDirtyUntilItIsLoadedAgain [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testAModuleIsNotCurrentOnceADependencyHasChanged [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1').
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') dependencies: #('b').
+	self assert: (registry isCurrent: 'a').
+
+	registry recordLoad: (self _module: 'b' fingerprint: 'b2').
+
+	self deny: (registry isCurrent: 'a').
+	self assert: (registry isCurrent: 'b')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAModuleIsNotCurrentUntilItsDependenciesAreLoaded [
+	| registry |
+	registry := RwSourceRegistry new.
+
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') dependencies: #('b').
+	self deny: (registry isCurrent: 'a').
+	self deny: (registry isCurrent: 'b').
+
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1').
+	self assert: (registry isCurrent: 'a')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAModuleLoadedWithOtherDependenciesMoves [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1').
+	registry recordLoad: (self _module: 'c' fingerprint: 'c1').
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') dependencies: #('b').
+
+	self assert: (registry recordLoad: (self _module: 'a' fingerprint: 'a1') dependencies: #('c')) generation equals: 2
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testAModuleNotLoadedWouldBeAddedWhole [
 	| registry |
 	registry := RwSourceRegistry new.
@@ -222,6 +320,42 @@ RwSourceRegistryTest >> testAModuleNotLoadedWouldBeAddedWhole [
 	self
 		assert: (self _qualifiedNamesOf: (registry changesToLoad: (self _module: self _policies)))
 		equals: #('added statement 1' 'added statement 2' 'added price' 'added Policy')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAModulesGenerationMovesOnlyWhenItsFingerprintDoes [
+	| registry |
+	registry := RwSourceRegistry new.
+
+	self assert: (registry recordLoad: (self _module: 'a' fingerprint: 'a1')) generation equals: 1.
+	self assert: (registry recordLoad: (self _module: 'a' fingerprint: 'a1')) generation equals: 1.
+	self assert: (registry recordLoad: (self _module: 'a' fingerprint: 'a2')) generation equals: 2.
+	self assert: (registry recordLoad: (self _module: 'a' fingerprint: 'a2')) generation equals: 2
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAModuleWhoseDependencyWasForgottenIsNotCurrentUntilItIsLoadedAgain [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1').
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') dependencies: #('b').
+
+	registry forget: 'b'.
+	self deny: (registry isCurrent: 'a').
+	registry recordLoad: (self _module: 'b' fingerprint: 'another b').
+	self deny: (registry isCurrent: 'a').
+
+	self assert: (registry recordLoad: (self _module: 'a' fingerprint: 'a1') dependencies: #('b')) generation equals: 2.
+	self assert: (registry isCurrent: 'a')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAModuleWithNoFingerprintMovesAtEveryLoad [
+	| registry |
+	registry := RwSourceRegistry new.
+
+	self assert: (registry recordLoad: (self _module: 'a' fingerprint: nil)) generation equals: 1.
+	self assert: (registry recordLoad: (self _module: 'a' fingerprint: nil)) generation equals: 2
 ]
 
 { #category : 'tests' }
@@ -424,6 +558,23 @@ RwSourceRegistryTest >> testForgettingAModuleLeavesItUnloaded [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testLoadingAModuleAgainAfterADependencyChangedMovesItsGeneration [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'c' fingerprint: 'c1').
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1') dependencies: #('c').
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') dependencies: #('b').
+
+	registry recordLoad: (self _module: 'c' fingerprint: 'c2').
+	self assert: (registry isCurrent: 'a').
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1') dependencies: #('c').
+
+	self assert: (self _generationsIn: registry) equals: #('a 1' 'b 2' 'c 2').
+	self assert: (registry isCurrent: 'b').
+	self deny: (registry isCurrent: 'a')
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testLoadingAModuleAgainForgetsItsEdits [
 	| registry |
 	registry := RwSourceRegistry new.
@@ -434,6 +585,31 @@ RwSourceRegistryTest >> testLoadingAModuleAgainForgetsItsEdits [
 
 	self assert: (registry editsIn: 'policies') isEmpty.
 	self assert: registry dirtyModules isEmpty
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testLoadingAModuleAgainOverUnchangedDependenciesLeavesItsGeneration [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1').
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') dependencies: #('b').
+
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1').
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') dependencies: #('b').
+
+	self assert: (self _generationsIn: registry) equals: #('a 1' 'b 1').
+	self assert: (registry isCurrent: 'a')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testLoadingAModuleAgainReplacesItsArtifact [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: self _policies) artifact: Object new.
+
+	registry recordLoad: (self _module: self _policies).
+
+	self assert: (registry artifactOf: 'policies') isNil
 ]
 
 { #category : 'tests' }
@@ -460,6 +636,49 @@ RwSourceRegistryTest >> testModulesAreFoundByProject [
 	registry recordLoad: shop; recordLoad: blog.
 
 	self assert: ((registry modulesInProject: 'shop') collect: [ :loaded | loaded name ]) asArray equals: #('policies')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testModulesInACycleRecordedTogetherMoveOnceAndStayCurrent [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry
+		recordLoads:
+			{(self _load: 'a' fingerprint: 'a1' dependencies: #('b')).
+			(self _load: 'b' fingerprint: 'b1' dependencies: #('c')).
+			(self _load: 'c' fingerprint: 'c1' dependencies: #('a'))}.
+	self assert: (self _generationsIn: registry) equals: #('a 1' 'b 1' 'c 1').
+
+	registry
+		recordLoads:
+			{(self _load: 'a' fingerprint: 'a2' dependencies: #('b')).
+			(self _load: 'b' fingerprint: 'b1' dependencies: #('c')).
+			(self _load: 'c' fingerprint: 'c1' dependencies: #('a'))}.
+	self assert: (self _generationsIn: registry) equals: #('a 2' 'b 2' 'c 2').
+	self assert: ((registry isCurrent: 'a') and: [ (registry isCurrent: 'b') and: [ registry isCurrent: 'c' ] ]).
+
+	registry
+		recordLoads:
+			{(self _load: 'a' fingerprint: 'a2' dependencies: #('b')).
+			(self _load: 'b' fingerprint: 'b1' dependencies: #('c')).
+			(self _load: 'c' fingerprint: 'c1' dependencies: #('a'))}.
+	self assert: (self _generationsIn: registry) equals: #('a 2' 'b 2' 'c 2')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testRowanMakesLoadsForLoadersThatCannotNameThem [
+	| units registry artifact |
+	units := Rowan sourceUnits.
+	registry := units registryOn: Dictionary new.
+	artifact := Object new.
+
+	registry
+		recordLoads:
+			{(units loadOf: (self _module: 'a' fingerprint: 'a1') dependencies: #('b') artifact: artifact).
+			(units loadOf: (self _module: 'b' fingerprint: 'b1') dependencies: #('a') artifact: nil)}.
+
+	self assert: (registry artifactOf: 'a') == artifact.
+	self assert: (registry isCurrent: 'b')
 ]
 
 { #category : 'tests' }
@@ -512,4 +731,35 @@ RwSourceRegistryTest >> testTextIsTheSameKindOfStringAsItsSource [
 	self assert: (self _module: narrow) segments first ownText class equals: narrow class.
 	self assert: (self _module: wide) fullText class equals: Unicode16.
 	self assert: (self _module: wide) fullText equals: wide
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testTheArtifactOfAModuleThatIsNotLoadedIsRefused [
+	self should: [ RwSourceRegistry new artifactOf: 'policies' ] raise: Error
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testTheModulesOfAFirstLoadAreRecordedInAnyOrderCyclesToo [
+	| registry |
+	registry := RwSourceRegistry new.
+
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1') dependencies: #('a').
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') dependencies: #('b').
+
+	self assert: (self _generationsIn: registry) equals: #('a 1' 'b 1').
+	self assert: (registry isCurrent: 'a').
+	self assert: (registry isCurrent: 'b')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testTheModulesThatDependOnOneAreFound [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'c' fingerprint: 'c1').
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1') dependencies: #('c').
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') dependencies: #('b' 'c').
+
+	self assert: ((registry dependentsOf: 'c') collect: [ :loaded | loaded name ]) asArray equals: #('a' 'b').
+	self assert: (registry dependentsOf: 'a') isEmpty.
+	self assert: (registry loadedModuleNamed: 'a' ifAbsent: [ nil ]) dependencies equals: #('b' 'c')
 ]
