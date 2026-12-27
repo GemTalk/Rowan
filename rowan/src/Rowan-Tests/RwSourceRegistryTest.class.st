@@ -243,6 +243,26 @@ RwSourceRegistryTest >> testALoadersArtifactIsKeptWithTheLoad [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testALoadSetIsRecordedWhenWhatIsLoadedIsWhatWasExpected [
+	| registry expected unexpected |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1').
+	expected := Dictionary new.
+	expected
+		at: 'a' put: 'a1';
+		at: 'b' put: nil.
+
+	unexpected := registry
+		recordLoads:
+			{(self _load: 'a' fingerprint: 'a2' dependencies: #('b')).
+			(self _load: 'b' fingerprint: 'b1' dependencies: #())}
+		expecting: expected.
+
+	self assert: unexpected isEmpty.
+	self assert: (self _generationsIn: registry) equals: #('a 2' 'b 1')
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testALoadSetMovesOnlyTheModulesThatDependOnAChange [
 	| registry |
 	registry := RwSourceRegistry new.
@@ -259,6 +279,33 @@ RwSourceRegistryTest >> testALoadSetMovesOnlyTheModulesThatDependOnAChange [
 			(self _load: 'c' fingerprint: 'c1' dependencies: #())}.
 
 	self assert: (self _generationsIn: registry) equals: #('a 2' 'b 2' 'c 1')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testALoadSetThatExpectsNothingIsRecorded [
+	| registry |
+	registry := RwSourceRegistry new.
+
+	self assert: (registry recordLoads: {(self _load: 'a' fingerprint: 'a1' dependencies: #())} expecting: nil) isEmpty.
+	self assert: (registry isCurrent: 'a')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAModuleExpectedLoadedThatIsNotIsAnsweredWithNothing [
+	| registry expected unexpected |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'a' fingerprint: nil).
+	expected := Dictionary new.
+	expected
+		at: 'a' put: nil;
+		at: 'b' put: 'b1'.
+
+	unexpected := registry recordLoads: {(self _load: 'c' fingerprint: 'c1' dependencies: #())} expecting: expected.
+
+	self assert: (unexpected keys asSortedCollection: [ :x :y | x <= y ]) asArray equals: #('a' 'b').
+	self assert: (unexpected at: 'b') isNil.
+	self assert: (unexpected at: 'a') name equals: 'a'.
+	self assert: (registry loadedModuleNamed: 'c' ifAbsent: [ nil ]) isNil
 ]
 
 { #category : 'tests' }
@@ -666,6 +713,29 @@ RwSourceRegistryTest >> testModulesInACycleRecordedTogetherMoveOnceAndStayCurren
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testNoneOfALoadSetIsRecordedWhenAnotherLoadGotThereFirst [
+	| registry winner expected unexpected |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1').
+	winner := registry recordLoad: (self _module: 'b' fingerprint: 'the winner''s b').
+	expected := Dictionary new.
+	expected
+		at: 'a' put: 'a1';
+		at: 'b' put: nil.
+
+	unexpected := registry
+		recordLoads:
+			{(self _load: 'a' fingerprint: 'a2' dependencies: #('b')).
+			(self _load: 'b' fingerprint: 'b1' dependencies: #())}
+		expecting: expected.
+
+	self assert: unexpected keys asArray equals: #('b').
+	self assert: (unexpected at: 'b') == winner.
+	self assert: (registry loadedModuleNamed: 'a' ifAbsent: [ nil ]) module fingerprint equals: 'a1'.
+	self assert: (registry loadedModuleNamed: 'b' ifAbsent: [ nil ]) == winner
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testRowanMakesLoadsForLoadersThatCannotNameThem [
 	| units registry artifact |
 	units := Rowan sourceUnits.
@@ -739,6 +809,16 @@ RwSourceRegistryTest >> testTheArtifactOfAModuleThatIsNotLoadedIsRefused [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testTheLockIsGivenUpWhenLoadingFails [
+	| registry |
+	registry := RwSourceRegistry new.
+
+	self should: [ registry whileLoading: [ self error: 'the load failed' ] ] raise: Error.
+
+	self assert: (System myLockKind: registry) equals: #'none'
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testTheModulesOfAFirstLoadAreRecordedInAnyOrderCyclesToo [
 	| registry |
 	registry := RwSourceRegistry new.
@@ -762,4 +842,20 @@ RwSourceRegistryTest >> testTheModulesThatDependOnOneAreFound [
 	self assert: ((registry dependentsOf: 'c') collect: [ :loaded | loaded name ]) asArray equals: #('a' 'b').
 	self assert: (registry dependentsOf: 'a') isEmpty.
 	self assert: (registry loadedModuleNamed: 'a' ifAbsent: [ nil ]) dependencies equals: #('b' 'c')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testTheRegistryIsLockedWhileLoadingAndNotAfter [
+	| registry |
+	registry := RwSourceRegistry new.
+
+	self
+		assert:
+			(registry
+				whileLoading: [
+					registry whileLoading: [ self assert: (System myLockKind: registry) equals: #'write' ].
+					self assert: (System myLockKind: registry) equals: #'write'.
+					#'loaded' ])
+		equals: #'loaded'.
+	self assert: (System myLockKind: registry) equals: #'none'
 ]

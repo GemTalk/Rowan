@@ -5,7 +5,9 @@ Whoever loads source modules keeps me where its own registries are, and reports 
 
 What I answer: what is loaded, what is dirty and which definitions were edited in the image, what loading a new version of a module would change, what a loader built from a module, and which modules want loading again because one they depend on has changed.
 
-A load is recorded with the names of the modules it depends on. Each loaded module has a generation: 1 at its first load, and one more each time it is loaded with another fingerprint or other dependencies, or after the generation of one of its dependencies moved. A module is current while its dependencies are at the generations it was recorded against. A dependency that was not loaded then is expected at generation 1, so the modules of a first load are recorded in any order. Module names are keys as Strings, whatever kind of string the loader passes, so names read from Unicode source compare in Unicode comparison mode.
+A load is recorded with the names of the modules it depends on. Each loaded module has a generation: 1 at its first load, and one more each time it is loaded with another fingerprint or other dependencies, or after the generation of one of its dependencies moved. A module is current while its dependencies are at the generations it was recorded against. A dependency that was not loaded then is expected at generation 1, so the modules of a first load are recorded in any order.
+
+Two sessions that load the same module must end with one load recorded and the other session knowing it lost. A loader does its recording inside whileLoading:, which holds my lock, and records with recordLoads:expecting:, which records a set of loads only if what is loaded is still what the loader built against. Module names are keys as Strings, whatever kind of string the loader passes, so names read from Unicode source compare in Unicode comparison mode.
 "
 Class {
 	#name : 'RwSourceRegistry',
@@ -70,6 +72,19 @@ RwSourceRegistry >> _loaded: aModuleName [
 { #category : 'private' }
 RwSourceRegistry >> _modules: aDictionary [
 	modules := aDictionary
+]
+
+{ #category : 'private' }
+RwSourceRegistry >> _tryLock [
+	"Take my lock for this session if no other session holds it, and answer whether this session now holds it. It is a write lock on me, which lasts until it is removed, through commits and aborts."
+
+	| granted |
+	granted := true.
+	System
+		writeLock: self
+		ifDenied: [ granted := false ]
+		ifChanged: [ "granted all the same: another session has committed me since this session's view began" ].
+	^ granted
 ]
 
 { #category : 'querying' }
@@ -243,4 +258,42 @@ RwSourceRegistry >> recordLoads: someLoads [
 			load
 				_dependencyGenerations:
 					(load dependencies collect: [ :each | self _generationOf: each among: generations ]) ]
+]
+
+{ #category : 'loading' }
+RwSourceRegistry >> recordLoads: someLoads expecting: fingerprintsOrNil [
+	"Record the set of loads as recordLoads: does, if what is loaded is what the loader expects, and otherwise record none of them. fingerprintsOrNil is a dictionary from a module's name to the fingerprint the loader expects is loaded under it, or to nil for a module it expects is not loaded; it may name any module, in the set or not, and nil expects nothing. Answer a dictionary of the names that did not match, each with what is loaded under it instead (nil when nothing is): it is empty when the loads were recorded. A loader that finds another session's load there has lost a race to it, and may use that load and its artifact in place of its own."
+
+	| unexpected |
+	unexpected := Dictionary new.
+	fingerprintsOrNil
+		ifNotNil: [
+			fingerprintsOrNil
+				keysAndValuesDo: [ :name :fingerprint |
+					| loaded |
+					loaded := modules at: name asString ifAbsent: [ nil ].
+					(loaded
+						ifNil: [ fingerprint isNil ]
+						ifNotNil: [ fingerprint notNil and: [ loaded module fingerprint = fingerprint ] ])
+						ifFalse: [ unexpected at: name asString put: loaded ] ] ].
+	unexpected isEmpty
+		ifTrue: [ self recordLoads: someLoads ].
+	^ unexpected
+]
+
+{ #category : 'loading' }
+RwSourceRegistry >> whileLoading: aBlock [
+	"Evaluate aBlock while this session holds my lock, and answer what it answers. A session that finds the lock held by another waits until it is free; one that holds it already just evaluates aBlock. The lock lasts through commits and aborts in aBlock, and is given up when aBlock is left, however it is left.
+
+	The lock keeps other loaders out; it shows this session nothing. A session sees what the last holder recorded once it aborts or begins a transaction, so a loader that must not record over another's load does that first in aBlock, records with recordLoads:expecting:, and commits before it leaves."
+
+	| wait |
+	(System myLockKind: self) == #'write'
+		ifTrue: [ ^ aBlock value ].
+	wait := 1.
+	[ self _tryLock ]
+		whileFalse: [
+			(Delay forMilliseconds: wait) wait.
+			wait := wait * 2 min: 100 ].
+	^ aBlock ensure: [ System removeLock: self ]
 ]
