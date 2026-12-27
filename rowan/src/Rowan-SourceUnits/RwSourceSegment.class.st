@@ -3,7 +3,7 @@ I am one piece of a source module, in file order: a statement, a function, a cla
 
 My parts are the text I am made of, in order: strings that are my own text, and segments nested in me (a class's methods). Writing every part in order gives my text exactly, comments and blank lines included, so a module written from its segments is the file it was read from.
 
-A named segment is known by its name among its siblings. An unnamed one (a statement) is known by its position among its unnamed siblings: statement 1, statement 2.
+A named segment is known by its name among its siblings, and a later sibling of the same name (a second assignment to x at the top of a module, a property's setter after its getter) by its count among them as well: x, then x#2. An unnamed one (a statement) is known by its position among its unnamed siblings: statement 1, statement 2.
 "
 Class {
 	#name : 'RwSourceSegment',

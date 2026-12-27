@@ -1,5 +1,5 @@
 "
-I am one difference between two versions of a source module: a segment added, removed, or changed, named by its path from the top of the module (Policy.renew, statement 3).
+I am one difference between two versions of a source module: a segment added, removed, or changed, named by its path from the top of the module (Policy.renew, statement 3, and RETRIES#2 for the second of two siblings named RETRIES).
 
 A changed segment with nested segments is changed only when its own text is; changes to what is nested in it are their own changes.
 "

@@ -75,17 +75,28 @@ RwSourceModule class >> _changesFrom: oldSegments to: newSegments prefix: prefix
 
 { #category : 'private' }
 RwSourceModule class >> _keyed: segments [
-	"key -> segment for each segment, in order. A named segment's key is its name; an unnamed one is 'statement N', counting unnamed siblings only. Keys are Strings, so a name read from Unicode source compares with them in Unicode comparison mode"
+	"key -> segment for each segment, in order. A named segment's key is its name, and a later sibling of the same name is name#2, then name#3, so no two named siblings share a key; an unnamed one is 'statement N', counting unnamed siblings only. Keys are Strings, so a name read from Unicode source compares with them in Unicode comparison mode"
 
-	| statementCount |
+	| statementCount used |
 	statementCount := 0.
+	used := Set new.
 	^ segments
 		collect: [ :segment |
+			| key |
 			segment isNamed
-				ifTrue: [ segment name asString -> segment ]
+				ifTrue: [
+					| count |
+					key := segment name asString.
+					count := 1.
+					[ used includes: key ]
+						whileTrue: [
+							count := count + 1.
+							key := segment name asString , '#' , count printString ] ]
 				ifFalse: [
 					statementCount := statementCount + 1.
-					('statement ' , statementCount printString) -> segment ] ]
+					key := 'statement ' , statementCount printString ].
+			used add: key.
+			key -> segment ]
 ]
 
 { #category : 'private' }

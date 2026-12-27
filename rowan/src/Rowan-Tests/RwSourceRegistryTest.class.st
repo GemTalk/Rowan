@@ -8,6 +8,24 @@ Class {
 }
 
 { #category : 'private' }
+RwSourceRegistryTest >> _doubled: firstText and: secondText [
+	"A module that assigns RETRIES twice, and has a property's getter and setter of one name"
+
+	^ RwSourceModule
+		named: 'defaults'
+		segments:
+			{(RwSourceSegment kind: #'assignment' name: 'RETRIES' parts: {firstText}).
+			(RwSourceSegment kind: #'assignment' name: 'RETRIES' parts: {secondText}).
+			(RwSourceSegment
+				kind: #'class'
+				name: 'Box'
+				parts:
+					{'class Box'.
+					(RwSourceSegment kind: #'method' name: 'size' parts: #('  get size')).
+					(RwSourceSegment kind: #'method' name: 'size' parts: #('  set size'))})}
+]
+
+{ #category : 'private' }
 RwSourceRegistryTest >> _lines: anArray [
 	| stream |
 	stream := WriteStream on: String new.
@@ -74,6 +92,21 @@ RwSourceRegistryTest >> _runtime [
 { #category : 'private' }
 RwSourceRegistryTest >> _segmentText: aQualifiedName [
 	^ ((self _module: self _policies) segmentNamed: aQualifiedName ifAbsent: [ self error: 'no ' , aQualifiedName ]) fullText
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAChangeToOneOfTwoSiblingsOfOneNameIsAChangeToThatOne [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _doubled: 'RETRIES = 1' and: 'RETRIES = 2').
+
+	self
+		assert: (self _qualifiedNamesOf: (registry changesToLoad: (self _doubled: 'RETRIES = 0' and: 'RETRIES = 2')))
+		equals: #('changed RETRIES').
+	self
+		assert: (self _qualifiedNamesOf: (registry changesToLoad: (self _doubled: 'RETRIES = 1' and: 'RETRIES = 3')))
+		equals: #('changed RETRIES#2').
+	self assert: (registry changesToLoad: (self _doubled: 'RETRIES = 1' and: 'RETRIES = 2')) isEmpty
 ]
 
 { #category : 'tests' }
@@ -152,6 +185,20 @@ RwSourceRegistryTest >> testADefinitionTheImageAddedAndThenRemovedLeavesNoEdit [
 	registry markRemoved: 'Policy.lapse' in: 'policies'.
 
 	self assert: (registry editsIn: 'policies') isEmpty
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testALaterSiblingOfOneNameThatIsGoneIsARemoval [
+	| registry both first changes |
+	both := self _doubled: 'RETRIES = 1' and: 'RETRIES = 2'.
+	first := RwSourceModule named: 'defaults' segments: (both segments copyWithout: (both segments at: 2)).
+	registry := RwSourceRegistry new.
+	registry recordLoad: both.
+
+	changes := registry changesToLoad: first.
+
+	self assert: (self _qualifiedNamesOf: changes) equals: #('removed RETRIES#2').
+	self assert: changes first oldText equals: 'RETRIES = 2'
 ]
 
 { #category : 'tests' }
@@ -312,6 +359,20 @@ RwSourceRegistryTest >> testASegmentWhoseNameHoldsADotIsFoundBesideOneNamedByIts
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testASiblingNamedLikeACountedKeyKeepsItsOwnKey [
+	| module |
+	module := RwSourceModule
+		named: 'keys'
+		segments:
+			{(RwSourceSegment kind: #'variable' name: 'x' parts: #('first x')).
+			(RwSourceSegment kind: #'variable' name: 'x#2' parts: #('named x#2')).
+			(RwSourceSegment kind: #'variable' name: 'x' parts: #('second x'))}.
+
+	self assert: (module segmentNamed: 'x#2' ifAbsent: [ nil ]) fullText equals: 'named x#2'.
+	self assert: (module segmentNamed: 'x#3' ifAbsent: [ nil ]) fullText equals: 'second x'
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testCommentsAndBlankLinesBelongToTheSegmentTheyPrecede [
 	| segments |
 	segments := (self _module: self _policies) segments.
@@ -413,6 +474,18 @@ RwSourceRegistryTest >> testRowanMakesSourceUnitsForLoadersThatCannotNameThem [
 	registry recordLoad: module.
 
 	self assert: (registry loadedModuleNamed: 'policies' ifAbsent: [ nil ]) module fullText equals: 'x = 1'
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testSiblingsOfOneNameAreKnownByTheirCountAmongThem [
+	| module |
+	module := self _doubled: 'RETRIES = 1' and: 'RETRIES = 2'.
+
+	self assert: (module segmentNamed: 'RETRIES' ifAbsent: [ nil ]) fullText equals: 'RETRIES = 1'.
+	self assert: (module segmentNamed: 'RETRIES#2' ifAbsent: [ nil ]) fullText equals: 'RETRIES = 2'.
+	self assert: (module segmentNamed: 'RETRIES#3' ifAbsent: [ nil ]) isNil.
+	self assert: (module segmentNamed: 'Box.size' ifAbsent: [ nil ]) fullText equals: '  get size'.
+	self assert: (module segmentNamed: 'Box.size#2' ifAbsent: [ nil ]) fullText equals: '  set size'
 ]
 
 { #category : 'tests' }
