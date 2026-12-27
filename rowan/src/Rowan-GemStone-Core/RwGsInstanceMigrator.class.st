@@ -102,6 +102,26 @@ RwGsInstanceMigrator >> migrateInstancesOf: aClassArray [
 		classCount := classCount + 1 ]
 ]
 
+{ #category : 'migration' }
+RwGsInstanceMigrator >> migrateInstancesOf: oldClass to: newClass [
+	"Migrate every instance of oldClass to newClass, which need not be a version of it nor a class that Rowan loaded: a loader of another language migrating the instances of a class it made itself. Instance variables are carried over by name. The instances are found within my limits on threads and CPU, as migrateInstancesOf: finds them, and as this session sees them: nothing is committed here, so the migration is part of the caller's transaction. Answer the instances that were not migrated, because this session may not read or write them or they are in an indexed collection of another format; none when migration is not enabled, which migrates nothing."
+
+	| found notMigrated |
+	notMigrated := IdentitySet new.
+	self migrationEnabled
+		ifFalse: [ ^ notMigrated ].
+	found := SystemRepository
+		listInstances: {oldClass}
+		limit: 0
+		toDirectory: nil
+		withMaxThreads: self maxThreads
+		maxCpuUsage: self maxCpuPercentage
+		memoryOnly: false.
+	(found at: 1) > 0
+		ifTrue: [ (oldClass migrateInstances: (found at: 2) to: newClass) do: [ :each | notMigrated addAll: each ] ].
+	^ notMigrated
+]
+
 { #category : 'accessing' }
 RwGsInstanceMigrator >> migrationEnabled [
 
