@@ -141,7 +141,7 @@ RwLoadedSourceModule >> markDirty [
 
 { #category : 'dirty' }
 RwLoadedSourceModule >> markEdited: aQualifiedName text: aStringOrNil [
-	"The definition at aQualifiedName is now aStringOrNil in the image (nil when the loader cannot say). Its text back as loaded is no edit."
+	"The definition at aQualifiedName is now aStringOrNil in the image (nil when the loader cannot say). Its text back as loaded is no edit; when the module was loaded without its text, any edit is one."
 
 	| name loaded |
 	name := aQualifiedName asString.
@@ -157,14 +157,16 @@ RwLoadedSourceModule >> markEdited: aQualifiedName text: aStringOrNil [
 						oldText: nil
 						newText: aStringOrNil) ]
 		ifNotNil: [
-			(self _text: loaded fullText sameAs: aStringOrNil)
+			| loadedText |
+			loadedText := loaded fullText.
+			(loadedText notNil and: [ self _text: loadedText sameAs: aStringOrNil ])
 				ifFalse: [
 					self
 						_noteEdit:
 							(RwSourceChange
 								kind: #'changed'
 								qualifiedName: name
-								oldText: loaded fullText
+								oldText: loadedText
 								newText: aStringOrNil) ] ]
 ]
 

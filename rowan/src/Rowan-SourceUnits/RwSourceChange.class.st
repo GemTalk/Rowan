@@ -55,14 +55,14 @@ RwSourceChange >> kind [
 
 { #category : 'accessing' }
 RwSourceChange >> newText [
-	"The segment's text after, or nil for a removal"
+	"The segment's text after; nil for a removal, and for a segment kept without its text"
 
 	^ newText
 ]
 
 { #category : 'accessing' }
 RwSourceChange >> oldText [
-	"The segment's text before, or nil for an addition"
+	"The segment's text before; nil for an addition, and for a segment kept without its text"
 
 	^ oldText
 ]

@@ -25,6 +25,15 @@ RwSourceUnits class >> registryOn: anEmptyDictionary [
 ]
 
 { #category : 'instance creation' }
+RwSourceUnits class >> segmentKind: aSymbol name: aStringOrNil fingerprint: aString children: aCollection [
+	^ RwSourceSegment
+		kind: aSymbol
+		name: aStringOrNil
+		fingerprint: aString
+		children: aCollection
+]
+
+{ #category : 'instance creation' }
 RwSourceUnits class >> segmentKind: aSymbol name: aStringOrNil parts: aCollection [
 	^ RwSourceSegment kind: aSymbol name: aStringOrNil parts: aCollection
 ]

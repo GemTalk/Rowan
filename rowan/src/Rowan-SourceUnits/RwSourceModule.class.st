@@ -3,6 +3,8 @@ I am a source file as a module: the segments it is made of, in file order, and w
 
 I know nothing about any language. A format reads a file into my segments; whoever loads the module decides what loading means. My segments written in order are the file exactly.
 
+A loader may keep me without the text, as segments that hold a fingerprint in its place (RwSourceSegment class >> kind:name:fingerprint:children:). I still say which definition a newer version changes; a change then has no text on my side.
+
 Where I came from: the path I was read from, a fingerprint of that file's contents as the loader computes it, and the commit the file was at, when it is in a repository. The project I belong to is a name; projects are inferred by whoever reads me.
 "
 Class {
@@ -45,7 +47,7 @@ RwSourceModule class >> _changesFrom: oldSegments to: newSegments prefix: prefix
 								oldText: nil
 								newText: newSegment fullText) ]
 				ifNotNil: [
-					oldSegment ownText = newSegment ownText
+					(oldSegment _sameOwnTextAs: newSegment)
 						ifFalse: [
 							changes
 								add:
@@ -190,9 +192,11 @@ RwSourceModule >> formatName: aString [
 
 { #category : 'accessing' }
 RwSourceModule >> fullText [
-	"The file I was read from, exactly"
+	"The file I was read from, exactly; nil when a segment of mine was kept without its text"
 
 	| stream |
+	(segments allSatisfy: [ :segment | segment hasFullText ])
+		ifFalse: [ ^ nil ].
 	stream := WriteStream
 		on:
 			(segments isEmpty

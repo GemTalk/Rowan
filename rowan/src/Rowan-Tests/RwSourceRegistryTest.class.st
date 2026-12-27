@@ -26,6 +26,22 @@ RwSourceRegistryTest >> _doubled: firstText and: secondText [
 ]
 
 { #category : 'private' }
+RwSourceRegistryTest >> _fingerprinted: aSegment [
+	"aSegment, with its text, and a fingerprint on it and on each segment nested in it"
+
+	aSegment children do: [ :each | self _fingerprinted: each ].
+	aSegment fingerprint: (self _fingerprintOf: aSegment ownText).
+	^ aSegment
+]
+
+{ #category : 'private' }
+RwSourceRegistryTest >> _fingerprintOf: aString [
+	"A stand-in for a loader's hash of a segment's own text"
+
+	^ aString size printString , ':' , aString asString hash printString
+]
+
+{ #category : 'private' }
 RwSourceRegistryTest >> _generationsIn: aRegistry [
 	^ (aRegistry loadedModules collect: [ :loaded | loaded name , ' ' , loaded generation printString ]) asArray
 ]
@@ -57,6 +73,21 @@ RwSourceRegistryTest >> _module: aName fingerprint: aString [
 	^ (RwSourceModule named: aName segments: #())
 		fingerprint: aString;
 		yourself
+]
+
+{ #category : 'private' }
+RwSourceRegistryTest >> _moduleWithFingerprints: aString [
+	| module |
+	module := self _module: aString.
+	module segments do: [ :each | self _fingerprinted: each ].
+	^ module
+]
+
+{ #category : 'private' }
+RwSourceRegistryTest >> _moduleWithoutText: aString [
+	^ RwSourceModule
+		named: 'policies'
+		segments: ((self _module: aString) segments collect: [ :each | self _withoutText: each ])
 ]
 
 { #category : 'private' }
@@ -111,6 +142,15 @@ RwSourceRegistryTest >> _segmentText: aQualifiedName [
 	^ ((self _module: self _policies) segmentNamed: aQualifiedName ifAbsent: [ self error: 'no ' , aQualifiedName ]) fullText
 ]
 
+{ #category : 'private' }
+RwSourceRegistryTest >> _withoutText: aSegment [
+	^ RwSourceSegment
+		kind: aSegment kind
+		name: aSegment name
+		fingerprint: (self _fingerprintOf: aSegment ownText)
+		children: (aSegment children collect: [ :each | self _withoutText: each ])
+]
+
 { #category : 'tests' }
 RwSourceRegistryTest >> testAChangeToOneOfTwoSiblingsOfOneNameIsAChangeToThatOne [
 	| registry |
@@ -135,6 +175,18 @@ RwSourceRegistryTest >> testAClassHeaderChangeIsAChangeToTheClassAlone [
 
 	self
 		assert: (self _qualifiedNamesOf: (registry changesToLoad: (self _module: edited)))
+		equals: #('changed Policy')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAClassHeaderChangeIsAChangeToTheClassAloneWithoutTextToo [
+	| registry edited |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _moduleWithoutText: self _policies).
+	edited := self _replace: 'kind = ''monthly''' with: 'kind = ''yearly''' in: self _policies.
+
+	self
+		assert: (self _qualifiedNamesOf: (registry changesToLoad: (self _moduleWithFingerprints: edited)))
 		equals: #('changed Policy')
 ]
 
@@ -349,6 +401,21 @@ RwSourceRegistryTest >> testAModuleIsNotCurrentUntilItsDependenciesAreLoaded [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testAModuleKeptWithoutTextStillSaysWhichDefinitionChanged [
+	| registry edited changes |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _moduleWithoutText: self _policies).
+	edited := self _replace: 'return price()' with: 'return price() + 1' in: self _policies.
+
+	changes := registry changesToLoad: (self _moduleWithFingerprints: edited).
+
+	self assert: (self _qualifiedNamesOf: changes) equals: #('changed Policy.renew').
+	self assert: changes first oldText isNil.
+	self assert: (changes first newText includesString: 'return price() + 1').
+	self assert: (registry changesToLoad: (self _moduleWithFingerprints: self _policies)) isEmpty
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testAModuleLoadedWithOtherDependenciesMoves [
 	| registry |
 	registry := RwSourceRegistry new.
@@ -442,6 +509,21 @@ RwSourceRegistryTest >> testAnEditIsComparedAsTextWhateverKindOfStringItIs [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testAnEditOfADefinitionLoadedWithoutItsTextIsAChangeWithNoOldText [
+	| registry edits |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _moduleWithoutText: self _policies).
+
+	registry markEdited: 'price' in: 'policies' text: (self _segmentText: 'price').
+	registry markEdited: 'Policy.renew' in: 'policies' text: nil.
+	registry markRemoved: 'Policy.cancel' in: 'policies'.
+
+	edits := registry editsIn: 'policies'.
+	self assert: (self _qualifiedNamesOf: edits) equals: #('changed price' 'changed Policy.renew' 'removed Policy.cancel').
+	edits do: [ :change | self assert: change oldText isNil ]
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testAnEditOfADefinitionTheModuleDoesNotHaveIsAnAddition [
 	| registry edits |
 	registry := RwSourceRegistry new.
@@ -492,6 +574,21 @@ RwSourceRegistryTest >> testARegistryKeepsItsModulesInTheDictionaryItIsGiven [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testASegmentKeptWithoutItsTextAnswersNoText [
+	| module policy |
+	module := self _moduleWithoutText: self _policies.
+	policy := module segmentNamed: 'Policy' ifAbsent: [ nil ].
+
+	self deny: policy hasText.
+	self assert: policy ownText isNil.
+	self assert: policy fullText isNil.
+	self assert: policy fingerprint notNil.
+	self assert: (policy children collect: [ :each | each name ]) asArray equals: #('renew' 'cancel').
+	self assert: (module segmentNamed: 'Policy.renew' ifAbsent: [ nil ]) kind equals: #'method'.
+	self assert: module fullText isNil
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testASegmentNamedWithADotIsFoundBeforeOneNestedUnderItsFirstPart [
 	| nested module |
 	nested := RwSourceSegment
@@ -537,6 +634,27 @@ RwSourceRegistryTest >> testASegmentWhoseNameHoldsADotIsFoundBesideOneNamedByIts
 	self assert: (module segmentNamed: 'config.debug' ifAbsent: [ nil ]) fullText equals: 'config.debug = False'.
 	self assert: (module segmentNamed: 'config' ifAbsent: [ nil ]) fullText equals: 'config = Config()'.
 	self assert: (module segmentNamed: 'config.reload' ifAbsent: [ nil ]) isNil
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testASegmentWithItsTextAndAFingerprintStillAnswersItsText [
+	| module |
+	module := self _moduleWithFingerprints: self _policies.
+
+	self assert: module fullText equals: self _policies.
+	self assert: (module segmentNamed: 'price' ifAbsent: [ nil ]) hasText.
+	self assert: (module segmentNamed: 'price' ifAbsent: [ nil ]) fingerprint notNil
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testASegmentWithNoFingerprintCannotBeSaidToMatchOneKeptWithoutText [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _moduleWithoutText: self _policies).
+
+	self
+		assert: (self _qualifiedNamesOf: (registry changesToLoad: (self _module: self _policies)))
+		equals: #('changed statement 1' 'changed statement 2' 'changed price' 'changed Policy' 'changed Policy.renew' 'changed Policy.cancel')
 ]
 
 { #category : 'tests' }
@@ -752,6 +870,20 @@ RwSourceRegistryTest >> testRowanMakesLoadsForLoadersThatCannotNameThem [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testRowanMakesSegmentsWithoutTextForLoadersThatCannotNameThem [
+	| segment |
+	segment := Rowan sourceUnits
+		segmentKind: #'class'
+		name: 'Policy'
+		fingerprint: 'abc'
+		children: {(Rowan sourceUnits segmentKind: #'method' name: 'renew' fingerprint: 'def' children: #())}.
+
+	self deny: segment hasText.
+	self assert: segment fingerprint equals: 'abc'.
+	self assert: segment children first name equals: 'renew'
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testRowanMakesSourceUnitsForLoadersThatCannotNameThem [
 	| units registry module |
 	units := Rowan sourceUnits.
@@ -858,4 +990,21 @@ RwSourceRegistryTest >> testTheRegistryIsLockedWhileLoadingAndNotAfter [
 					#'loaded' ])
 		equals: #'loaded'.
 	self assert: (System myLockKind: registry) equals: #'none'
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testTwoModulesKeptWithoutTextAreComparedByFingerprint [
+	| edited changes |
+	edited := self
+		_replace: (self _lines: #('  def cancel' '    return None'))
+		with: (self _lines: #('  def lapse' '    return None'))
+		in: (self _replace: 'RATE = 3' with: 'RATE = 4' in: self _policies).
+
+	changes := (self _moduleWithoutText: edited) changesFrom: (self _moduleWithoutText: self _policies).
+
+	self assert: (self _qualifiedNamesOf: changes) equals: #('changed statement 2' 'added Policy.lapse' 'removed Policy.cancel').
+	changes
+		do: [ :change |
+			self assert: change oldText isNil.
+			self assert: change newText isNil ]
 ]
