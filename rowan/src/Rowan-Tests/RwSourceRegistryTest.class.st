@@ -60,6 +60,18 @@ RwSourceRegistryTest >> _replace: old with: new in: aString [
 ]
 
 { #category : 'private' }
+RwSourceRegistryTest >> _runtime [
+	"A module whose segments are named as Python names them: config, and beside it config.debug and config.timeout, which are not inside config"
+
+	^ RwSourceModule
+		named: 'runtime'
+		segments:
+			{(RwSourceSegment kind: #'variable' name: 'config' parts: #('config = Config()')).
+			(RwSourceSegment kind: #'assignment' name: 'config.timeout' parts: #('config.timeout = 30')).
+			(RwSourceSegment kind: #'assignment' name: 'config.debug' parts: #('config.debug = False'))}
+]
+
+{ #category : 'private' }
 RwSourceRegistryTest >> _segmentText: aQualifiedName [
 	^ ((self _module: self _policies) segmentNamed: aQualifiedName ifAbsent: [ self error: 'no ' , aQualifiedName ]) fullText
 ]
@@ -215,6 +227,19 @@ RwSourceRegistryTest >> testAnEditOfADefinitionTheModuleDoesNotHaveIsAnAddition 
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testAnEditOfADefinitionWhoseNameHoldsADotIsAChangeNotAnAddition [
+	| registry edits |
+	registry := RwSourceRegistry new.
+	registry recordLoad: self _runtime.
+
+	registry markEdited: 'config.timeout' in: 'runtime' text: 'config.timeout = 60'.
+
+	edits := registry editsIn: 'runtime'.
+	self assert: (self _qualifiedNamesOf: edits) equals: #('changed config.timeout').
+	self assert: edits first oldText equals: 'config.timeout = 30'
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testAnEditWhoseTextIsUnknownIsStillAChange [
 	| registry edits |
 	registry := RwSourceRegistry new.
@@ -236,6 +261,54 @@ RwSourceRegistryTest >> testARegistryKeepsItsModulesInTheDictionaryItIsGiven [
 	registry recordLoad: (self _module: self _policies).
 
 	self assert: (dictionary includesKey: 'policies')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testASegmentNamedWithADotIsFoundBeforeOneNestedUnderItsFirstPart [
+	| nested module |
+	nested := RwSourceSegment
+		kind: #'class'
+		name: 'config'
+		parts:
+			{'class config:'.
+			(RwSourceSegment kind: #'method' name: 'debug' parts: #('  debug inside config')).
+			(RwSourceSegment kind: #'method' name: 'reload' parts: #('  reload inside config'))}.
+	module := RwSourceModule
+		named: 'runtime'
+		segments:
+			{nested.
+			(RwSourceSegment kind: #'function' name: 'config.debug' parts: #('debug beside config'))}.
+
+	self assert: (module segmentNamed: 'config.debug' ifAbsent: [ nil ]) fullText equals: 'debug beside config'.
+	self assert: (module segmentNamed: 'config.reload' ifAbsent: [ nil ]) fullText equals: '  reload inside config'
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testASegmentNestedUnderANameThatHoldsADotIsFoundByItsPath [
+	| module |
+	module := RwSourceModule
+		named: 'runtime'
+		segments:
+			{(RwSourceSegment kind: #'variable' name: 'app' parts: #('app = App()')).
+			(RwSourceSegment
+				kind: #'class'
+				name: 'app.Router'
+				parts:
+					{'app.Router = Router'.
+					(RwSourceSegment kind: #'method' name: 'route' parts: #('  route'))})}.
+
+	self assert: (module segmentNamed: 'app.Router.route' ifAbsent: [ nil ]) fullText equals: '  route'.
+	self assert: (module segmentNamed: 'app.Router.use' ifAbsent: [ nil ]) isNil
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testASegmentWhoseNameHoldsADotIsFoundBesideOneNamedByItsFirstPart [
+	| module |
+	module := self _runtime.
+
+	self assert: (module segmentNamed: 'config.debug' ifAbsent: [ nil ]) fullText equals: 'config.debug = False'.
+	self assert: (module segmentNamed: 'config' ifAbsent: [ nil ]) fullText equals: 'config = Config()'.
+	self assert: (module segmentNamed: 'config.reload' ifAbsent: [ nil ]) isNil
 ]
 
 { #category : 'tests' }

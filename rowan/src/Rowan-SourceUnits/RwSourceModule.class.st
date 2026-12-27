@@ -97,20 +97,26 @@ RwSourceModule class >> _qualify: key under: prefix [
 
 { #category : 'private' }
 RwSourceModule class >> _segmentNamed: aQualifiedName in: someSegments prefix: prefix ifAbsent: absentBlock [
-	(self _keyed: someSegments)
+	"A name may itself hold a dot (config.debug beside config), so a segment here whose whole name is the rest of aQualifiedName is found before any path through one of its siblings"
+
+	| keyed |
+	keyed := self _keyed: someSegments.
+	keyed
+		do: [ :assoc |
+			(self _qualify: assoc key under: prefix) = aQualifiedName
+				ifTrue: [ ^ assoc value ] ].
+	keyed
 		do: [ :assoc |
 			| qualifiedName |
 			qualifiedName := self _qualify: assoc key under: prefix.
-			qualifiedName = aQualifiedName
-				ifTrue: [ ^ assoc value ].
 			(aQualifiedName size > qualifiedName size
 				and: [ (aQualifiedName copyFrom: 1 to: qualifiedName size + 1) = (qualifiedName , '.') ])
 				ifTrue: [
-					^ self
+					(self
 						_segmentNamed: aQualifiedName
 						in: assoc value children
 						prefix: qualifiedName
-						ifAbsent: absentBlock ] ].
+						ifAbsent: [ nil ]) ifNotNil: [ :found | ^ found ] ] ].
 	^ absentBlock value
 ]
 
@@ -221,7 +227,7 @@ RwSourceModule >> projectName: aString [
 
 { #category : 'accessing' }
 RwSourceModule >> segmentNamed: aQualifiedName ifAbsent: absentBlock [
-	"The segment at aQualifiedName, its path from the top of the module as a change names it (Policy.renew, statement 3)"
+	"The segment at aQualifiedName, its path from the top of the module as a change names it (Policy.renew, statement 3). Where the path can be read two ways, the segment with the longer name nearer the top is the one: config.debug is the segment of that name beside config, before it is debug inside config."
 
 	^ self class
 		_segmentNamed: aQualifiedName asString
