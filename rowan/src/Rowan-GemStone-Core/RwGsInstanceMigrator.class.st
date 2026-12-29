@@ -104,12 +104,21 @@ RwGsInstanceMigrator >> migrateInstancesOf: aClassArray [
 
 { #category : 'migration' }
 RwGsInstanceMigrator >> migrateInstancesOf: oldClass to: newClass [
-	"Migrate every instance of oldClass to newClass, which need not be a version of it nor a class that Rowan loaded: a loader of another language migrating the instances of a class it made itself. Instance variables are carried over by name. The instances are found within my limits on threads and CPU, as migrateInstancesOf: finds them, and as this session sees them: nothing is committed here, so the migration is part of the caller's transaction. Answer the instances that were not migrated, because this session may not read or write them or they are in an indexed collection of another format; none when migration is not enabled, which migrates nothing."
+	"Migrate every instance of oldClass to newClass, which need not be a version of it nor a class that Rowan loaded: a loader of another language migrating the instances of a class it made itself. Instance variables are carried over by name. Answer the instances that were not migrated, because this session may not read or write them or they are in an indexed collection of another format; none when migration is not enabled, which migrates nothing.
+
+	The instances are found by a scan of the repository, within my limits on threads and CPU, and in this session's memory, so an instance not yet committed is found too. A repository scan needs a clean transaction: GemStone refuses one while this session has uncommitted changes to persistent objects (rtErrAbortWouldLoseData), and so do I, with an ImproperOperation, before anything is migrated. A loader commits what it has made (a class put in a symbol dictionary is such a change) before it migrates. Nothing is committed here: the migration is part of the caller's transaction, and the caller commits it."
 
 	| found notMigrated |
 	notMigrated := IdentitySet new.
 	self migrationEnabled
 		ifFalse: [ ^ notMigrated ].
+	System needsCommit
+		ifTrue: [
+			^ ImproperOperation
+				signal:
+					'migrateInstancesOf:to: scans the repository for the instances of '
+						, oldClass name printString
+						, ', which needs a clean transaction: commit or abort first' ].
 	found := SystemRepository
 		listInstances: {oldClass}
 		limit: 0

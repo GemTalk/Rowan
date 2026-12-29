@@ -1,5 +1,7 @@
 "
 RwGsInstanceMigrator asked to migrate the instances of one class to another, for classes that no Rowan load made.
+
+The migration scans the repository, which needs a clean transaction, so a test that migrates aborts first: an earlier test in the same session may have left uncommitted changes. The classes and instances here are in no symbol dictionary and are never committed.
 "
 Class {
 	#name : 'RwGsInstanceMigratorTest',
@@ -24,6 +26,7 @@ RwGsInstanceMigratorTest >> _classNamed: aString instVarNames: anArray [
 { #category : 'tests' }
 RwGsInstanceMigratorTest >> testAClassWithNoInstancesMigratesNothing [
 	| old new |
+	System abortTransaction.
 	old := self _classNamed: 'RwGsInstanceMigratorTestItem' instVarNames: #('name').
 	new := self _classNamed: 'RwGsInstanceMigratorTestItem' instVarNames: #('name' 'stock').
 
@@ -33,6 +36,7 @@ RwGsInstanceMigratorTest >> testAClassWithNoInstancesMigratesNothing [
 { #category : 'tests' }
 RwGsInstanceMigratorTest >> testInstancesOfAClassRowanDidNotLoadAreMigratedToAnother [
 	| old new other first second bystander notMigrated |
+	System abortTransaction.
 	old := self _classNamed: 'RwGsInstanceMigratorTestItem' instVarNames: #('name' 'price').
 	new := self _classNamed: 'RwGsInstanceMigratorTestItem' instVarNames: #('price' 'stock').
 	other := self _classNamed: 'RwGsInstanceMigratorTestOther' instVarNames: #('price').
@@ -53,6 +57,23 @@ RwGsInstanceMigratorTest >> testInstancesOfAClassRowanDidNotLoadAreMigratedToAno
 	self assert: (first instVarAt: 2) isNil.
 	self assert: (second instVarAt: 1) equals: 4.
 	self assert: bystander class == other
+]
+
+{ #category : 'tests' }
+RwGsInstanceMigratorTest >> testMigrationInATransactionWithUncommittedChangesIsRefused [
+	| old new instance |
+	old := self _classNamed: 'RwGsInstanceMigratorTestItem' instVarNames: #('name').
+	new := self _classNamed: 'RwGsInstanceMigratorTestItem' instVarNames: #('name' 'stock').
+	instance := old new.
+	[
+	UserGlobals at: #'RwGsInstanceMigratorTestUncommitted' put: true.
+	self assert: System needsCommit.
+
+	self
+		should: [ RwGsInstanceMigrator conservativeMigration migrateInstancesOf: old to: new ]
+		raise: ImproperOperation.
+	self assert: instance class == old ]
+		ensure: [ System abortTransaction ]
 ]
 
 { #category : 'tests' }
