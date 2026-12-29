@@ -44,6 +44,7 @@ RwSourceModule class >> _changesFrom: oldSegments to: newSegments prefix: prefix
 							(RwSourceChange
 								kind: #'added'
 								qualifiedName: qualifiedName
+								segmentKind: newSegment kind
 								oldText: nil
 								newText: newSegment fullText) ]
 				ifNotNil: [
@@ -54,6 +55,7 @@ RwSourceModule class >> _changesFrom: oldSegments to: newSegments prefix: prefix
 									(RwSourceChange
 										kind: #'changed'
 										qualifiedName: qualifiedName
+										segmentKind: newSegment kind
 										oldText: oldSegment fullText
 										newText: newSegment fullText) ].
 					self
@@ -70,6 +72,7 @@ RwSourceModule class >> _changesFrom: oldSegments to: newSegments prefix: prefix
 							(RwSourceChange
 								kind: #'removed'
 								qualifiedName: (self _qualify: assoc key under: prefix)
+								segmentKind: assoc value kind
 								oldText: assoc value fullText
 								newText: nil) ] ].
 	^ changes
