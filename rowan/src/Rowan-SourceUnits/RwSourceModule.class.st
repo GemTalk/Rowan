@@ -3,6 +3,8 @@ I am a source file as a module: the segments it is made of, in file order, and w
 
 I know nothing about any language. A format reads a file into my segments; whoever loads the module decides what loading means. My segments written in order are the file exactly.
 
+A loader may keep me without the text, as segments that hold a fingerprint in its place (RwSourceSegment class >> kind:name:fingerprint:children:). I still say which definition a newer version changes; a change then has no text on my side.
+
 Where I came from: the path I was read from, a fingerprint of that file's contents as the loader computes it, and the commit the file was at, when it is in a repository. The project I belong to is a name; projects are inferred by whoever reads me.
 "
 Class {
@@ -45,7 +47,7 @@ RwSourceModule class >> _changesFrom: oldSegments to: newSegments prefix: prefix
 								oldText: nil
 								newText: newSegment fullText) ]
 				ifNotNil: [
-					oldSegment ownText = newSegment ownText
+					(oldSegment _sameOwnTextAs: newSegment)
 						ifFalse: [
 							changes
 								add:
@@ -75,17 +77,28 @@ RwSourceModule class >> _changesFrom: oldSegments to: newSegments prefix: prefix
 
 { #category : 'private' }
 RwSourceModule class >> _keyed: segments [
-	"key -> segment for each segment, in order. A named segment's key is its name; an unnamed one is 'statement N', counting unnamed siblings only. Keys are Strings, so a name read from Unicode source compares with them in Unicode comparison mode"
+	"key -> segment for each segment, in order. A named segment's key is its name, and a later sibling of the same name is name#2, then name#3, so no two named siblings share a key; an unnamed one is 'statement N', counting unnamed siblings only. Keys are Strings, so a name read from Unicode source compares with them in Unicode comparison mode"
 
-	| statementCount |
+	| statementCount used |
 	statementCount := 0.
+	used := Set new.
 	^ segments
 		collect: [ :segment |
+			| key |
 			segment isNamed
-				ifTrue: [ segment name asString -> segment ]
+				ifTrue: [
+					| count |
+					key := segment name asString.
+					count := 1.
+					[ used includes: key ]
+						whileTrue: [
+							count := count + 1.
+							key := segment name asString , '#' , count printString ] ]
 				ifFalse: [
 					statementCount := statementCount + 1.
-					('statement ' , statementCount printString) -> segment ] ]
+					key := 'statement ' , statementCount printString ].
+			used add: key.
+			key -> segment ]
 ]
 
 { #category : 'private' }
@@ -97,20 +110,26 @@ RwSourceModule class >> _qualify: key under: prefix [
 
 { #category : 'private' }
 RwSourceModule class >> _segmentNamed: aQualifiedName in: someSegments prefix: prefix ifAbsent: absentBlock [
-	(self _keyed: someSegments)
+	"A name may itself hold a dot (config.debug beside config), so a segment here whose whole name is the rest of aQualifiedName is found before any path through one of its siblings"
+
+	| keyed |
+	keyed := self _keyed: someSegments.
+	keyed
+		do: [ :assoc |
+			(self _qualify: assoc key under: prefix) = aQualifiedName
+				ifTrue: [ ^ assoc value ] ].
+	keyed
 		do: [ :assoc |
 			| qualifiedName |
 			qualifiedName := self _qualify: assoc key under: prefix.
-			qualifiedName = aQualifiedName
-				ifTrue: [ ^ assoc value ].
 			(aQualifiedName size > qualifiedName size
 				and: [ (aQualifiedName copyFrom: 1 to: qualifiedName size + 1) = (qualifiedName , '.') ])
 				ifTrue: [
-					^ self
+					(self
 						_segmentNamed: aQualifiedName
 						in: assoc value children
 						prefix: qualifiedName
-						ifAbsent: absentBlock ] ].
+						ifAbsent: [ nil ]) ifNotNil: [ :found | ^ found ] ] ].
 	^ absentBlock value
 ]
 
@@ -173,9 +192,11 @@ RwSourceModule >> formatName: aString [
 
 { #category : 'accessing' }
 RwSourceModule >> fullText [
-	"The file I was read from, exactly"
+	"The file I was read from, exactly; nil when a segment of mine was kept without its text"
 
 	| stream |
+	(segments allSatisfy: [ :segment | segment hasFullText ])
+		ifFalse: [ ^ nil ].
 	stream := WriteStream
 		on:
 			(segments isEmpty
@@ -221,7 +242,7 @@ RwSourceModule >> projectName: aString [
 
 { #category : 'accessing' }
 RwSourceModule >> segmentNamed: aQualifiedName ifAbsent: absentBlock [
-	"The segment at aQualifiedName, its path from the top of the module as a change names it (Policy.renew, statement 3)"
+	"The segment at aQualifiedName, its path from the top of the module as a change names it (Policy.renew, statement 3). Where the path can be read two ways, the segment with the longer name nearer the top is the one: config.debug is the segment of that name beside config, before it is debug inside config."
 
 	^ self class
 		_segmentNamed: aQualifiedName asString

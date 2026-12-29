@@ -8,6 +8,13 @@ Class {
 }
 
 { #category : 'instance creation' }
+RwSourceUnits class >> loadOf: aSourceModule dependencies: moduleNames artifact: anObject [
+	"A load for a registry to record with others as one set (RwSourceRegistry >> recordLoads:)"
+
+	^ RwLoadedSourceModule for: aSourceModule dependencies: moduleNames artifact: anObject
+]
+
+{ #category : 'instance creation' }
 RwSourceUnits class >> moduleNamed: aString segments: aCollection [
 	^ RwSourceModule named: aString segments: aCollection
 ]
@@ -15,6 +22,15 @@ RwSourceUnits class >> moduleNamed: aString segments: aCollection [
 { #category : 'instance creation' }
 RwSourceUnits class >> registryOn: anEmptyDictionary [
 	^ RwSourceRegistry on: anEmptyDictionary
+]
+
+{ #category : 'instance creation' }
+RwSourceUnits class >> segmentKind: aSymbol name: aStringOrNil fingerprint: aString children: aCollection [
+	^ RwSourceSegment
+		kind: aSymbol
+		name: aStringOrNil
+		fingerprint: aString
+		children: aCollection
 ]
 
 { #category : 'instance creation' }
