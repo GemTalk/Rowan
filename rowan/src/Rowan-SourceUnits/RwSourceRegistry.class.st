@@ -3,9 +3,11 @@ I record which source modules are loaded, as they were loaded, and which have ch
 
 Whoever loads source modules keeps me where its own registries are, and reports every load to me, whatever path the load took. That is the whole contract: if a load is not reported, I describe an image that does not exist. I am persistent, so the loader commits me with the load.
 
-What I answer: what is loaded, what is dirty and which definitions were edited in the image, what loading a new version of a module would change, what a loader built from a module, and which modules want loading again because one they depend on has changed.
+What I answer: what is loaded, what is dirty and which definitions were edited in the image, what loading a new version of a module would change, what a loader built from a module, which modules want loading again because one they depend on has changed, and which modules refer to one.
 
 A load is recorded with the names of the modules it depends on. Each loaded module has a generation: 1 at its first load, and one more each time it is loaded with another fingerprint or other dependencies, or after the generation of one of its dependencies moved. A module is current while its dependencies are at the generations it was recorded against. A dependency that was not loaded then is expected at generation 1, so the modules of a first load are recorded in any order.
+
+A load may also be recorded with the names of the modules it refers to without depending on them: what was built from it does not change when they do. References move no generation and make no module not current; they are kept as recorded until the module that holds them is loaded again, whatever is loaded or forgotten under the names they hold. referrersOf: answers the modules that refer to one.
 
 Two sessions that load the same module must end with one load recorded and the other session knowing it lost. A loader does its recording inside whileLoading:, which holds my lock, and records with recordLoads:expecting:, which records a set of loads only if what is loaded is still what the loader built against. Module names are keys as Strings, whatever kind of string the loader passes, so names read from Unicode source compare in Unicode comparison mode.
 "
@@ -127,7 +129,7 @@ RwSourceRegistry >> editsIn: aModuleName [
 
 { #category : 'loading' }
 RwSourceRegistry >> forget: aModuleName [
-	"The module is no longer loaded, and the modules that depend on it are not current until they are recorded again"
+	"The module is no longer loaded, and the modules that depend on it are not current until they are recorded again. The modules that refer to it still do."
 
 	| name |
 	name := aModuleName asString.
@@ -213,15 +215,41 @@ RwSourceRegistry >> recordLoad: aSourceModule dependencies: moduleNames [
 RwSourceRegistry >> recordLoad: aSourceModule dependencies: moduleNames artifact: anObject [
 	"aSourceModule is now loaded, as it is, and not dirty. It depends on the modules named, loaded or not, and anObject is what its loader built from it. Its generation moves only if its fingerprint or its dependencies are not those of the load this one replaces, or a dependency's generation has moved since. Answer its record."
 
+	^ self
+		recordLoad: aSourceModule
+		dependencies: moduleNames
+		references: #()
+		artifact: anObject
+]
+
+{ #category : 'loading' }
+RwSourceRegistry >> recordLoad: aSourceModule dependencies: dependencyNames references: referenceNames artifact: anObject [
+	"aSourceModule is now loaded, as recordLoad:dependencies:artifact: records it, and refers to the modules named by referenceNames, loaded or not. Its references move no generation, its own or another's. Answer its record."
+
 	| load |
-	load := RwLoadedSourceModule for: aSourceModule dependencies: moduleNames artifact: anObject.
+	load := RwLoadedSourceModule
+		for: aSourceModule
+		dependencies: dependencyNames
+		references: referenceNames
+		artifact: anObject.
 	self recordLoads: {load}.
 	^ load
 ]
 
 { #category : 'loading' }
+RwSourceRegistry >> recordLoad: aSourceModule references: moduleNames [
+	"aSourceModule is now loaded, and refers to the modules named without depending on them"
+
+	^ self
+		recordLoad: aSourceModule
+		dependencies: #()
+		references: moduleNames
+		artifact: nil
+]
+
+{ #category : 'loading' }
 RwSourceRegistry >> recordLoads: someLoads [
-	"Record a set of loads (RwLoadedSourceModule class >> for:dependencies:artifact:) together, each as recordLoad:dependencies:artifact: would. Modules that depend on each other in a cycle are recorded this way: their generations then move together, once, and each is recorded against the others as they now are. Recorded one at a time, each load of one would leave the others not current."
+	"Record a set of loads (RwLoadedSourceModule class >> for:dependencies:references:artifact:) together, each as recordLoad:dependencies:artifact: would. Modules that depend on each other in a cycle are recorded this way: their generations then move together, once, and each is recorded against the others as they now are. Recorded one at a time, each load of one would leave the others not current."
 
 	| loads previous generations settled |
 	loads := someLoads asArray.
@@ -279,6 +307,15 @@ RwSourceRegistry >> recordLoads: someLoads expecting: fingerprintsOrNil [
 	unexpected isEmpty
 		ifTrue: [ self recordLoads: someLoads ].
 	^ unexpected
+]
+
+{ #category : 'querying' }
+RwSourceRegistry >> referrersOf: aModuleName [
+	"The loaded modules recorded as referring to the module named, by name, whether or not it is loaded. Every loaded module is looked at."
+
+	| name |
+	name := aModuleName asString.
+	^ self loadedModules select: [ :loaded | loaded references includes: name ]
 ]
 
 { #category : 'loading' }

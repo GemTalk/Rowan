@@ -152,6 +152,49 @@ RwSourceRegistryTest >> _withoutText: aSegment [
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testAChangeMadeWithoutAKindSaysNone [
+	| change |
+	change := RwSourceChange
+		kind: #'changed'
+		qualifiedName: 'price'
+		oldText: 'def price'
+		newText: 'def price()'.
+
+	self assert: change segmentKind isNil
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAChangeOfASegmentKeptWithoutTextSaysWhatKindOfSegmentItIs [
+	| registry edited changes |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _moduleWithoutText: self _policies).
+	edited := self _replace: 'return price()' with: 'return price() + 1' in: self _policies.
+
+	changes := registry changesToLoad: (self _moduleWithFingerprints: edited).
+
+	self assert: (changes collect: [ :change | change segmentKind ]) asArray equals: #(#'method')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAChangeSaysWhatKindOfSegmentItIs [
+	| registry edited changes |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: self _policies).
+	edited := self
+		_replace: (self _lines: #('  def cancel' '    return None'))
+		with: (self _lines: #('  def lapse' '    return None'))
+		in: self _policies.
+	edited := self _replace: 'kind = ''monthly''' with: 'kind = ''yearly''' in: edited.
+	edited := self _replace: 'return RATE * 12' with: 'return RATE * 13' in: edited.
+
+	changes := registry changesToLoad: (self _module: edited).
+
+	self
+		assert: (changes collect: [ :change | change kind asString , ' ' , change qualifiedName , ' ' , change segmentKind ]) asArray
+		equals: #('changed price function' 'changed Policy class' 'added Policy.lapse method' 'removed Policy.cancel method')
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testAChangeToOneOfTwoSiblingsOfOneNameIsAChangeToThatOne [
 	| registry |
 	registry := RwSourceRegistry new.
@@ -416,6 +459,19 @@ RwSourceRegistryTest >> testAModuleKeptWithoutTextStillSaysWhichDefinitionChange
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testAModuleLoadedAgainWithOtherReferencesKeepsItsGeneration [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') references: #('b').
+
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') references: #('b' 'c').
+
+	self assert: (self _generationsIn: registry) equals: #('a 1').
+	self assert: (registry loadedModuleNamed: 'a' ifAbsent: [ nil ]) references equals: #('b' 'c').
+	self assert: (registry referrersOf: 'c') size equals: 1
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testAModuleLoadedWithOtherDependenciesMoves [
 	| registry |
 	registry := RwSourceRegistry new.
@@ -445,6 +501,21 @@ RwSourceRegistryTest >> testAModulesGenerationMovesOnlyWhenItsFingerprintDoes [
 	self assert: (registry recordLoad: (self _module: 'a' fingerprint: 'a1')) generation equals: 1.
 	self assert: (registry recordLoad: (self _module: 'a' fingerprint: 'a2')) generation equals: 2.
 	self assert: (registry recordLoad: (self _module: 'a' fingerprint: 'a2')) generation equals: 2
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAModuleThatRefersToAnotherStaysCurrentWhenTheOtherIsLoadedAgain [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1').
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') references: #('b').
+
+	registry recordLoad: (self _module: 'b' fingerprint: 'b2').
+
+	self assert: (registry isCurrent: 'a').
+	self assert: (self _generationsIn: registry) equals: #('a 1' 'b 2').
+	self assert: (registry loadedModuleNamed: 'a' ifAbsent: [ nil ]) references equals: #('b').
+	self assert: ((registry referrersOf: 'b') collect: [ :loaded | loaded name ]) asArray equals: #('a')
 ]
 
 { #category : 'tests' }
@@ -495,6 +566,21 @@ RwSourceRegistryTest >> testAnEditedMethodIsTheOnlyChange [
 	self assert: (self _qualifiedNamesOf: changes) equals: #('changed Policy.renew').
 	self assert: (changes first oldText includesString: 'return price()').
 	self assert: (changes first newText includesString: 'return price() + 1')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testAnEditInTheImageSaysWhatKindOfSegmentItIs [
+	| registry edits |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: self _policies).
+
+	registry markEdited: 'price' in: 'policies' text: 'def price' , (String with: Character lf) , '  return RATE * 13'.
+	registry markRemoved: 'Policy.cancel' in: 'policies'.
+	registry markEdited: 'Policy.lapse' in: 'policies' text: '  def lapse'.
+
+	edits := registry editsIn: 'policies'.
+	self assert: (self _qualifiedNamesOf: edits) equals: #('changed price' 'removed Policy.cancel' 'added Policy.lapse').
+	self assert: (edits collect: [ :change | change segmentKind ]) asArray equals: {#'function'. #'method'. nil}
 ]
 
 { #category : 'tests' }
@@ -854,6 +940,19 @@ RwSourceRegistryTest >> testNoneOfALoadSetIsRecordedWhenAnotherLoadGotThereFirst
 ]
 
 { #category : 'tests' }
+RwSourceRegistryTest >> testReferencesAreKeptThroughForgettingTheModuleTheyName [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1').
+	registry recordLoad: (self _module: 'a' fingerprint: 'a1') references: #('b').
+
+	registry forget: 'b'.
+
+	self assert: (registry isCurrent: 'a').
+	self assert: ((registry referrersOf: 'b') collect: [ :loaded | loaded name ]) asArray equals: #('a')
+]
+
+{ #category : 'tests' }
 RwSourceRegistryTest >> testRowanMakesLoadsForLoadersThatCannotNameThem [
 	| units registry artifact |
 	units := Rowan sourceUnits.
@@ -867,6 +966,21 @@ RwSourceRegistryTest >> testRowanMakesLoadsForLoadersThatCannotNameThem [
 
 	self assert: (registry artifactOf: 'a') == artifact.
 	self assert: (registry isCurrent: 'b')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testRowanMakesLoadsWithReferencesForLoadersThatCannotNameThem [
+	| units registry |
+	units := Rowan sourceUnits.
+	registry := units registryOn: Dictionary new.
+
+	registry
+		recordLoads:
+			{(units loadOf: (self _module: 'a' fingerprint: 'a1') dependencies: #() references: #('b') artifact: nil).
+			(units loadOf: (self _module: 'b' fingerprint: 'b1') dependencies: #() references: #('a') artifact: nil)}.
+
+	self assert: ((registry referrersOf: 'a') collect: [ :loaded | loaded name ]) asArray equals: #('b').
+	self assert: (registry isCurrent: 'a')
 ]
 
 { #category : 'tests' }
@@ -974,6 +1088,24 @@ RwSourceRegistryTest >> testTheModulesThatDependOnOneAreFound [
 	self assert: ((registry dependentsOf: 'c') collect: [ :loaded | loaded name ]) asArray equals: #('a' 'b').
 	self assert: (registry dependentsOf: 'a') isEmpty.
 	self assert: (registry loadedModuleNamed: 'a' ifAbsent: [ nil ]) dependencies equals: #('b' 'c')
+]
+
+{ #category : 'tests' }
+RwSourceRegistryTest >> testTheModulesThatReferToOneAreFoundApartFromThoseThatDependOnIt [
+	| registry |
+	registry := RwSourceRegistry new.
+	registry recordLoad: (self _module: 'c' fingerprint: 'c1').
+	registry recordLoad: (self _module: 'b' fingerprint: 'b1') references: #('c').
+	registry
+		recordLoad: (self _module: 'a' fingerprint: 'a1')
+		dependencies: #('c')
+		references: #('b')
+		artifact: nil.
+
+	self assert: ((registry referrersOf: 'c') collect: [ :loaded | loaded name ]) asArray equals: #('b').
+	self assert: ((registry dependentsOf: 'c') collect: [ :loaded | loaded name ]) asArray equals: #('a').
+	self assert: ((registry referrersOf: 'b') collect: [ :loaded | loaded name ]) asArray equals: #('a').
+	self assert: (registry referrersOf: 'a') isEmpty
 ]
 
 { #category : 'tests' }

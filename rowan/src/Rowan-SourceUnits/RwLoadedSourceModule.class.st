@@ -3,7 +3,9 @@ I am a source module as it was loaded, and whether it has changed in the image s
 
 Dirty means the image no longer matches what was loaded, because code was changed some other way than by loading a file: typed into a session, say. A loader that knows which definition changed reports it (markEdited:text:, markRemoved:), and I keep it as a change from the loaded text, named as a diff names it, so a tool can say what differs and show it; one that does not know marks the whole module dirty. Loading the module again makes me clean.
 
-Beside the module I keep what was recorded with the load: what its loader built from it (my artifact, which Rowan stores and never reads), the names of the modules it depends on, and my generation, which moves when what I am built from changes and so tells a module that depends on mine that it wants loading again.
+Beside the module I keep what was recorded with the load: what its loader built from it (my artifact, which Rowan stores and never reads), the names of the modules it depends on, the names of the modules it refers to, and my generation, which moves when what I am built from changes and so tells a module that depends on mine that it wants loading again.
+
+A reference is a link that is not a dependency: the module names another (imports it, includes it, calls into it), but what was built from it does not change when the other does. A reference never moves a generation and never makes a module not current, so it stays true through every later load of the module it names, and of mine while it names the same modules.
 
 All of that is in my properties, one dictionary, where a loader may keep more under its own keys. A later need is then another key, not another instance variable: a registry kept in a stone does not follow a change of my shape.
 "
@@ -30,15 +32,28 @@ RwLoadedSourceModule class >> for: aSourceModule [
 RwLoadedSourceModule class >> for: aSourceModule dependencies: moduleNames artifact: anObject [
 	"A load of aSourceModule for a registry to record (RwSourceRegistry >> recordLoads:): the module depends on the modules named, and anObject is what its loader built from it, or nil"
 
+	^ self
+		for: aSourceModule
+		dependencies: moduleNames
+		references: #()
+		artifact: anObject
+]
+
+{ #category : 'instance creation' }
+RwLoadedSourceModule class >> for: aSourceModule dependencies: dependencyNames references: referenceNames artifact: anObject [
+	"A load of aSourceModule for a registry to record (RwSourceRegistry >> recordLoads:): the module depends on the modules named by dependencyNames, refers to those named by referenceNames, and anObject is what its loader built from it, or nil"
+
 	^ (self for: aSourceModule)
-		_dependencies: moduleNames artifact: anObject;
+		_dependencies: dependencyNames references: referenceNames artifact: anObject;
 		yourself
 ]
 
 { #category : 'private' }
-RwLoadedSourceModule >> _dependencies: moduleNames artifact: anObject [
-	moduleNames isEmpty
-		ifFalse: [ self propertyAt: #'dependencies' put: (moduleNames collect: [ :each | each asString ]) asArray ].
+RwLoadedSourceModule >> _dependencies: dependencyNames references: referenceNames artifact: anObject [
+	dependencyNames isEmpty
+		ifFalse: [ self propertyAt: #'dependencies' put: (dependencyNames collect: [ :each | each asString ]) asArray ].
+	referenceNames isEmpty
+		ifFalse: [ self propertyAt: #'references' put: (referenceNames collect: [ :each | each asString ]) asArray ].
 	anObject ifNotNil: [ self propertyAt: #'artifact' put: anObject ]
 ]
 
@@ -154,6 +169,7 @@ RwLoadedSourceModule >> markEdited: aQualifiedName text: aStringOrNil [
 					(RwSourceChange
 						kind: #'added'
 						qualifiedName: name
+						segmentKind: nil
 						oldText: nil
 						newText: aStringOrNil) ]
 		ifNotNil: [
@@ -166,6 +182,7 @@ RwLoadedSourceModule >> markEdited: aQualifiedName text: aStringOrNil [
 							(RwSourceChange
 								kind: #'changed'
 								qualifiedName: name
+								segmentKind: loaded kind
 								oldText: loadedText
 								newText: aStringOrNil) ] ]
 ]
@@ -184,6 +201,7 @@ RwLoadedSourceModule >> markRemoved: aQualifiedName [
 					(RwSourceChange
 						kind: #'removed'
 						qualifiedName: name
+						segmentKind: loaded kind
 						oldText: loaded fullText
 						newText: nil) ]
 ]
@@ -218,8 +236,15 @@ RwLoadedSourceModule >> propertyAt: aSymbol ifAbsent: aBlock [
 
 { #category : 'accessing' }
 RwLoadedSourceModule >> propertyAt: aSymbol put: anObject [
-	"Keep anObject with this load under aSymbol. A loader may keep what it likes here under its own keys; #artifact, #dependencies, #dependencyGenerations and #generation are the registry's."
+	"Keep anObject with this load under aSymbol. A loader may keep what it likes here under its own keys; #artifact, #dependencies, #dependencyGenerations, #generation and #references are the registry's."
 
 	properties ifNil: [ properties := IdentityKeyValueDictionary new: 5 ].
 	^ properties at: aSymbol put: anObject
+]
+
+{ #category : 'accessing' }
+RwLoadedSourceModule >> references [
+	"The names of the modules mine refers to without depending on them, as my loader recorded them, in its order. They are kept as recorded whatever is loaded or forgotten under those names."
+
+	^ self propertyAt: #'references' ifAbsent: [ #() ]
 ]
